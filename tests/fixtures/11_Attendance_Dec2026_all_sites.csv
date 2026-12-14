@@ -1,0 +1,25 @@
+Site_Code,Wage_Month,Wage_Year,Employee_ID,Days_Worked,Weekly_Offs,Paid_Holidays,CL_Days,SL_Days,EL_Days,Paid_Leave_Days,LOP_Days,Overtime_Hours,Daily_Muster_Codes,Remarks
+FT-TN-01,December,2026,FT-E001,25,4,1,1,0,0,,0,8,,Full month with 1 CL and 8 OT hours
+FT-TN-01,December,2026,FT-E002,22,4,1,0,0,0,,4,0,,4 days loss of pay
+FT-TN-01,December,2026,FT-E003,26,4,1,0,0,0,,0,12,,"Advance recovery case, 12 OT hours"
+FT-TN-01,December,2026,FT-E004,24,4,1,0,0,2,,0,0,,"2 EL, exit test after payroll"
+FT-KA-01,December,2026,FT-E005,25,4,1,0,1,0,,0,0,,"Fixed 26-day basis, 1 SL"
+FT-KA-01,December,2026,FT-E006,23,4,1,0,0,0,,3,0,,"Fixed 26-day basis, 3 LOP (paid 28 still full pay)"
+FT-KA-01,December,2026,FT-E007,26,4,1,0,0,0,,0,0,,"PT Rs 200 in Karnataka (gross 26,200)"
+FT-KA-01,December,2026,FT-E008,24,4,1,0,0,0,,2,6,,Daily wage Rs 700
+FT-MH-01,December,2026,FT-E009,25,4,1,1,0,0,,0,0,,Weekly off Monday site
+FT-MH-01,December,2026,FT-E010,26,4,1,0,0,0,,0,0,,"Joined 2019, exit and gratuity test"
+FT-MH-01,December,2026,FT-E011,24,4,1,0,0,0,,2,0,,Fixed 30-day basis
+FT-MH-01,December,2026,FT-E012,26,4,1,0,0,0,,0,0,,"Gross above ESI ceiling, no ESI"
+FT-MH-01,December,2026,FT-E013,26,4,1,0,0,0,,0,0,,TDS new regime (Rs 1.2 lakh per month)
+FT-TS-01,December,2026,FT-E014,25,4,1,0,0,1,,0,0,,TDS old regime with 80C
+FT-TS-01,December,2026,FT-E015,26,4,1,0,0,0,,0,0,,Template with Food Allowance
+FT-TS-01,December,2026,FT-E016,24,4,1,0,1,0,,1,0,,Missing UAN on purpose
+FT-TS-01,December,2026,FT-E017,26,4,1,0,0,0,,0,4,,Incentive monthly input
+FT-TS-01,December,2026,FT-E018,26,4,1,0,0,0,,0,0,,"Below minimum wage, salary revision test"
+FT-AP-01,December,2026,FT-E019,26,4,1,0,0,0,,0,0,,AP PT Rs 150; safety shoe deduction
+FT-AP-01,December,2026,FT-E020,25,4,1,1,0,0,,0,0,,"Disabled worker, ESI ceiling 25,000"
+FT-AP-01,December,2026,FT-E021,26,4,1,0,0,0,,0,0,,AP PT Rs 150
+FT-KL-01,December,2026,FT-E022,26,4,1,0,0,0,,0,0,,Missing bank details on purpose
+FT-KL-01,December,2026,FT-E023,25,4,1,0,1,0,,0,0,,Missing Aadhaar on purpose
+FT-KL-01,December,2026,FT-E024,16,3,1,0,0,0,,2,0,,"Joined 10-Dec-2026: 22 days in post, 2 LOP"

@@ -1,0 +1,321 @@
+/**
+ * ComplyHub payroll engine.
+ *
+ * A pure function: it reads no database and has no side effects, so it can be unit tested
+ * against the expected payroll sheets of the v19 test pack. The rules follow
+ * fn_Calculate_Payroll_Row of the Zoho Creator v19 app.
+ */
+import { r0, r2 } from "./round";
+
+export type WageBasis = "Calendar days of period" | "Fixed 26 days" | "Fixed 30 days";
+export type WageType = "Monthly" | "Daily";
+export type Calculation = "Fixed per month" | "Percent of Basic" | "Percent of Basic + DA" | "Monthly input";
+
+export interface ComponentDef {
+  code: string;
+  name: string;
+  type: "Earning" | "Deduction";
+  calculation: Calculation;
+  defaultValue: number;
+  prorate: boolean;
+  inPf: boolean;
+  inEsi: boolean;
+  inBonus: boolean;
+  taxable: boolean;
+}
+
+export interface PlacementPay {
+  wageType: WageType;
+  dailyRate: number;
+  basic: number;
+  da: number;
+  hra: number;
+  conveyance: number;
+  special: number;
+}
+
+export interface AttendanceDays {
+  worked: number;
+  weeklyOffs: number;
+  holidays: number;
+  cl: number;
+  sl: number;
+  el: number;
+  /** Used only by the old 12-column file, which has no CL/SL/EL split. */
+  paidLeave: number;
+  lop: number;
+  otHours: number;
+}
+
+export interface StatutoryRule {
+  epfEmployeePct: number;
+  epfEmployerPct: number;
+  epfWageCeiling: number;
+  epfCeilingApplies: boolean;
+  esiEmployeePct: number;
+  esiEmployerPct: number;
+  esiWageCeiling: number;
+  esiDisabilityCeiling: number;
+  esiExemptDailyWage: number;
+  lwfEmployee: number;
+  lwfEmployer: number;
+  lwfMonths: number[];
+  maxDeductionPct: number;
+  otRateMultiplier: number;
+}
+
+export interface PtSlab {
+  basis: "Monthly" | "Half-yearly";
+  fromAmount: number;
+  /** 0 = no upper limit */
+  toAmount: number;
+  amount: number;
+  febAmount: number;
+  months: number[];
+}
+
+export interface TaxRule {
+  stdDeductionNew: number;
+  stdDeductionOld: number;
+  rebateLimitNew: number;
+  rebateMaxNew: number;
+  rebateLimitOld: number;
+  rebateMaxOld: number;
+  max80C: number;
+  cessPct: number;
+  slabs: { regime: "New" | "Old"; fromAmount: number; toAmount: number; ratePct: number }[];
+}
+
+export interface AdvanceLine {
+  id: number;
+  kind: "Salary Advance" | "Loan" | "Fine" | "Damage";
+  balance: number;
+  installment: number;
+}
+
+export interface PayrollInput {
+  month: number; // 1-12
+  year: number;
+  calendarDays: number;
+  wageBasis: WageBasis;
+  pay: PlacementPay;
+  attendance: AttendanceDays;
+  templateLines: { component: ComponentDef; value: number }[];
+  monthlyInputs: { component: ComponentDef; amount: number }[];
+  advances: AdvanceLine[];
+  isDisabled: boolean;
+  taxRegime: "New" | "Old";
+  declared80C: number;
+  otherDeclarations: number;
+  /** TDS typed by hand; skips the projection when set. */
+  manualTds?: number | null;
+  /** PT typed by hand; skips the slab lookup when set. */
+  manualPt?: number | null;
+  statutory: StatutoryRule;
+  ptSlabs: PtSlab[];
+  tax: TaxRule;
+}
+
+export interface PayrollResult {
+  paidDays: number;
+  divisor: number;
+  contractGross: number;
+  basic: number;
+  da: number;
+  hra: number;
+  conveyance: number;
+  special: number;
+  otWages: number;
+  otherEarnings: number;
+  gross: number;
+  pfWages: number;
+  esiWages: number;
+  epfEmployee: number;
+  esiEmployee: number;
+  pt: number;
+  lwfEmployee: number;
+  tds: number;
+  advanceDeduction: number;
+  fineDeduction: number;
+  otherDeductions: number;
+  totalDeductions: number;
+  netPay: number;
+  epfEmployer: number;
+  esiEmployer: number;
+  lwfEmployer: number;
+  ctc: number;
+  componentBreakup: string;
+  /** How much was recovered from each advance or fine, so balances can be reduced. */
+  recoveries: { id: number; amount: number }[];
+  warnings: string[];
+}
+
+export function paidDaysOf(a: AttendanceDays, calendarDays: number): number {
+  const leave = a.cl + a.sl + a.el > 0 ? a.cl + a.sl + a.el : a.paidLeave;
+  return Math.min(a.worked + a.weeklyOffs + a.holidays + leave, calendarDays);
+}
+
+export function divisorOf(basis: WageBasis, calendarDays: number): number {
+  if (basis === "Fixed 26 days") return 26;
+  if (basis === "Fixed 30 days") return 30;
+  return calendarDays;
+}
+
+export function professionalTax(contractGross: number, month: number, slabs: PtSlab[]): number {
+  for (const s of slabs) {
+    if (!s.months.includes(month)) continue;
+    const income = s.basis === "Half-yearly" ? r2(contractGross * 6) : contractGross;
+    const inSlab = s.toAmount <= 0 ? income >= s.fromAmount : income >= s.fromAmount && income <= s.toAmount;
+    if (inSlab) return month === 2 && s.febAmount > 0 ? s.febAmount : s.amount;
+  }
+  return 0;
+}
+
+export function annualTax(taxable: number, regime: "New" | "Old", tax: TaxRule): number {
+  const slabs = tax.slabs.filter((s) => s.regime === regime).sort((a, b) => a.fromAmount - b.fromAmount);
+  let yt = 0;
+  for (const s of slabs) {
+    if (taxable > s.fromAmount) {
+      const top = s.toAmount > 0 && taxable > s.toAmount ? s.toAmount : taxable;
+      yt += ((top - s.fromAmount) * s.ratePct) / 100;
+    }
+  }
+  const limit = regime === "New" ? tax.rebateLimitNew : tax.rebateLimitOld;
+  const maxRebate = regime === "New" ? tax.rebateMaxNew : tax.rebateMaxOld;
+  if (taxable <= limit) yt -= Math.min(yt, maxRebate);
+  return (yt * (100 + tax.cessPct)) / 100;
+}
+
+export function calculatePayroll(input: PayrollInput): PayrollResult {
+  const { pay, attendance: a, statutory: st, calendarDays } = input;
+  const warnings: string[] = [];
+  const paidDays = paidDaysOf(a, calendarDays);
+  const divisor = divisorOf(input.wageBasis, calendarDays);
+
+  let contractGross: number;
+  let basic: number, da: number, hra: number, conveyance: number, special: number;
+  let hourly: number;
+  if (pay.wageType === "Daily") {
+    contractGross = r2(pay.dailyRate * 26);
+    basic = r2(pay.dailyRate * paidDays);
+    da = hra = conveyance = special = 0;
+    hourly = pay.dailyRate / 8;
+  } else {
+    contractGross = r2(pay.basic + pay.da + pay.hra + pay.conveyance + pay.special);
+    const ratio = Math.min(paidDays / divisor, 1);
+    [basic, da, hra, conveyance, special] = [pay.basic, pay.da, pay.hra, pay.conveyance, pay.special].map((x) => r2(x * ratio));
+    hourly = (pay.basic + pay.da) / divisor / 8;
+  }
+  const otWages = r2(hourly * st.otRateMultiplier * a.otHours);
+  const ratioPC = divisor > 0 ? Math.min(paidDays / divisor, 1) : 1;
+
+  let otherEarn = 0, otherDed = 0, pfExtra = 0, esiExcluded = 0, taxExcluded = 0;
+  const breakup: string[] = [];
+  const add = (c: ComponentDef, amount: number) => {
+    if (c.type === "Deduction") {
+      otherDed += amount;
+    } else {
+      otherEarn += amount;
+      if (c.inPf) pfExtra += amount;
+      if (!c.inEsi) esiExcluded += amount;
+      if (!c.taxable) taxExcluded += amount;
+    }
+    breakup.push(`${c.code} ${amount}`);
+  };
+
+  for (const line of input.templateLines) {
+    const c = line.component;
+    if (c.calculation === "Monthly input") continue;
+    const v = line.value ? line.value : c.defaultValue;
+    let amt = v;
+    if (c.calculation === "Percent of Basic") amt = (pay.basic * v) / 100;
+    else if (c.calculation === "Percent of Basic + DA") amt = ((pay.basic + pay.da) * v) / 100;
+    if (c.prorate) amt = amt * ratioPC;
+    amt = r2(amt);
+    if (amt) add(c, amt);
+  }
+  for (const mi of input.monthlyInputs) add(mi.component, r2(mi.amount));
+  otherEarn = r2(otherEarn);
+  otherDed = r2(otherDed);
+
+  const gross = r2(basic + da + hra + conveyance + special + otWages + otherEarn);
+
+  // EPF on Basic + DA + components marked for PF
+  let pfWages = basic + da + pfExtra;
+  if (st.epfCeilingApplies && pfWages > st.epfWageCeiling) pfWages = st.epfWageCeiling;
+  const epfEmployee = r0((pfWages * st.epfEmployeePct) / 100);
+  const epfEmployer = r0((pfWages * st.epfEmployerPct) / 100);
+
+  // ESI: eligibility on the contract rate, contribution on earned wages
+  const cap = input.isDisabled ? st.esiDisabilityCeiling : st.esiWageCeiling;
+  let esiEmployee = 0, esiEmployer = 0, esiWages = 0;
+  if (contractGross > 0 && contractGross <= cap) {
+    esiWages = r2(gross - esiExcluded);
+    const avgDaily = paidDays > 0 ? r2(esiWages / paidDays) : 0;
+    esiEmployee = Math.ceil(r2((esiWages * st.esiEmployeePct) / 100));
+    esiEmployer = Math.ceil(r2((esiWages * st.esiEmployerPct) / 100));
+    if (avgDaily > 0 && avgDaily <= st.esiExemptDailyWage) esiEmployee = 0;
+  }
+
+  const pt = input.manualPt != null ? input.manualPt : professionalTax(contractGross, input.month, input.ptSlabs);
+  const inLwfMonth = st.lwfMonths.includes(input.month);
+  const lwfEmployee = inLwfMonth ? st.lwfEmployee : 0;
+  const lwfEmployer = inLwfMonth ? st.lwfEmployer : 0;
+
+  // TDS: monthly projection x 12 (no year-to-date true-up)
+  let tds: number;
+  if (input.manualTds != null) {
+    tds = input.manualTds;
+  } else {
+    const t = input.tax;
+    const annual = (contractGross + otherEarn - taxExcluded) * 12;
+    let taxable = annual - (input.taxRegime === "New" ? t.stdDeductionNew : t.stdDeductionOld);
+    if (input.taxRegime === "Old") {
+      taxable -= Math.min(input.declared80C, t.max80C);
+      taxable -= input.otherDeclarations;
+    }
+    taxable = Math.max(taxable, 0);
+    tds = r0(annualTax(taxable, input.taxRegime, t) / 12);
+  }
+
+  const statutoryTotal = epfEmployee + esiEmployee + pt + lwfEmployee + tds;
+  // Payment of Wages: total deductions are capped (50% by default); recoveries use what is left.
+  let available = Math.max(r2(r2((gross * st.maxDeductionPct) / 100) - statutoryTotal), 0);
+  let advanceDeduction = 0, fineDeduction = 0;
+  const recoveries: { id: number; amount: number }[] = [];
+  const fineCap = r2(gross * 0.03); // fines may not exceed 3% of wages
+  for (const adv of input.advances) {
+    if (adv.balance <= 0) continue;
+    let amt = Math.min(adv.installment > 0 ? adv.installment : adv.balance, adv.balance, available);
+    if (adv.kind === "Fine") {
+      const room = Math.max(fineCap - fineDeduction, 0);
+      if (amt > room) {
+        warnings.push(`Fine limited to 3% of wages (Rs ${fineCap}).`);
+        amt = room;
+      }
+    }
+    amt = r2(amt);
+    if (amt <= 0) continue;
+    available = r2(available - amt);
+    if (adv.kind === "Fine" || adv.kind === "Damage") fineDeduction += amt;
+    else advanceDeduction += amt;
+    recoveries.push({ id: adv.id, amount: amt });
+  }
+  if (input.advances.some((x) => x.balance > 0) && available <= 0) {
+    warnings.push("Recovery limited by the 50% deduction cap.");
+  }
+
+  const totalDeductions = r2(statutoryTotal + advanceDeduction + fineDeduction + otherDed);
+  const netPay = r2(gross - totalDeductions);
+  const ctc = r2(gross + epfEmployer + esiEmployer + lwfEmployer);
+  if (netPay < 0) warnings.push("Net pay is negative. Check deductions.");
+
+  return {
+    paidDays, divisor, contractGross, basic, da, hra, conveyance, special, otWages,
+    otherEarnings: otherEarn, gross, pfWages: r2(pfWages), esiWages,
+    epfEmployee, esiEmployee, pt, lwfEmployee, tds,
+    advanceDeduction: r2(advanceDeduction), fineDeduction: r2(fineDeduction), otherDeductions: otherDed,
+    totalDeductions, netPay, epfEmployer, esiEmployer, lwfEmployer, ctc,
+    componentBreakup: breakup.join(", "), recoveries, warnings,
+  };
+}

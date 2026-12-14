@@ -1,0 +1,5 @@
+Site_Code,Wage_Month,Wage_Year,Employee_ID,Days_Worked,Weekly_Offs,Paid_Holidays,CL_Days,SL_Days,EL_Days,Paid_Leave_Days,LOP_Days,Overtime_Hours,Daily_Muster_Codes,Remarks
+DEMO-TN-01,November,2026,NOPE-999,26,4,0,0,0,0,,0,0,,TC-ATT-07 unknown employee -> error
+DEMO-TN-01,November,2026,DEMO-E001,28,4,0,0,0,0,,0,0,,TC-ATT-08 32 days in a 30 day month -> error
+DEMO-TN-01,November,2026,DEMO-E003,-1,4,0,0,0,0,,0,0,,TC-ATT-09 negative days -> error
+BAD-SITE,November,2026,DEMO-E006,26,4,0,0,0,0,,0,0,,TC-ATT-10 unknown site -> error

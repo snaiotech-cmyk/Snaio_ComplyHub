@@ -1,0 +1,3 @@
+Template_Name,Designation,State_Name,Zone,Schedule_Of_Employment,Skill_Category,Basic_DA_Rule,Top_Up_Amount,DA_Share_Pct,HRA_Pct,Conveyance,Special_Allowance,Is_Active
+FT Guard TN,Security Guard,Tamil Nadu,All Zones,Security Services,Unskilled,Minimum wage plus fixed top-up,1000,25,5,800,500,true
+FT Housekeeper TS,Housekeeper,Telangana,All Zones,Housekeeping and Cleaning,Unskilled,Equal to minimum wage,0,20,5,600,0,true

@@ -1,0 +1,18 @@
+State_Name,Zone,Schedule_Of_Employment,Skill_Category,Basic_Per_Month,VDA_Per_Month,Effective_From,Source_Note,Verified,Is_Active
+Tamil Nadu,All Zones,Security Services,Unskilled,11000,3500,01-Apr-2026,TEST value - not a notified rate,false,true
+Tamil Nadu,All Zones,Security Services,Semi-Skilled,11800,3500,01-Apr-2026,TEST value - not a notified rate,false,true
+Tamil Nadu,All Zones,Security Services,Skilled,12800,3500,01-Apr-2026,TEST value - not a notified rate,false,true
+Karnataka,Zone A,Engineering and Factory,Unskilled,13000,2800,01-Apr-2026,TEST value - not a notified rate,false,true
+Karnataka,Zone A,Engineering and Factory,Semi-Skilled,14000,2800,01-Apr-2026,TEST value - not a notified rate,false,true
+Karnataka,Zone A,Engineering and Factory,Skilled,15200,2800,01-Apr-2026,TEST value - not a notified rate,false,true
+Karnataka,Zone A,Engineering and Factory,Highly Skilled,16500,2800,01-Apr-2026,TEST value - not a notified rate,false,true
+Maharashtra,All Zones,Security Services,Unskilled,12500,4500,01-Apr-2026,TEST value - not a notified rate,false,true
+Maharashtra,All Zones,Security Services,Skilled,14000,4500,01-Apr-2026,TEST value - not a notified rate,false,true
+Maharashtra,All Zones,Security Services,Highly Skilled,16000,4500,01-Apr-2026,TEST value - not a notified rate,false,true
+Telangana,All Zones,Housekeeping and Cleaning,Unskilled,11500,2500,01-Apr-2026,TEST value - not a notified rate,false,true
+Telangana,All Zones,Housekeeping and Cleaning,Semi-Skilled,12000,2500,01-Apr-2026,TEST value - not a notified rate,false,true
+Andhra Pradesh,All Zones,Shops and Establishments,Unskilled,11000,2600,01-Apr-2026,TEST value - not a notified rate,false,true
+Andhra Pradesh,All Zones,Shops and Establishments,Semi-Skilled,11800,2600,01-Apr-2026,TEST value - not a notified rate,false,true
+Andhra Pradesh,All Zones,Shops and Establishments,Skilled,13000,2600,01-Apr-2026,TEST value - not a notified rate,false,true
+Kerala,All Zones,Shops and Establishments,Unskilled,12000,3000,01-Apr-2026,TEST value - not a notified rate,false,true
+Kerala,All Zones,Shops and Establishments,Skilled,13500,3000,01-Apr-2026,TEST value - not a notified rate,false,true

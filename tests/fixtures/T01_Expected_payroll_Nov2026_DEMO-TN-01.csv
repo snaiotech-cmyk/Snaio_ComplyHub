@@ -1,0 +1,5 @@
+Worker,Paid days,Gross,EPF employee,ESI employee,ESI employer,PT,LWF,TDS,Advance recovery,Net pay (before advance),Note
+"DEMO-E001 Ravi Kumar (Operator, monthly)",29,14133.33,1392,106,460,0,0,0,0,12635.33,
+"DEMO-E002 Meena S (Helper, daily Rs 600)",30,18000.0,2160,135,585,0,0,0,0,15705.0,
+"DEMO-E003 Arun P (Supervisor, monthly)",28,21933.33,2016,0,0,0,0,0,2000,19917.33,"Salary advance 2000 is recovered this month (demo), so final net is 2000 less"
+"DEMO-E006 Lakshmi T (Inspector, monthly)",30,15933.33,1560,120,518,0,0,0,0,14253.33,

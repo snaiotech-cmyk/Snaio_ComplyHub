@@ -1,0 +1,4 @@
+Client_Code,Client_Name,Client_Address,Contact_Person,Contact_No,Email,Principal_Employer_Reg_No,Contract_Number,Contract_Start,Contract_End,Nature_of_Work,Client_Status
+FT-C1,Alpha Auto Components Ltd,"Plot 12, SIPCOT, Chennai 600058",R. Prakash,9840000001,hr@alpha.example,PE-ALPHA-001,ALPHA/2025/07,01-Apr-2025,31-Mar-2028,Security and plant support,Active
+FT-C2,Bluebay IT Parks Pvt Ltd,"Hinjewadi Phase 2, Pune 411057",S. Kulkarni,9890000002,admin@bluebay.example,PE-BLUE-002,BLUE/2025/11,01-Apr-2025,31-Mar-2027,Security and housekeeping,Active
+FT-C3,Coastline Retail Pvt Ltd,"Beach Road, Visakhapatnam 530017",K. Rao,9000000003,stores@coastline.example,PE-COAST-003,COAST/2026/02,01-Apr-2026,31-Mar-2028,Retail store staff,Active

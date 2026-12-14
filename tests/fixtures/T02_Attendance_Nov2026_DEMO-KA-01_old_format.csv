@@ -1,0 +1,3 @@
+Site_Code,Wage_Month,Wage_Year,Employee_ID,Days_Worked,Weekly_Offs,Paid_Holidays,Paid_Leave_Days,LOP_Days,Overtime_Hours,Daily_Muster_Codes,Remarks
+DEMO-KA-01,November,2026,DEMO-E004,25,4,0,1,0,0,,TC-ATT-05 old 12 column file still imports
+DEMO-KA-01,November,2026,DEMO-E005,26,4,0,0,0,8,,TC-ATT-06 old format with OT

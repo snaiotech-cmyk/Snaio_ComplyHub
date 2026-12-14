@@ -1,0 +1,2 @@
+Site_Code,Wage_Month,Wage_Year,Employee_ID,Days_Worked,Weekly_Offs,Paid_Holidays,Paid_Leave_Days,LOP_Days,Overtime_Hours,Daily_Muster_Codes,Remarks
+FT-KL-01,December,2026,FT-E022,26,4,1,0,0,0,,Old 12-column file: same result as file 11

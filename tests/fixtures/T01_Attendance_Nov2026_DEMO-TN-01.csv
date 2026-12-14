@@ -1,0 +1,5 @@
+Site_Code,Wage_Month,Wage_Year,Employee_ID,Days_Worked,Weekly_Offs,Paid_Holidays,CL_Days,SL_Days,EL_Days,Paid_Leave_Days,LOP_Days,Overtime_Hours,Daily_Muster_Codes,Remarks
+DEMO-TN-01,November,2026,DEMO-E001,24,4,0,1,0,0,,1,6,,TC-ATT-01 one CL one LOP 6 OT hours
+DEMO-TN-01,November,2026,DEMO-E002,25,4,0,0,1,0,,0,0,,TC-ATT-02 daily wage worker one SL
+DEMO-TN-01,November,2026,DEMO-E003,22,4,0,0,0,2,,2,0,,TC-ATT-03 two EL two LOP
+DEMO-TN-01,November,2026,DEMO-E006,26,4,0,0,0,0,,0,4,,TC-ATT-04 full month

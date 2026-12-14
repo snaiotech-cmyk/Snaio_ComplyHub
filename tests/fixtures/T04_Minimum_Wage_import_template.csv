@@ -1,0 +1,5 @@
+State_Name,Zone,Schedule_Of_Employment,Skill_Category,Basic_Per_Month,VDA_Per_Month,Effective_From,Source_Note,Verified,Is_Active
+Karnataka,Zone A,Security Services,Unskilled,13000,2500,01-Apr-2026,DEMO value - replace with notified rate,false,true
+Karnataka,Zone A,Security Services,Semi-Skilled,13700,2500,01-Apr-2026,DEMO value - replace with notified rate,false,true
+Karnataka,Zone A,Security Services,Skilled,14400,2500,01-Apr-2026,DEMO value - replace with notified rate,false,true
+Karnataka,Zone A,Security Services,Highly Skilled,15200,2500,01-Apr-2026,DEMO value - replace with notified rate,false,true
