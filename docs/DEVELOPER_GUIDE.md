@@ -1,0 +1,83 @@
+# ComplyHub developer guide
+
+## Layout
+
+```
+src/
+  app/
+    (auth)/            login, signup, logout (server actions)
+    (app)/             everything a company user sees; layout.tsx = sidebar + licence banner
+      r/[resource]/    generic list / add / edit / import screens driven by src/lib/resources.ts
+      monthly/         monthly run: open month, attendance upload, payroll, approve, lock, reopen
+      reports/         registers (print/[doc]) and file downloads
+      exits/ revisions/ bugs/ settings/ dashboard/ data-health/ compliance/ guide/
+    admin/             super admin: companies, licences, bug reports
+    api/               CSV export, statutory files, attendance template, health check
+  components/          small shared UI (forms, nav, badges)
+  lib/
+    payroll/engine.ts  THE payroll calculation (pure function, no database)
+    payroll/round.ts   half-up rounding identical to the Creator app
+    attendance.ts      attendance CSV parser/validator and muster builder (pure)
+    leave-exit.ts      leave accrual and full-and-final rules (pure)
+    seeds.ts           default statutory masters copied into each new company
+    resources.ts       field definitions for 19 screens
+    db/schema.ts       PostgreSQL tables (Drizzle)
+    services/          database work: monthly run, records/CSV, outputs, dashboard, people
+    auth.ts licence.ts tenant-setup.ts
+drizzle/               SQL migrations (generated)
+scripts/               migrate, create-superadmin, seed-demo (bundled to dist-scripts/*.cjs for Docker)
+tests/                 vitest; fixtures = the v19 test pack CSVs
+deploy/                Caddyfile, backup container, server-setup, update, restore
+```
+
+## Multi-tenancy
+
+Every business table has `tenant_id`. Every query adds `eq(table.tenantId, user.tenantId)`; the generic record service does
+it in one place (`services/records.ts`). Users get their tenant from the session; nothing takes a tenant id from the browser.
+Records from another company return 404 (tested in `tests/integration.test.ts`, "keeps companies apart").
+
+## Auth
+
+bcrypt (cost 12) passwords, random 256-bit session token in an httpOnly SameSite=Lax cookie (Secure when `APP_URL` is https),
+SHA-256 of the token stored in `sessions`, 7-day expiry. 5 wrong passwords lock the account for 15 minutes. Server actions
+check the role on every call (`requireWriter`, `requireOwner`, `requireSuperAdmin`); an expired demo or licence makes the
+company read-only. Next.js server actions reject cross-origin posts.
+
+## Payroll rules (src/lib/payroll/engine.ts)
+
+1. Paid days = worked + weekly offs + paid holidays + leave (CL+SL+EL, or Paid_Leave_Days in the old file), capped at days in month.
+2. Divisor = site wage basis: calendar days, 26 or 30. Monthly heads are multiplied by min(paid / divisor, 1). Daily workers: rate x paid days; contract rate = daily x 26.
+3. OT = (Basic + DA) / divisor / 8 x OT multiplier (2) x hours. Daily: rate / 8 x 2 x hours.
+4. Template lines (fixed, % of Basic, % of Basic+DA; prorated if flagged) and monthly inputs are added as other earnings / deductions with their PF, ESI and TDS flags.
+5. EPF = 12% of (earned Basic + DA + PF components), capped at the ceiling of the state rule in force (Rs 15,000 before 17 Sep 2026, Rs 25,000 from then as seeded). Employer share uses the same wages.
+6. ESI only if the contract rate is within the ceiling (21,000, or 25,000 for disabled workers): 0.75% / 3.25% of (gross minus non-ESI components), each rounded up to the rupee; employee share is nil when the average daily wage is 176 or less.
+7. PT from the state slabs on the contract rate (x6 for half-yearly states) in the deduction months; February amount where set.
+8. LWF in the state's LWF months.
+9. TDS = ((contract rate + other earnings - non-taxable) x 12 - standard deduction [- 80C and other declarations, old regime]) on the slabs, minus rebate when within the limit, plus 4% cess, / 12, rounded. Can be overridden per worker (manual TDS).
+10. Advances and fines are recovered up to the instalment, the balance, and the room left under the 50% deduction cap; fines are capped at 3% of gross.
+11. Net = gross - (PF + ESI + PT + LWF + TDS + recoveries + other deductions). CTC = gross + employer PF + employer ESI + employer LWF.
+
+Running payroll again replaces that month's rows and recoveries, so advance balances are never recovered twice.
+
+## Adding things
+
+- **A field on an existing screen**: add the column in `db/schema.ts`, run `npm run db:generate -- --name <change>`, add the field to `resources.ts`. The list, form, CSV import and export pick it up.
+- **A new master screen**: add a table with `tenant_id`, add a `ResourceDef` in `resources.ts`, add a link in `app/(app)/layout.tsx`.
+- **A new state**: add it to `STATES` and `STATE_CODES` in `seeds.ts`, with PT, LWF and leave seeds. Existing companies get the new rows by adding them on the rules screens (or a one-off script calling the same inserts).
+- **A new register**: add an entry to `lib/docs.ts` and a branch in `app/(app)/reports/print/[doc]/page.tsx` using `payrollRows()`.
+
+## Database changes
+
+```bash
+npm run db:generate -- --name add_something    # writes drizzle/000N_add_something.sql
+npm run db:migrate                              # applies it locally
+```
+
+Commit the SQL file. Production applies it automatically when the container starts.
+
+## Tests
+
+`npm test` runs the pure tests (payroll engine against `14_Expected_Payroll_Dec2026.csv`, attendance errors, muster, leave, exit).
+`npm run test:db` also runs `tests/integration.test.ts` on a real database: it imports the v19 test pack through the
+same CSV importers the screens use, uploads attendance, runs payroll twice, and checks payroll, leave balances, bank / ECR / ESI
+files, lock and reopen, and company isolation. CI (`.github/workflows/ci.yml`) runs both plus a production build.

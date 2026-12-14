@@ -1,0 +1,63 @@
+# ComplyHub
+
+Payroll, attendance and labour-law compliance for **manpower vendors** (contract labour suppliers) in India.
+Multi-tenant SaaS: one account per customer company, 1 month free demo, then a fixed yearly licence.
+
+This is the standalone web version of the ComplyHub Zoho Creator app (v19). The payroll rules were ported from v19 and are
+tested against the v19 test pack: the expected payroll for 24 workers in 6 states matches to the paisa.
+
+## What it does
+
+| Area | Features |
+| --- | --- |
+| Masters | Clients (principal employers), sites, minimum wages (state, zone, schedule, skill), pay components, salary templates, holidays, bank file layouts |
+| Statutory rules | PF / ESI / LWF per state with effective dates, professional tax slabs (monthly and half-yearly states), leave policies, TDS settings and slabs (new and old regime). Seeded for Tamil Nadu, Andhra Pradesh, Karnataka, Kerala, Telangana, Maharashtra; marked "not verified" until an expert checks them |
+| People | Employees with KYC, UAN, ESI, bank, TDS regime; placements with automatic minimum wage check; salary revision with history; exit with full and final (gratuity, leave encashment, pro-rata bonus, recoveries); leave balances; accident reports |
+| Monthly run | Open month for all sites, one attendance CSV for all sites (15-column and old 12-column formats, validated row by row), monthly inputs (arrears, bonus, deductions), advances / loans / fines with instalments, payroll, approve, lock, reopen with reason |
+| Payroll | Pro-rata on calendar / 26 / 30 day basis, daily-wage workers, overtime at 2x, PF with ceiling, ESI with ceiling, disability ceiling and low-wage exemption, PT, LWF, TDS projection, 50% deduction cap, 3% fine cap |
+| Registers | Form XXVII/XVII wage register, XXVIII/XIX wage slips, XVI muster roll (day-wise, built from totals), XXVI/XIII employment register, XXIX deductions/fines/advances, XXIII overtime, XIV employment card, XV service certificate, statutory dues summary, client audit (CLM) pack. Print or save as PDF |
+| Files | Bank salary file (generic or per-bank layout), PF ECR 2.0 text file, ESI monthly contribution file, payroll export, PT summary |
+| Dashboard | Headcount, payroll trend, dues, workers by state/skill/gender, data health, months not locked, contracts ending |
+| Platform | Sign-up with free month, users and roles (owner, HR, viewer), activity log, in-app bug tracker, super admin for companies, licences and bugs, installable as a phone app (PWA) |
+
+## Stack
+
+Next.js 16 (App Router, server actions) · TypeScript · PostgreSQL 16 · Drizzle ORM · self-hosted login (bcrypt, database sessions) ·
+plain CSS gradient theme · Vitest · Docker Compose with Caddy (HTTPS) and nightly `pg_dump` backups to S3 / Cloudflare R2.
+
+## Run it on your computer
+
+Needs Node 22 and PostgreSQL 16.
+
+```bash
+npm install
+cp .env.example .env            # set DATABASE_URL=postgres://user:pass@localhost:5432/complyhub
+npm run db:migrate
+npm run superadmin -- admin@example.com "Admin" 'a-long-password'
+npm run db:seed-demo -- demo@example.com 'DemoPassword2026'   # optional demo company
+npm run dev                      # http://localhost:3000
+```
+
+## Tests
+
+```bash
+npm test                         # payroll engine, attendance, leave, exit (no database needed)
+npm run test:db                  # + full monthly run on a throwaway Postgres database (TEST_DATABASE_URL)
+npm run typecheck
+```
+
+## Deploy
+
+See **[docs/DEPLOY_HOSTINGER.md](docs/DEPLOY_HOSTINGER.md)**: Hostinger KVM 2 Mumbai, Docker Compose, HTTPS, firewall,
+backups, updates, restore.
+
+## Documents
+
+- [docs/USER_GUIDE.md](docs/USER_GUIDE.md): for HR users, step by step
+- [docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md): code layout, payroll rules, adding a screen or a state
+- [docs/TESTING.md](docs/TESTING.md): automated tests and the manual test checklist (3 gates)
+
+## Open decisions (placeholders in `.env`)
+
+Product name / domain (`PRODUCT_NAME`, `APP_DOMAIN`), the selling GST entity (`SELLER_GST_ENTITY`, `SELLER_GSTIN`) and the
+yearly price (`YEARLY_PRICE_INR`). All statutory rates must be verified by a compliance expert before go-live.

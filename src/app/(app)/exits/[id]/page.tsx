@@ -26,8 +26,8 @@ export default async function ExitStatement({ params, searchParams }: { params: 
     ["Leave encashment", x.leaveEncashment, `${x.elBalance} EL days x Rs ${inr(x.monthlyBasicDa)} / 26`],
     ["Gratuity", x.gratuity, x.gratuity ? `15/26 x Rs ${inr(x.monthlyBasicDa)} x ${x.fullYears} years` : "Less than 5 years of service"],
     ["Bonus due (pro rata)", x.bonusDue, "8.33% of min(wage, Rs 7,000) per month this financial year, for wages up to Rs 21,000"],
-    ["Less: advance / loan to recover", -x.pendingAdvance, ""],
-    ["Less: notice pay recovery", -x.noticeRecovery, `${x.noticeDaysShort} days`],
+    ["Less: advance / loan to recover", x.pendingAdvance ? -x.pendingAdvance : 0, ""],
+    ["Less: notice pay recovery", x.noticeRecovery ? -x.noticeRecovery : 0, `${x.noticeDaysShort} days`],
   ];
   return (
     <div className="doc">

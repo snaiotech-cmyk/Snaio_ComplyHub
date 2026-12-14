@@ -46,7 +46,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: SP }
               <h3>Files to upload or send</h3>
               <table className="data"><tbody>
                 {FILES.map((f) => (
-                  <tr key={f.key}><td><a href={`/api/files/${f.key}?periods=${periodsQs}`}>{f.name}</a><div className="small muted">{f.note}</div></td></tr>
+                  <tr key={f.key}><td><a href={`/api/files/${f.key}?periods=${periodsQs}`}>{f.name}</a>{["bank", "ecr", "esi"].includes(f.key) ? <> · <a className="small" href={`/api/files/${f.key}?periods=${periodsQs}&problems=1`}>who was left out</a></> : null}<div className="small muted">{f.note}</div></td></tr>
                 ))}
               </tbody></table>
             </div>
