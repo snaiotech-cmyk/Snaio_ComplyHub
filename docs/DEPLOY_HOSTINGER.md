@@ -67,7 +67,8 @@ ssh shan@YOUR_VPS_IP
 
 ## Step 5. Get the code onto the server
 
-The repository is private, so create a read-only deploy key:
+If the repository is public you can simply run `git clone https://github.com/snaiotech-cmyk/snaio_complyhub.git complyhub`.
+For a private repository (recommended for a commercial product), create a read-only deploy key:
 
 ```bash
 ssh-keygen -t ed25519 -f ~/.ssh/github_deploy -N ""
