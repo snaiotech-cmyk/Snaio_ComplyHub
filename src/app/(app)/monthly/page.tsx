@@ -1,0 +1,104 @@
+import Link from "next/link";
+import { eq, inArray, sql } from "drizzle-orm";
+import { Badge, Flash, one, PageHead, type SP } from "@/components/ui";
+import { requireUser } from "@/lib/auth";
+import { getDb } from "@/lib/db";
+import { attendance, attendanceUploads, payrollRecords } from "@/lib/db/schema";
+import { inr, monthLabel } from "@/lib/format";
+import { latestPeriods } from "@/lib/services/monthly";
+import { openMonthAction, runAllPayrollAction, uploadAttendanceAction } from "./actions";
+
+export const metadata = { title: "Monthly run" };
+
+export default async function MonthlyPage({ searchParams }: { searchParams: SP }) {
+  const sp = await searchParams;
+  const u = await requireUser();
+  const db = getDb();
+  const list = await latestPeriods(db, u.tenantId);
+  const ids = list.map((x) => x.p.id);
+  const attCounts = ids.length ? await db.select({ id: attendance.periodId, n: sql<number>`count(*)::int` }).from(attendance).where(inArray(attendance.periodId, ids)).groupBy(attendance.periodId) : [];
+  const pay = ids.length ? await db.select({ id: payrollRecords.periodId, g: sql<number>`sum(gross)::float`, n: sql<number>`sum(net_pay)::float` }).from(payrollRecords).where(inArray(payrollRecords.periodId, ids)).groupBy(payrollRecords.periodId) : [];
+  const uploads = await db.select().from(attendanceUploads).where(eq(attendanceUploads.tenantId, u.tenantId)).orderBy(sql`${attendanceUploads.id} desc`).limit(5);
+  const now = new Date();
+  const thisMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  const groups = new Map<string, typeof list>();
+  for (const x of list) {
+    const k = `${x.p.year}-${x.p.month}`;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k)!.push(x);
+  }
+  const canWrite = u.role !== "viewer" && u.licence.canWrite;
+  return (
+    <>
+      <PageHead title="Monthly run" sub="1. Open the month  2. Upload attendance  3. Add monthly inputs  4. Run payroll  5. Approve  6. Lock and file" />
+      <Flash ok={one(sp.ok)} err={one(sp.err)} />
+      {canWrite ? (
+        <div className="grid g2">
+          <div className="card">
+            <h3>1. Open a month</h3>
+            <p className="small muted">Creates the month for every active site.</p>
+            <form action={openMonthAction} className="btnrow">
+              <input type="month" name="month" defaultValue={thisMonth} style={{ maxWidth: 200 }} required />
+              <button className="btn">Open month</button>
+            </form>
+          </div>
+          <div className="card">
+            <h3>2. Upload attendance (one file, all sites)</h3>
+            <p className="small muted">Monthly totals per worker. <a href={`/api/files/attendance-template?month=${thisMonth}`}>Download the template with your workers</a>.</p>
+            <form action={uploadAttendanceAction} className="btnrow">
+              <input type="file" name="file" accept=".csv,text/csv" required style={{ maxWidth: 320 }} />
+              <button className="btn">Upload and check</button>
+            </form>
+          </div>
+        </div>
+      ) : null}
+      {uploads.length ? (
+        <p className="small">Recent uploads: {uploads.map((x) => (
+          <span key={x.id}><Link href={`/monthly/uploads/${x.id}`}>{x.fileName}</Link> ({x.rowsOk} ok, {x.rowsFailed} problems) · </span>
+        ))}</p>
+      ) : null}
+      {groups.size === 0 ? <div className="card muted">No months yet. Add clients, sites and placements first (see Getting started), then open a month.</div> : null}
+      {[...groups.entries()].map(([k, rows]) => {
+        const [y, m] = k.split("-").map(Number);
+        const ready = rows.filter((x) => x.p.status === "Attendance Validated" || x.p.status === "Payroll Processed");
+        return (
+          <div className="card" key={k}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+              <h2 style={{ margin: 0 }}>{monthLabel(y, m)}</h2>
+              <div className="btnrow" style={{ marginTop: 0 }}>
+                {canWrite && ready.length ? (
+                  <form action={runAllPayrollAction}>
+                    {ready.map((x) => <input key={x.p.id} type="hidden" name="periodId" value={x.p.id} />)}
+                    <button className="btn small">Run payroll for {ready.length} site(s)</button>
+                  </form>
+                ) : null}
+                <Link className="btn secondary small" href={`/reports?periods=${rows.map((x) => x.p.id).join(",")}`}>Registers and files</Link>
+              </div>
+            </div>
+            <div className="table-wrap" style={{ marginTop: 10 }}>
+              <table className="data">
+                <thead><tr><th>Site</th><th>State</th><th>Status</th><th className="num">Attendance rows</th><th className="num">Gross</th><th className="num">Net pay</th><th></th></tr></thead>
+                <tbody>
+                  {rows.map((x) => {
+                    const pr = pay.find((p) => p.id === x.p.id);
+                    return (
+                      <tr key={x.p.id}>
+                        <td>{x.siteName} <span className="muted small">({x.siteCode})</span></td>
+                        <td>{x.state}</td>
+                        <td><Badge>{x.p.status}</Badge></td>
+                        <td className="num">{attCounts.find((a) => a.id === x.p.id)?.n ?? 0}</td>
+                        <td className="num">{pr ? inr(pr.g) : ""}</td>
+                        <td className="num">{pr ? inr(pr.n) : ""}</td>
+                        <td><Link href={`/monthly/${x.p.id}`}>Open</Link></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        );
+      })}
+    </>
+  );
+}

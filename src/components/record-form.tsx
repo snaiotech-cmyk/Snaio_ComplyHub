@@ -1,0 +1,79 @@
+"use client";
+import { useActionState } from "react";
+import type { FieldDef } from "@/lib/resources";
+import type { RefOption } from "@/lib/services/records";
+import type { SaveState } from "@/app/(app)/r/actions";
+
+type Value = string | number | boolean | null | undefined;
+
+export function RecordForm({ fields, values, refs, action, readOnly, submitLabel }: {
+  fields: FieldDef[];
+  values: Record<string, Value>;
+  refs: Record<string, RefOption[]>;
+  action: (s: SaveState, fd: FormData) => Promise<SaveState>;
+  readOnly?: boolean;
+  submitLabel?: string;
+}) {
+  const [state, formAction, pending] = useActionState<SaveState, FormData>(action, {});
+  const val = (f: FieldDef): Value => (state.values ? state.values[f.name] : values[f.name] ?? f.default);
+  return (
+    <form action={formAction}>
+      {state.errors?.length ? (
+        <div className="alert err">Please fix:<ul className="errors">{state.errors.map((e) => <li key={e}>{e}</li>)}</ul></div>
+      ) : null}
+      <div className="fields">
+        {fields.map((f) => {
+          const v = val(f);
+          const id = `f_${f.name}`;
+          const label = <label htmlFor={id}>{f.label}{f.required ? <span className="req"> *</span> : null}</label>;
+          let input;
+          if (f.type === "checkbox") {
+            return (
+              <div key={f.name} className="field">
+                {f.section ? <div className="section-title">{f.section}</div> : null}
+                <div className="check">
+                  <input id={id} type="checkbox" name={f.name} defaultChecked={v === true || v === "on" || v === "true"} disabled={readOnly || f.readOnly} />
+                  <label htmlFor={id} style={{ margin: 0 }}>{f.label}</label>
+                </div>
+              </div>
+            );
+          }
+          if (f.type === "select") {
+            input = (
+              <select id={id} name={f.name} defaultValue={(v as string) ?? ""} disabled={readOnly || f.readOnly} required={f.required}>
+                {!f.required ? <option value="">(none)</option> : null}
+                {f.options?.map((o) => <option key={o} value={o}>{o}</option>)}
+              </select>
+            );
+          } else if (f.type === "ref") {
+            input = (
+              <select id={id} name={f.name} defaultValue={v == null ? "" : String(v)} disabled={readOnly || f.readOnly} required={f.required}>
+                <option value="">{f.required ? "Choose..." : "(none)"}</option>
+                {(refs[f.ref!] ?? []).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+              </select>
+            );
+          } else if (f.type === "textarea") {
+            input = <textarea id={id} name={f.name} defaultValue={(v as string) ?? ""} readOnly={readOnly || f.readOnly} required={f.required} />;
+          } else {
+            const type = f.type === "money" || f.type === "number" ? "number" : f.type === "date" ? "date" : f.type === "email" ? "email" : "text";
+            input = (
+              <input id={id} name={f.readOnly ? undefined : f.name} type={type} step={type === "number" ? "any" : undefined}
+                defaultValue={v == null ? "" : String(v)} readOnly={readOnly || f.readOnly} required={f.required} />
+            );
+          }
+          return (
+            <div key={f.name} className="field" style={f.section ? { gridColumn: "1 / -1", display: "contents" } : undefined}>
+              {f.section ? <div className="section-title">{f.section}</div> : null}
+              <div className="field">
+                {label}
+                {input}
+                {f.help ? <div className="help">{f.help}</div> : null}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      {!readOnly ? <div className="btnrow"><button className="btn" disabled={pending}>{pending ? "Saving..." : submitLabel ?? "Save"}</button></div> : null}
+    </form>
+  );
+}

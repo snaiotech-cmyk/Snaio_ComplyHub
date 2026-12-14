@@ -1,0 +1,56 @@
+import { getCurrentUser } from "@/lib/auth";
+import { getDb } from "@/lib/db";
+import { bankFile, ecrFile, esiFile, payrollRows } from "@/lib/services/outputs";
+import { toCsv } from "@/lib/services/records";
+import { selectedPeriods } from "@/lib/services/selection";
+
+function file(name: string, body: string, type = "text/csv; charset=utf-8") {
+  return new Response(body, { headers: { "Content-Type": type, "Content-Disposition": `attachment; filename="${name}"`, "Cache-Control": "no-store" } });
+}
+
+
+export async function GET(req: Request, { params }: { params: Promise<{ kind: string }> }) {
+  const u = await getCurrentUser();
+  if (!u?.tenantId) return new Response("Sign in first", { status: 401 });
+  const { kind } = await params;
+  const url = new URL(req.url);
+  const db = getDb();
+  const sel = await selectedPeriods(db, u.tenantId, url.searchParams.get("periods") ?? "");
+  if (!sel.length) return new Response("Choose months first", { status: 400 });
+  const ids = sel.map((x) => x.p.id);
+  const tag = sel.length === 1 ? `${sel[0].s.siteCode}-${sel[0].p.year}-${String(sel[0].p.month).padStart(2, "0")}` : `${sel[0].p.year}-${String(sel[0].p.month).padStart(2, "0")}-${sel.length}sites`;
+  const problemsOnly = url.searchParams.get("problems") === "1";
+
+  if (kind === "bank" || kind === "ecr" || kind === "esi") {
+    const r = kind === "bank" ? await bankFile(db, u.tenantId, ids, Number(url.searchParams.get("layout")) || null)
+      : kind === "ecr" ? await ecrFile(db, u.tenantId, ids) : await esiFile(db, u.tenantId, ids);
+    if (problemsOnly) return file(`${kind}-left-out-${tag}.csv`, toCsv(["Employee ID", "Name", "Reason"], r.missing.map((m) => [m.code, m.name, m.reason])));
+    const ext = kind === "ecr" ? "txt" : "csv";
+    return file(`${kind}-${tag}.${ext}`, r.text, kind === "ecr" ? "text/plain; charset=utf-8" : undefined);
+  }
+  if (kind === "payroll") {
+    const rows = await payrollRows(db, u.tenantId, ids);
+    const head = ["Month", "Site", "State", "Employee ID", "Name", "Designation", "UAN", "ESI No", "Paid days", "OT hours", "Contract gross", "Basic", "DA", "HRA", "Conveyance", "Special",
+      "OT wages", "Other earnings", "Gross", "PF wages", "ESI wages", "EPF employee", "ESI employee", "PT", "LWF employee", "TDS", "Advance", "Fine", "Other deductions",
+      "Total deductions", "Net pay", "EPF employer", "ESI employer", "LWF employer", "CTC", "Components", "Tax regime", "Warnings"];
+    return file(`payroll-${tag}.csv`, toCsv(head, rows.map(({ r, e, p, s, per }) => [
+      `${per.year}-${String(per.month).padStart(2, "0")}`, s.siteCode, s.stateName, e.employeeCode, e.name, p.designation, e.uan, e.esiNo, r.paidDays, r.otHours, r.contractGross,
+      r.basic, r.da, r.hra, r.conveyance, r.special, r.otWages, r.otherEarnings, r.gross, r.pfWages, r.esiWages, r.epfEmployee, r.esiEmployee, r.pt, r.lwfEmployee, r.tds,
+      r.advanceDeduction, r.fineDeduction, r.otherDeductions, r.totalDeductions, r.netPay, r.epfEmployer, r.esiEmployer, r.lwfEmployer, r.ctc, r.componentBreakup, r.taxRegime, r.warnings,
+    ])));
+  }
+  if (kind === "pt") {
+    const rows = await payrollRows(db, u.tenantId, ids);
+    const m = new Map<string, { n: number; amt: number }>();
+    for (const { r, s, per } of rows) {
+      if (r.pt <= 0) continue;
+      const k = `${per.year}-${String(per.month).padStart(2, "0")}|${s.stateName}|${s.ptLocalBody ?? ""}|${r.pt}`;
+      const v = m.get(k) ?? { n: 0, amt: 0 };
+      v.n++; v.amt += r.pt;
+      m.set(k, v);
+    }
+    return file(`pt-summary-${tag}.csv`, toCsv(["Month", "State", "Local body", "PT per worker", "Workers", "Total PT"],
+      [...m.entries()].map(([k, v]) => [...k.split("|"), v.n, v.amt])));
+  }
+  return new Response("Unknown file", { status: 404 });
+}

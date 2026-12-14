@@ -15,9 +15,9 @@ export function addDays(iso: string, days: number) {
 /** Copies the default statutory masters into a company. Safe to call once per company. */
 export async function seedMasters(db: DB, tenantId: number, year = new Date().getFullYear()) {
   await db.insert(payComponents).values(SEED_PAY_COMPONENTS.map((c) => ({ ...c, tenantId })));
-  const stat = [];
-  const pt = [];
-  const leave = [];
+  const stat: (typeof statutoryConfigs.$inferInsert)[] = [];
+  const pt: (typeof ptSlabs.$inferInsert)[] = [];
+  const leave: (typeof leavePolicies.$inferInsert)[] = [];
   for (const state of STATES) {
     const lwf = SEED_LWF[state];
     for (const s of SEED_STATUTORY) {
@@ -40,7 +40,7 @@ export async function seedMasters(db: DB, tenantId: number, year = new Date().ge
   await db.insert(taxConfigs).values({ tenantId, ...SEED_TAX_CONFIG });
   await db.insert(taxSlabs).values(SEED_TAX_SLABS.map((s) => ({ tenantId, financialYear: SEED_TAX_CONFIG.financialYear, ...s })));
   await db.insert(bankLayouts).values({ tenantId, ...SEED_BANK_LAYOUT });
-  const hol = [];
+  const hol: (typeof holidays.$inferInsert)[] = [];
   for (const y of [year, year + 1]) for (const h of SEED_HOLIDAYS) hol.push({ tenantId, stateName: h.stateName, holidayDate: `${y}${h.date}`, name: h.name, type: h.type });
   await db.insert(holidays).values(hol);
 }

@@ -1,0 +1,69 @@
+"use server";
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { audit, requireWriter } from "@/lib/auth";
+import { getDb } from "@/lib/db";
+import { getResource } from "@/lib/resources";
+import { deleteRecord, importCsv, loadRefs, parseValues, saveRecord } from "@/lib/services/records";
+
+export type SaveState = { errors?: string[]; values?: Record<string, string> };
+
+export async function saveRecordAction(key: string, id: number | null, _: SaveState, fd: FormData): Promise<SaveState> {
+  const raw: Record<string, string> = {};
+  for (const [k, v] of fd.entries()) if (typeof v === "string") raw[k] = v;
+  let u;
+  try {
+    u = await requireWriter();
+  } catch (e) {
+    return { errors: [(e as Error).message], values: raw };
+  }
+  const res = getResource(key);
+  if (!res) return { errors: ["Unknown screen."] };
+  const db = getDb();
+  const refs = await loadRefs(db, u.tenantId, res);
+  const { values, errors } = parseValues(res, raw, refs);
+  if (errors.length) return { errors, values: raw };
+  let saved;
+  try {
+    saved = await saveRecord(db, u.tenantId, res, id, values);
+  } catch (e) {
+    return { errors: [(e as Error).message], values: raw };
+  }
+  await audit(u, id ? "update" : "create", res.key, saved.id);
+  revalidatePath(`/r/${key}`);
+  const extra = key === "placements" && typeof saved.minWageCheck === "string" ? ` Minimum wage: ${saved.minWageCheck}.` : "";
+  redirect(`/r/${key}?ok=${encodeURIComponent(`${res.singular} saved.${extra}`)}`);
+}
+
+export async function deleteRecordAction(key: string, id: number) {
+  const u = await requireWriter();
+  const res = getResource(key);
+  if (!res || res.deletable === false) throw new Error("Not allowed.");
+  try {
+    await deleteRecord(getDb(), u.tenantId, res, id);
+  } catch (e) {
+    redirect(`/r/${key}/${id}?err=${encodeURIComponent((e as Error).message)}`);
+  }
+  await audit(u, "delete", res.key, id);
+  redirect(`/r/${key}?ok=${encodeURIComponent(`${res.singular} deleted.`)}`);
+}
+
+export type ImportState = { done?: boolean; inserted?: number; updated?: number; errors?: { line: number; message: string }[] };
+
+export async function importAction(key: string, _: ImportState, fd: FormData): Promise<ImportState> {
+  let u;
+  try {
+    u = await requireWriter();
+  } catch (e) {
+    return { done: true, errors: [{ line: 0, message: (e as Error).message }] };
+  }
+  const res = getResource(key);
+  const file = fd.get("file");
+  if (!res || !res.importable) return { done: true, errors: [{ line: 0, message: "Import is not available here." }] };
+  if (!(file instanceof File) || file.size === 0) return { done: true, errors: [{ line: 0, message: "Choose a CSV file." }] };
+  if (file.size > 10 * 1024 * 1024) return { done: true, errors: [{ line: 0, message: "File is larger than 10 MB." }] };
+  const r = await importCsv(getDb(), u.tenantId, res, await file.text());
+  await audit(u, "import", res.key, undefined, `${file.name}: ${r.inserted} added, ${r.updated} updated, ${r.errors.length} errors`);
+  revalidatePath(`/r/${key}`);
+  return { done: true, ...r };
+}

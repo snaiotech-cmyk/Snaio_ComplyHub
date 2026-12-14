@@ -189,7 +189,7 @@ export async function runPayroll(db: DB, tenantId: number, periodId: number) {
     : [];
   const recoveredElsewhere = new Map(otherRec.map((r) => [r.advanceId, Number(r.total)]));
 
-  const records = [];
+  const records: (typeof payrollRecords.$inferInsert)[] = [];
   const recoveries: { advanceId: number; amount: number }[] = [];
   for (const { a, p, e } of att) {
     const myAdv = advRows.filter((x) => x.placementId === p.id).map((x) => ({
@@ -235,7 +235,7 @@ export async function runPayroll(db: DB, tenantId: number, periodId: number) {
     }
     await tx.update(periods).set({ status: "Payroll Processed" }).where(eq(periods.id, periodId));
   });
-  return { workers: records.length, gross: r2(records.reduce((s, r) => s + r.gross, 0)), net: r2(records.reduce((s, r) => s + r.netPay, 0)) };
+  return { workers: records.length, gross: r2(records.reduce((s, r) => s + (r.gross ?? 0), 0)), net: r2(records.reduce((s, r) => s + (r.netPay ?? 0), 0)) };
 }
 
 export async function setPeriodStatus(db: DB, tenantId: number, periodId: number, action: "approve" | "lock" | "reopen", by: string, reason?: string) {
