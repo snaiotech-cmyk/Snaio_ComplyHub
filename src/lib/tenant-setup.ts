@@ -1,0 +1,64 @@
+import type { DB } from "./db";
+import {
+  bankLayouts, companyProfile, holidays, leavePolicies, payComponents, ptSlabs, statutoryConfigs, taxConfigs, taxSlabs, tenants, users,
+} from "./db/schema";
+import {
+  SEED_BANK_LAYOUT, SEED_HOLIDAYS, SEED_LEAVE, SEED_LWF, SEED_PAY_COMPONENTS, SEED_PT, SEED_STATUTORY, SEED_TAX_CONFIG, SEED_TAX_SLABS, STATES,
+} from "./seeds";
+
+export function addDays(iso: string, days: number) {
+  const d = new Date(iso + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Copies the default statutory masters into a company. Safe to call once per company. */
+export async function seedMasters(db: DB, tenantId: number, year = new Date().getFullYear()) {
+  await db.insert(payComponents).values(SEED_PAY_COMPONENTS.map((c) => ({ ...c, tenantId })));
+  const stat = [];
+  const pt = [];
+  const leave = [];
+  for (const state of STATES) {
+    const lwf = SEED_LWF[state];
+    for (const s of SEED_STATUTORY) {
+      stat.push({
+        tenantId, stateName: state, ...s,
+        lwfEmployee: lwf.employee, lwfEmployer: lwf.employer, lwfMonths: lwf.months.join(","),
+      });
+    }
+    const p = SEED_PT[state];
+    for (const [fromAmount, toAmount, amount, febAmount] of p.slabs) {
+      pt.push({ tenantId, stateName: state, localBody: p.localBody, basis: p.basis, fromAmount, toAmount, amount, febAmount, deductionMonths: p.months.join(",") });
+    }
+    for (const [lt, [days, accrual]] of Object.entries(SEED_LEAVE[state])) {
+      leave.push({ tenantId, stateName: state, leaveType: lt, daysPerYear: days, accrual, maxCarryForward: lt === "EL" ? 30 : 0, encashable: lt === "EL", actReference: "State Shops and Establishments / Factories Act default" });
+    }
+  }
+  await db.insert(statutoryConfigs).values(stat);
+  await db.insert(ptSlabs).values(pt);
+  await db.insert(leavePolicies).values(leave);
+  await db.insert(taxConfigs).values({ tenantId, ...SEED_TAX_CONFIG });
+  await db.insert(taxSlabs).values(SEED_TAX_SLABS.map((s) => ({ tenantId, financialYear: SEED_TAX_CONFIG.financialYear, ...s })));
+  await db.insert(bankLayouts).values({ tenantId, ...SEED_BANK_LAYOUT });
+  const hol = [];
+  for (const y of [year, year + 1]) for (const h of SEED_HOLIDAYS) hol.push({ tenantId, stateName: h.stateName, holidayDate: `${y}${h.date}`, name: h.name, type: h.type });
+  await db.insert(holidays).values(hol);
+}
+
+export async function createCompany(db: DB, opts: {
+  companyName: string; ownerName: string; ownerEmail: string; passwordHash: string; trialDays?: number; contactPhone?: string;
+}) {
+  return db.transaction(async (tx) => {
+    const start = new Date().toISOString().slice(0, 10);
+    const [t] = await tx.insert(tenants).values({
+      name: opts.companyName, status: "trial", trialEndsAt: addDays(start, opts.trialDays ?? Number(process.env.TRIAL_DAYS ?? 30)),
+      contactEmail: opts.ownerEmail, contactPhone: opts.contactPhone, yearlyPrice: Number(process.env.YEARLY_PRICE_INR ?? 0),
+    }).returning();
+    await tx.insert(companyProfile).values({ tenantId: t.id, companyName: opts.companyName, email: opts.ownerEmail });
+    const [u] = await tx.insert(users).values({
+      tenantId: t.id, email: opts.ownerEmail.trim().toLowerCase(), name: opts.ownerName, passwordHash: opts.passwordHash, role: "owner",
+    }).returning();
+    await seedMasters(tx as unknown as DB, t.id);
+    return { tenant: t, user: u };
+  });
+}

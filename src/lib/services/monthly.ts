@@ -1,0 +1,261 @@
+/**
+ * Monthly run: open month, upload attendance, post leave, run payroll, approve, lock, reopen.
+ * Every function takes tenantId and only touches that company's rows.
+ */
+import { and, desc, eq, inArray, lte, sql } from "drizzle-orm";
+import type { DB } from "../db";
+import {
+  advanceRecoveries, advances, attendance, attendanceUploads, employees, leaveBalances, leavePolicies, monthlyInputs, payComponents,
+  payrollRecords, periods, placements, sites, templateComponents,
+} from "../db/schema";
+import { daysInMonth, parseAttendanceCsv } from "../attendance";
+import { leaveAccrued } from "../leave-exit";
+import { calculatePayroll, paidDaysOf, type ComponentDef, type WageBasis } from "../payroll/engine";
+import { r1, r2 } from "../payroll/round";
+import type { LeaveAccrual } from "../seeds";
+import { monthEnd, monthStart, rulesLoader } from "./rules";
+
+export const PERIOD_FLOW = ["Open", "Attendance Validated", "Payroll Processed", "Approved", "Locked"] as const;
+export type PeriodStatus = (typeof PERIOD_FLOW)[number];
+const CLOSED: string[] = ["Approved", "Locked"];
+
+export class UserError extends Error {}
+
+async function getPeriod(db: DB, tenantId: number, periodId: number) {
+  const [p] = await db.select().from(periods).where(and(eq(periods.tenantId, tenantId), eq(periods.id, periodId)));
+  if (!p) throw new UserError("Month not found.");
+  return p;
+}
+
+/** Creates the month for every active site (skips sites that already have it). */
+export async function openMonth(db: DB, tenantId: number, year: number, month: number, siteIds?: number[]) {
+  const ss = await db.select({ id: sites.id }).from(sites).where(and(eq(sites.tenantId, tenantId), eq(sites.status, "Active")));
+  const ids = ss.map((s) => s.id).filter((id) => !siteIds || siteIds.includes(id));
+  if (!ids.length) return 0;
+  const res = await db.insert(periods).values(ids.map((siteId) => ({ tenantId, siteId, year, month })))
+    .onConflictDoNothing().returning({ id: periods.id });
+  return res.length;
+}
+
+/** Placements that overlap the month: joined on or before month end, not exited before month start. */
+function overlaps(p: { dateOfJoining: string; dateOfExit: string | null }, year: number, month: number) {
+  return p.dateOfJoining <= monthEnd(year, month) && (!p.dateOfExit || p.dateOfExit >= monthStart(year, month));
+}
+
+export async function importAttendance(db: DB, tenantId: number, userId: number, fileName: string, text: string) {
+  const siteRows = await db.select().from(sites).where(eq(sites.tenantId, tenantId));
+  const siteByCode = new Map(siteRows.map((s) => [s.siteCode.toUpperCase(), s]));
+  const empRows = await db.select({ id: employees.id, code: employees.employeeCode }).from(employees).where(eq(employees.tenantId, tenantId));
+  const empByCode = new Map(empRows.map((e) => [e.code.toUpperCase(), e.id]));
+  const plRows = await db.select().from(placements).where(eq(placements.tenantId, tenantId));
+  const perRows = await db.select().from(periods).where(eq(periods.tenantId, tenantId));
+  const perKey = (siteId: number, y: number, m: number) => `${siteId}|${y}|${m}`;
+  const perMap = new Map(perRows.map((p) => [perKey(p.siteId, p.year, p.month), p]));
+
+  // the first pass only checks site + employee; month overlap is checked per row below
+  const result = parseAttendanceCsv(text, {
+    siteExists: (c) => siteByCode.has(c.toUpperCase()),
+    employeeExists: (c) => empByCode.has(c.toUpperCase()),
+    placedAtSite: (e, s) => {
+      const eid = empByCode.get(e.toUpperCase());
+      const sid = siteByCode.get(s.toUpperCase())?.id;
+      return plRows.some((p) => p.employeeId === eid && p.siteId === sid);
+    },
+    periodClosed: (s, m, y) => {
+      const site = siteByCode.get(s.toUpperCase());
+      const p = site && perMap.get(perKey(site.id, y, m));
+      return p && CLOSED.includes(p.status) ? `Month is ${p.status} for site ${s}. Reopen it first.` : null;
+    },
+  });
+
+  const saved: { periodId: number; employeeId: number; year: number }[] = [];
+  const errors = [...result.errors];
+  const touched = new Set<number>();
+  for (const r of result.rows) {
+    const site = siteByCode.get(r.siteCode.toUpperCase())!;
+    const eid = empByCode.get(r.employeeCode.toUpperCase())!;
+    const pl = plRows.find((p) => p.employeeId === eid && p.siteId === site.id && overlaps(p, r.year, r.month));
+    if (!pl) {
+      errors.push({ line: r.line, employeeCode: r.employeeCode, siteCode: r.siteCode, message: "Worker was not placed at this site in this month" });
+      continue;
+    }
+    let per = perMap.get(perKey(site.id, r.year, r.month));
+    if (!per) {
+      [per] = await db.insert(periods).values({ tenantId, siteId: site.id, year: r.year, month: r.month }).returning();
+      perMap.set(perKey(site.id, r.year, r.month), per);
+    }
+    const paidDays = paidDaysOf({ ...r, holidays: r.holidays }, daysInMonth(r.year, r.month));
+    const values = {
+      tenantId, periodId: per.id, placementId: pl.id, worked: r.worked, weeklyOffs: r.weeklyOffs, holidays: r.holidays, cl: r.cl, sl: r.sl, el: r.el,
+      paidLeave: r.cl + r.sl + r.el > 0 ? r.cl + r.sl + r.el : r.paidLeave, lop: r.lop, paidDays, otHours: r.otHours, musterCodes: r.musterCodes || null, remarks: r.remarks || null,
+    };
+    await db.insert(attendance).values(values).onConflictDoUpdate({ target: [attendance.periodId, attendance.placementId], set: values });
+    touched.add(per.id);
+    saved.push({ periodId: per.id, employeeId: eid, year: r.year });
+  }
+  // attendance changed: the month goes back to "Attendance Validated" and payroll must be run again
+  if (touched.size) {
+    await db.update(periods).set({ status: "Attendance Validated" })
+      .where(and(eq(periods.tenantId, tenantId), inArray(periods.id, [...touched]), sql`${periods.status} not in ('Approved','Locked')`));
+  }
+  const years = new Map<number, Set<number>>();
+  for (const s of saved) {
+    if (!years.has(s.year)) years.set(s.year, new Set());
+    years.get(s.year)!.add(s.employeeId);
+  }
+  for (const [y, ids] of years) await postLeave(db, tenantId, y, [...ids]);
+
+  const first = result.rows[0];
+  const [log] = await db.insert(attendanceUploads).values({
+    tenantId, fileName, year: first?.year, month: first?.month, format: result.format, rowsOk: saved.length, rowsFailed: errors.length,
+    errors: errors.slice(0, 500), uploadedBy: userId,
+  }).returning();
+  return { uploadId: log.id, saved: saved.length, errors, format: result.format, periodIds: [...touched] };
+}
+
+/** Recalculates CL/SL/EL balances for the year from all attendance (keeps opening and encashed). */
+export async function postLeave(db: DB, tenantId: number, year: number, employeeIds: number[]) {
+  if (!employeeIds.length) return;
+  const rows = await db
+    .select({
+      employeeId: placements.employeeId, state: sites.stateName, month: periods.month,
+      worked: attendance.worked, cl: attendance.cl, sl: attendance.sl, el: attendance.el,
+    })
+    .from(attendance)
+    .innerJoin(periods, eq(periods.id, attendance.periodId))
+    .innerJoin(placements, eq(placements.id, attendance.placementId))
+    .innerJoin(sites, eq(sites.id, placements.siteId))
+    .where(and(eq(attendance.tenantId, tenantId), eq(periods.year, year), inArray(placements.employeeId, employeeIds)));
+  const pols = await db.select().from(leavePolicies).where(and(eq(leavePolicies.tenantId, tenantId), eq(leavePolicies.active, true)));
+  const existing = await db.select().from(leaveBalances)
+    .where(and(eq(leaveBalances.tenantId, tenantId), eq(leaveBalances.year, year), inArray(leaveBalances.employeeId, employeeIds)));
+
+  const agg = new Map<number, { state: string; lastMonth: number; worked: number; CL: number; SL: number; EL: number }>();
+  for (const r of rows) {
+    const a = agg.get(r.employeeId) ?? { state: r.state, lastMonth: 0, worked: 0, CL: 0, SL: 0, EL: 0 };
+    if (r.month >= a.lastMonth) { a.lastMonth = r.month; a.state = r.state; }
+    a.worked += r.worked; a.CL += r.cl; a.SL += r.sl; a.EL += r.el;
+    agg.set(r.employeeId, a);
+  }
+  for (const [employeeId, a] of agg) {
+    for (const lt of ["CL", "SL", "EL"] as const) {
+      const pol = pols.find((p) => p.stateName === a.state && p.leaveType === lt);
+      const accrued = pol ? leaveAccrued(pol.accrual as LeaveAccrual, pol.daysPerYear, a.lastMonth, a.worked) : 0;
+      const taken = a[lt];
+      const ex = existing.find((x) => x.employeeId === employeeId && x.leaveType === lt);
+      const opening = ex?.opening ?? 0;
+      const encashed = ex?.encashed ?? 0;
+      const closing = r1(opening + accrued - taken - encashed);
+      if (ex) await db.update(leaveBalances).set({ accrued, taken, closing }).where(eq(leaveBalances.id, ex.id));
+      else await db.insert(leaveBalances).values({ tenantId, employeeId, year, leaveType: lt, opening: 0, accrued, taken, encashed: 0, closing });
+    }
+  }
+}
+
+/** Runs payroll for one site-month. Safe to run again: it replaces the month's rows and recoveries. */
+export async function runPayroll(db: DB, tenantId: number, periodId: number) {
+  const per = await getPeriod(db, tenantId, periodId);
+  if (CLOSED.includes(per.status)) throw new UserError(`This month is ${per.status}. Reopen it before running payroll again.`);
+  if (per.status === "Open") throw new UserError("Upload attendance for this month first.");
+  const [site] = await db.select().from(sites).where(eq(sites.id, per.siteId));
+  const rules = rulesLoader(db, tenantId);
+  const { statutory, pt } = await rules.forState(site.stateName, per.year, per.month);
+  const tax = await rules.tax();
+  const cal = daysInMonth(per.year, per.month);
+
+  const att = await db.select({ a: attendance, p: placements, e: employees })
+    .from(attendance)
+    .innerJoin(placements, eq(placements.id, attendance.placementId))
+    .innerJoin(employees, eq(employees.id, placements.employeeId))
+    .where(and(eq(attendance.tenantId, tenantId), eq(attendance.periodId, periodId)));
+  const comps = await db.select().from(payComponents).where(eq(payComponents.tenantId, tenantId));
+  const compById = new Map(comps.map((c) => [c.id, c]));
+  const toDef = (c: (typeof comps)[number]): ComponentDef => ({
+    code: c.code, name: c.name, type: c.type === "Deduction" ? "Deduction" : "Earning", calculation: c.calculation as ComponentDef["calculation"],
+    defaultValue: c.defaultValue, prorate: c.prorate, inPf: c.inPf, inEsi: c.inEsi, inBonus: c.inBonus, taxable: c.taxable,
+  });
+  const tplLines = await db.select().from(templateComponents).where(eq(templateComponents.tenantId, tenantId));
+  const inputs = await db.select().from(monthlyInputs).where(and(eq(monthlyInputs.tenantId, tenantId), eq(monthlyInputs.periodId, periodId)));
+  const plIds = att.map((x) => x.p.id);
+  const advRows = plIds.length
+    ? await db.select().from(advances).where(and(eq(advances.tenantId, tenantId), inArray(advances.placementId, plIds), lte(advances.entryDate, monthEnd(per.year, per.month))))
+    : [];
+  const advIds = advRows.map((a) => a.id);
+  // recoveries from other months decide what is still to recover
+  const otherRec = advIds.length
+    ? await db.select({ advanceId: advanceRecoveries.advanceId, total: sql<string>`sum(${advanceRecoveries.amount})` })
+        .from(advanceRecoveries).where(and(inArray(advanceRecoveries.advanceId, advIds), sql`${advanceRecoveries.periodId} <> ${periodId}`))
+        .groupBy(advanceRecoveries.advanceId)
+    : [];
+  const recoveredElsewhere = new Map(otherRec.map((r) => [r.advanceId, Number(r.total)]));
+
+  const records = [];
+  const recoveries: { advanceId: number; amount: number }[] = [];
+  for (const { a, p, e } of att) {
+    const myAdv = advRows.filter((x) => x.placementId === p.id).map((x) => ({
+      id: x.id, kind: x.kind as "Salary Advance", installment: x.installment,
+      balance: r2(Math.max(x.totalAmount - (recoveredElsewhere.get(x.id) ?? 0), 0)),
+    }));
+    const [prev] = await db.select({ manualTds: payrollRecords.manualTds, tdsManual: payrollRecords.tdsManual }).from(payrollRecords)
+      .where(and(eq(payrollRecords.periodId, periodId), eq(payrollRecords.placementId, p.id)));
+    const res = calculatePayroll({
+      month: per.month, year: per.year, calendarDays: cal, wageBasis: site.wageBasis as WageBasis,
+      pay: { wageType: p.wageType === "Daily" ? "Daily" : "Monthly", dailyRate: p.dailyRate, basic: p.basic, da: p.da, hra: p.hra, conveyance: p.conveyance, special: p.special },
+      attendance: { worked: a.worked, weeklyOffs: a.weeklyOffs, holidays: a.holidays, cl: a.cl, sl: a.sl, el: a.el, paidLeave: a.paidLeave, lop: a.lop, otHours: a.otHours },
+      templateLines: p.salaryTemplateId
+        ? tplLines.filter((t) => t.templateId === p.salaryTemplateId && compById.get(t.componentId)?.active).map((t) => ({ component: toDef(compById.get(t.componentId)!), value: t.value }))
+        : [],
+      monthlyInputs: inputs.filter((i) => i.placementId === p.id && compById.has(i.componentId)).map((i) => ({ component: toDef(compById.get(i.componentId)!), amount: i.amount })),
+      advances: myAdv,
+      isDisabled: e.isDisabled, taxRegime: e.taxRegime === "Old" ? "Old" : "New", declared80C: e.declared80C, otherDeclarations: e.otherDeclarations,
+      manualTds: prev?.tdsManual ? prev.manualTds : null,
+      statutory, ptSlabs: pt, tax,
+    });
+    for (const rc of res.recoveries) recoveries.push({ advanceId: rc.id, amount: rc.amount });
+    records.push({
+      tenantId, periodId, placementId: p.id, employeeId: e.id, paidDays: res.paidDays, otHours: a.otHours, contractGross: res.contractGross,
+      basic: res.basic, da: res.da, hra: res.hra, conveyance: res.conveyance, special: res.special, otWages: res.otWages, otherEarnings: res.otherEarnings,
+      gross: res.gross, pfWages: res.pfWages, esiWages: res.esiWages, epfEmployee: res.epfEmployee, esiEmployee: res.esiEmployee, pt: res.pt,
+      lwfEmployee: res.lwfEmployee, tds: res.tds, advanceDeduction: res.advanceDeduction, fineDeduction: res.fineDeduction,
+      otherDeductions: res.otherDeductions, totalDeductions: res.totalDeductions, netPay: res.netPay, epfEmployer: res.epfEmployer,
+      esiEmployer: res.esiEmployer, lwfEmployer: res.lwfEmployer, ctc: res.ctc, componentBreakup: res.componentBreakup,
+      taxRegime: e.taxRegime, manualTds: prev?.manualTds ?? 0, tdsManual: prev?.tdsManual ?? false, warnings: res.warnings.join(" ") || null,
+    });
+  }
+
+  await db.transaction(async (tx) => {
+    await tx.delete(payrollRecords).where(and(eq(payrollRecords.tenantId, tenantId), eq(payrollRecords.periodId, periodId)));
+    await tx.delete(advanceRecoveries).where(and(eq(advanceRecoveries.tenantId, tenantId), eq(advanceRecoveries.periodId, periodId)));
+    for (let i = 0; i < records.length; i += 500) await tx.insert(payrollRecords).values(records.slice(i, i + 500));
+    if (recoveries.length) await tx.insert(advanceRecoveries).values(recoveries.map((r) => ({ tenantId, periodId, ...r })));
+    for (const adv of advRows) {
+      const done = (recoveredElsewhere.get(adv.id) ?? 0) + recoveries.filter((r) => r.advanceId === adv.id).reduce((s, r) => s + r.amount, 0);
+      const balance = r2(Math.max(adv.totalAmount - done, 0));
+      await tx.update(advances).set({ balance, status: balance <= 0 ? "Closed" : "Active" }).where(eq(advances.id, adv.id));
+    }
+    await tx.update(periods).set({ status: "Payroll Processed" }).where(eq(periods.id, periodId));
+  });
+  return { workers: records.length, gross: r2(records.reduce((s, r) => s + r.gross, 0)), net: r2(records.reduce((s, r) => s + r.netPay, 0)) };
+}
+
+export async function setPeriodStatus(db: DB, tenantId: number, periodId: number, action: "approve" | "lock" | "reopen", by: string, reason?: string) {
+  const per = await getPeriod(db, tenantId, periodId);
+  if (action === "approve") {
+    if (per.status !== "Payroll Processed") throw new UserError("Run payroll before approving.");
+    await db.update(periods).set({ status: "Approved" }).where(eq(periods.id, periodId));
+  } else if (action === "lock") {
+    if (per.status !== "Approved") throw new UserError("Approve payroll before locking the month.");
+    await db.update(periods).set({ status: "Locked", lockedAt: new Date() }).where(eq(periods.id, periodId));
+  } else {
+    if (!reason || reason.trim().length < 5) throw new UserError("Give a reason (at least 5 characters) to reopen a month.");
+    if (!CLOSED.includes(per.status) && per.status !== "Payroll Processed") throw new UserError("Only processed, approved or locked months can be reopened.");
+    const log = `${new Date().toISOString().slice(0, 16).replace("T", " ")} ${by}: reopened from ${per.status}. Reason: ${reason.trim()}`;
+    await db.update(periods).set({ status: "Attendance Validated", lockedAt: null, reopenLog: per.reopenLog ? per.reopenLog + "\n" + log : log }).where(eq(periods.id, periodId));
+  }
+}
+
+export async function latestPeriods(db: DB, tenantId: number, limit = 200) {
+  return db.select({ p: periods, siteName: sites.siteName, siteCode: sites.siteCode, state: sites.stateName })
+    .from(periods).innerJoin(sites, eq(sites.id, periods.siteId))
+    .where(eq(periods.tenantId, tenantId)).orderBy(desc(periods.year), desc(periods.month), sites.siteCode).limit(limit);
+}

@@ -1,0 +1,563 @@
+/**
+ * ComplyHub database schema (PostgreSQL, Drizzle ORM).
+ * Every business table carries tenant_id: one tenant = one customer company.
+ * All queries go through helpers that add tenant_id, see src/lib/db/tenant.ts.
+ */
+import { sql } from "drizzle-orm";
+import {
+  boolean, date, index, integer, jsonb, numeric, pgTable, serial, text, timestamp, uniqueIndex, varchar,
+} from "drizzle-orm/pg-core";
+
+const money = (name: string) => numeric(name, { precision: 14, scale: 2, mode: "number" }).notNull().default(0);
+const dec = (name: string) => numeric(name, { precision: 10, scale: 2, mode: "number" }).notNull().default(0);
+const created = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+const updated = () => timestamp("updated_at", { withTimezone: true }).notNull().defaultNow();
+const tenant = () => integer("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" });
+
+// ---------------------------------------------------------------- platform
+export const tenants = pgTable("tenants", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  status: varchar("status", { length: 20 }).notNull().default("trial"), // trial | active | suspended
+  trialEndsAt: date("trial_ends_at", { mode: "string" }),
+  validTill: date("valid_till", { mode: "string" }),
+  yearlyPrice: money("yearly_price"),
+  contactEmail: text("contact_email"),
+  contactPhone: text("contact_phone"),
+  notes: text("notes"),
+  createdAt: created(),
+});
+
+export const users = pgTable("users", {
+  id: serial("id").primaryKey(),
+  tenantId: integer("tenant_id").references(() => tenants.id, { onDelete: "cascade" }),
+  email: text("email").notNull(),
+  name: text("name").notNull(),
+  passwordHash: text("password_hash").notNull(),
+  role: varchar("role", { length: 20 }).notNull().default("hr"), // owner | hr | viewer | superadmin
+  active: boolean("active").notNull().default(true),
+  lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+  failedLogins: integer("failed_logins").notNull().default(0),
+  lockedUntil: timestamp("locked_until", { withTimezone: true }),
+  createdAt: created(),
+}, (t) => [uniqueIndex("users_email_uq").on(sql`lower(${t.email})`)]);
+
+export const sessions = pgTable("sessions", {
+  id: text("id").primaryKey(), // sha256 of the cookie token
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: created(),
+});
+
+export const auditLog = pgTable("audit_log", {
+  id: serial("id").primaryKey(),
+  tenantId: integer("tenant_id"),
+  userId: integer("user_id"),
+  action: text("action").notNull(),
+  entity: text("entity"),
+  entityId: integer("entity_id"),
+  detail: text("detail"),
+  at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("audit_tenant_idx").on(t.tenantId, t.at)]);
+
+// ---------------------------------------------------------------- company and clients
+export const companyProfile = pgTable("company_profile", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant().unique(),
+  companyName: text("company_name").notNull(),
+  companyAddress: text("company_address"),
+  authorisedSignatory: text("authorised_signatory"),
+  signatoryDesignation: text("signatory_designation"),
+  contactNo: text("contact_no"),
+  email: text("email"),
+  hrEmail: text("hr_email"),
+  panNo: text("pan_no"),
+  gstin: text("gstin"),
+  pfCode: text("pf_code"),
+  esiCode: text("esi_code"),
+  tanNo: text("tan_no"),
+  contractorLicenceNo: text("contractor_licence_no"),
+  licenceValidTill: date("licence_valid_till", { mode: "string" }),
+  ptRegistration: text("pt_registration"),
+  lwfRegistration: text("lwf_registration"),
+  updatedAt: updated(),
+});
+
+export const clients = pgTable("clients", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  clientCode: text("client_code").notNull(),
+  clientName: text("client_name").notNull(),
+  clientAddress: text("client_address"),
+  contactPerson: text("contact_person"),
+  contactNo: text("contact_no"),
+  email: text("email"),
+  principalEmployerRegNo: text("principal_employer_reg_no"),
+  contractNumber: text("contract_number"),
+  contractStart: date("contract_start", { mode: "string" }),
+  contractEnd: date("contract_end", { mode: "string" }),
+  natureOfWork: text("nature_of_work"),
+  status: varchar("status", { length: 20 }).notNull().default("Active"),
+  createdAt: created(),
+}, (t) => [uniqueIndex("clients_code_uq").on(t.tenantId, t.clientCode)]);
+
+export const sites = pgTable("sites", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  clientId: integer("client_id").notNull().references(() => clients.id),
+  siteCode: text("site_code").notNull(),
+  siteName: text("site_name").notNull(),
+  location: text("location"),
+  stateName: text("state_name").notNull(),
+  siteAddress: text("site_address"),
+  natureOfWork: text("nature_of_work"),
+  wageBasis: text("wage_basis").notNull().default("Calendar days of period"),
+  payDay: integer("pay_day").notNull().default(7),
+  siteLicenceNo: text("site_licence_no"),
+  esiSubCode: text("esi_sub_code"),
+  ptLocalBody: text("pt_local_body"),
+  zone: text("zone").notNull().default("All Zones"),
+  schedule: text("schedule"),
+  weeklyOffDay: text("weekly_off_day").notNull().default("Sunday"),
+  latitude: numeric("latitude", { precision: 9, scale: 6, mode: "number" }),
+  longitude: numeric("longitude", { precision: 9, scale: 6, mode: "number" }),
+  status: varchar("status", { length: 20 }).notNull().default("Active"),
+  createdAt: created(),
+}, (t) => [uniqueIndex("sites_code_uq").on(t.tenantId, t.siteCode)]);
+
+// ---------------------------------------------------------------- people
+export const employees = pgTable("employees", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  employeeCode: text("employee_code").notNull(),
+  salutation: text("salutation"),
+  name: text("name").notNull(),
+  fatherSpouseName: text("father_spouse_name"),
+  gender: text("gender"),
+  dateOfBirth: date("date_of_birth", { mode: "string" }),
+  contactNo: text("contact_no"),
+  email: text("email"),
+  status: varchar("status", { length: 20 }).notNull().default("Active"), // Active | Exited
+  permanentDistrict: text("permanent_district"),
+  permanentAddress: text("permanent_address"),
+  localAddress: text("local_address"),
+  aadhaar: text("aadhaar"),
+  pan: text("pan"),
+  uan: text("uan"),
+  esiNo: text("esi_no"),
+  isDisabled: boolean("is_disabled").notNull().default(false),
+  bankName: text("bank_name"),
+  accountNumber: text("account_number"),
+  ifsc: text("ifsc"),
+  taxRegime: varchar("tax_regime", { length: 5 }).notNull().default("New"),
+  declared80C: money("declared_80c"),
+  otherDeclarations: money("other_declarations"),
+  createdAt: created(),
+}, (t) => [uniqueIndex("employees_code_uq").on(t.tenantId, t.employeeCode)]);
+
+export const placements = pgTable("placements", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  employeeId: integer("employee_id").notNull().references(() => employees.id),
+  siteId: integer("site_id").notNull().references(() => sites.id),
+  designation: text("designation").notNull(),
+  skill: text("skill").notNull(),
+  dateOfJoining: date("date_of_joining", { mode: "string" }).notNull(),
+  dateOfExit: date("date_of_exit", { mode: "string" }),
+  wageType: varchar("wage_type", { length: 10 }).notNull().default("Monthly"),
+  dailyRate: money("daily_rate"),
+  basic: money("basic"),
+  da: money("da"),
+  hra: money("hra"),
+  conveyance: money("conveyance"),
+  special: money("special"),
+  zone: text("zone").notNull().default("All Zones"),
+  schedule: text("schedule"),
+  salaryTemplateId: integer("salary_template_id"),
+  minWage: money("min_wage"),
+  minWageCheck: text("min_wage_check"),
+  status: varchar("status", { length: 20 }).notNull().default("Active"), // Active | Completed
+  createdAt: created(),
+}, (t) => [index("placements_emp_idx").on(t.tenantId, t.employeeId), index("placements_site_idx").on(t.tenantId, t.siteId)]);
+
+export const salaryRevisions = pgTable("salary_revisions", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  placementId: integer("placement_id").notNull().references(() => placements.id),
+  effectiveFrom: date("effective_from", { mode: "string" }).notNull(),
+  oldValues: jsonb("old_values").notNull(),
+  newBasic: money("new_basic"),
+  newDa: money("new_da"),
+  newHra: money("new_hra"),
+  newConveyance: money("new_conveyance"),
+  newSpecial: money("new_special"),
+  newDailyRate: money("new_daily_rate"),
+  reason: text("reason").notNull(),
+  remarks: text("remarks"),
+  createdAt: created(),
+});
+
+export const exits = pgTable("exits", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  placementId: integer("placement_id").notNull().references(() => placements.id),
+  exitDate: date("exit_date", { mode: "string" }).notNull(),
+  exitReason: text("exit_reason").notNull(),
+  noticeDaysShort: dec("notice_days_short"),
+  monthlyBasicDa: money("monthly_basic_da"),
+  serviceYears: dec("service_years"),
+  fullYears: integer("full_years").notNull().default(0),
+  elBalance: dec("el_balance"),
+  leaveEncashment: money("leave_encashment"),
+  gratuity: money("gratuity"),
+  bonusDue: money("bonus_due"),
+  pendingAdvance: money("pending_advance"),
+  noticeRecovery: money("notice_recovery"),
+  netSettlement: money("net_settlement"),
+  status: varchar("status", { length: 20 }).notNull().default("Calculated"), // Calculated | Approved | Paid
+  remarks: text("remarks"),
+  createdAt: created(),
+});
+
+// ---------------------------------------------------------------- masters
+export const minimumWages = pgTable("minimum_wages", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  stateName: text("state_name").notNull(),
+  zone: text("zone").notNull().default("All Zones"),
+  schedule: text("schedule").notNull(),
+  skill: text("skill").notNull(),
+  basicPerMonth: money("basic_per_month"),
+  vdaPerMonth: money("vda_per_month"),
+  effectiveFrom: date("effective_from", { mode: "string" }).notNull(),
+  effectiveTo: date("effective_to", { mode: "string" }),
+  sourceNote: text("source_note"),
+  verified: boolean("verified").notNull().default(false),
+  active: boolean("active").notNull().default(true),
+});
+
+export const payComponents = pgTable("pay_components", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  code: text("code").notNull(),
+  name: text("name").notNull(),
+  type: varchar("type", { length: 10 }).notNull().default("Earning"),
+  calculation: text("calculation").notNull().default("Fixed per month"),
+  defaultValue: money("default_value"),
+  prorate: boolean("prorate").notNull().default(true),
+  inPf: boolean("in_pf").notNull().default(false),
+  inEsi: boolean("in_esi").notNull().default(true),
+  inBonus: boolean("in_bonus").notNull().default(false),
+  taxable: boolean("taxable").notNull().default(true),
+  sortOrder: integer("sort_order").notNull().default(0),
+  active: boolean("active").notNull().default(true),
+}, (t) => [uniqueIndex("pay_components_code_uq").on(t.tenantId, t.code)]);
+
+export const salaryTemplates = pgTable("salary_templates", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  name: text("name").notNull(),
+  designation: text("designation"),
+  stateName: text("state_name").notNull(),
+  zone: text("zone").notNull().default("All Zones"),
+  schedule: text("schedule").notNull(),
+  skill: text("skill").notNull(),
+  basicDaRule: text("basic_da_rule").notNull().default("Equal to minimum wage"),
+  topUpAmount: money("top_up_amount"),
+  daSharePct: dec("da_share_pct"),
+  hraPct: dec("hra_pct"),
+  conveyance: money("conveyance"),
+  specialAllowance: money("special_allowance"),
+  active: boolean("active").notNull().default(true),
+});
+
+export const templateComponents = pgTable("template_components", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  templateId: integer("template_id").notNull().references(() => salaryTemplates.id, { onDelete: "cascade" }),
+  componentId: integer("component_id").notNull().references(() => payComponents.id),
+  value: money("value"),
+});
+
+export const holidays = pgTable("holidays", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  stateName: text("state_name").notNull(),
+  holidayDate: date("holiday_date", { mode: "string" }).notNull(),
+  name: text("name").notNull(),
+  type: text("type").notNull().default("Festival"),
+});
+
+export const leavePolicies = pgTable("leave_policies", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  stateName: text("state_name").notNull(),
+  leaveType: varchar("leave_type", { length: 4 }).notNull(),
+  daysPerYear: dec("days_per_year"),
+  accrual: text("accrual").notNull().default("Monthly"),
+  maxCarryForward: dec("max_carry_forward"),
+  encashable: boolean("encashable").notNull().default(false),
+  actReference: text("act_reference"),
+  verified: boolean("verified").notNull().default(false),
+  active: boolean("active").notNull().default(true),
+});
+
+export const leaveBalances = pgTable("leave_balances", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  employeeId: integer("employee_id").notNull().references(() => employees.id),
+  year: integer("year").notNull(),
+  leaveType: varchar("leave_type", { length: 4 }).notNull(),
+  opening: dec("opening"),
+  accrued: dec("accrued"),
+  taken: dec("taken"),
+  encashed: dec("encashed"),
+  closing: dec("closing"),
+}, (t) => [uniqueIndex("leave_bal_uq").on(t.tenantId, t.employeeId, t.year, t.leaveType)]);
+
+export const ptSlabs = pgTable("pt_slabs", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  stateName: text("state_name").notNull(),
+  localBody: text("local_body"),
+  basis: text("basis").notNull().default("Monthly"),
+  fromAmount: money("from_amount"),
+  toAmount: money("to_amount"),
+  amount: money("amount"),
+  febAmount: money("feb_amount"),
+  deductionMonths: text("deduction_months").notNull().default("1,2,3,4,5,6,7,8,9,10,11,12"),
+  effectiveFrom: date("effective_from", { mode: "string" }).notNull().default("2024-04-01"),
+  verified: boolean("verified").notNull().default(false),
+  active: boolean("active").notNull().default(true),
+});
+
+export const statutoryConfigs = pgTable("statutory_configs", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  stateName: text("state_name").notNull(),
+  effectiveFrom: date("effective_from", { mode: "string" }).notNull(),
+  regimeVersion: text("regime_version"),
+  epfEmployeePct: dec("epf_employee_pct"),
+  epfEmployerPct: dec("epf_employer_pct"),
+  epfWageCeiling: money("epf_wage_ceiling"),
+  epfCeilingApplies: boolean("epf_ceiling_applies").notNull().default(true),
+  esiEmployeePct: dec("esi_employee_pct"),
+  esiEmployerPct: dec("esi_employer_pct"),
+  esiWageCeiling: money("esi_wage_ceiling"),
+  esiDisabilityCeiling: money("esi_disability_ceiling"),
+  esiExemptDailyWage: money("esi_exempt_daily_wage"),
+  lwfEmployee: money("lwf_employee"),
+  lwfEmployer: money("lwf_employer"),
+  lwfMonths: text("lwf_months").notNull().default("12"),
+  maxDeductionPct: dec("max_deduction_pct"),
+  otRateMultiplier: dec("ot_rate_multiplier"),
+  sourceNote: text("source_note"),
+  verified: boolean("verified").notNull().default(false),
+  active: boolean("active").notNull().default(true),
+});
+
+export const taxConfigs = pgTable("tax_configs", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  financialYear: text("financial_year").notNull(),
+  stdDeductionNew: money("std_deduction_new"),
+  stdDeductionOld: money("std_deduction_old"),
+  rebateLimitNew: money("rebate_limit_new"),
+  rebateMaxNew: money("rebate_max_new"),
+  rebateLimitOld: money("rebate_limit_old"),
+  rebateMaxOld: money("rebate_max_old"),
+  max80C: money("max_80c"),
+  cessPct: dec("cess_pct"),
+  active: boolean("active").notNull().default(true),
+});
+
+export const taxSlabs = pgTable("tax_slabs", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  regime: varchar("regime", { length: 5 }).notNull(),
+  financialYear: text("financial_year").notNull(),
+  fromAmount: money("from_amount"),
+  toAmount: money("to_amount"),
+  ratePct: dec("rate_pct"),
+  active: boolean("active").notNull().default(true),
+});
+
+export const bankLayouts = pgTable("bank_layouts", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  bankName: text("bank_name").notNull(),
+  layoutCode: text("layout_code").notNull(),
+  headerRow: text("header_row"),
+  columnOrder: text("column_order").notNull(),
+  delimiter: text("delimiter").notNull().default("Comma"),
+  debitAccount: text("debit_account"),
+  paymentMode: text("payment_mode"),
+  isDefault: boolean("is_default").notNull().default(false),
+});
+
+// ---------------------------------------------------------------- monthly run
+export const periods = pgTable("periods", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  siteId: integer("site_id").notNull().references(() => sites.id),
+  year: integer("year").notNull(),
+  month: integer("month").notNull(),
+  status: varchar("status", { length: 30 }).notNull().default("Open"), // Open | Attendance Validated | Payroll Processed | Approved | Locked
+  reopenLog: text("reopen_log"),
+  lockedAt: timestamp("locked_at", { withTimezone: true }),
+  createdAt: created(),
+}, (t) => [uniqueIndex("periods_uq").on(t.tenantId, t.siteId, t.year, t.month)]);
+
+export const attendance = pgTable("attendance", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  periodId: integer("period_id").notNull().references(() => periods.id, { onDelete: "cascade" }),
+  placementId: integer("placement_id").notNull().references(() => placements.id),
+  worked: dec("worked"),
+  weeklyOffs: dec("weekly_offs"),
+  holidays: dec("holidays"),
+  cl: dec("cl"),
+  sl: dec("sl"),
+  el: dec("el"),
+  paidLeave: dec("paid_leave"),
+  lop: dec("lop"),
+  paidDays: dec("paid_days"),
+  otHours: dec("ot_hours"),
+  musterCodes: text("muster_codes"),
+  remarks: text("remarks"),
+  uploadId: integer("upload_id"),
+}, (t) => [uniqueIndex("attendance_uq").on(t.periodId, t.placementId)]);
+
+export const attendanceUploads = pgTable("attendance_uploads", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  fileName: text("file_name").notNull(),
+  year: integer("year"),
+  month: integer("month"),
+  format: text("format"),
+  rowsOk: integer("rows_ok").notNull().default(0),
+  rowsFailed: integer("rows_failed").notNull().default(0),
+  errors: jsonb("errors").notNull().default([]),
+  uploadedBy: integer("uploaded_by"),
+  createdAt: created(),
+});
+
+export const monthlyInputs = pgTable("monthly_inputs", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  periodId: integer("period_id").notNull().references(() => periods.id, { onDelete: "cascade" }),
+  placementId: integer("placement_id").notNull().references(() => placements.id),
+  componentId: integer("component_id").notNull().references(() => payComponents.id),
+  amount: money("amount"),
+  remarks: text("remarks"),
+});
+
+export const advances = pgTable("advances", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  placementId: integer("placement_id").notNull().references(() => placements.id),
+  kind: text("kind").notNull().default("Salary Advance"), // Salary Advance | Loan | Fine | Damage
+  entryDate: date("entry_date", { mode: "string" }).notNull(),
+  reason: text("reason"),
+  totalAmount: money("total_amount"),
+  installment: money("installment"),
+  balance: money("balance"),
+  showCauseGiven: boolean("show_cause_given").notNull().default(false),
+  status: varchar("status", { length: 20 }).notNull().default("Active"), // Active | Closed
+  createdAt: created(),
+});
+
+export const advanceRecoveries = pgTable("advance_recoveries", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  advanceId: integer("advance_id").notNull().references(() => advances.id, { onDelete: "cascade" }),
+  periodId: integer("period_id").notNull().references(() => periods.id, { onDelete: "cascade" }),
+  amount: money("amount"),
+});
+
+export const payrollRecords = pgTable("payroll_records", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  periodId: integer("period_id").notNull().references(() => periods.id, { onDelete: "cascade" }),
+  placementId: integer("placement_id").notNull().references(() => placements.id),
+  employeeId: integer("employee_id").notNull().references(() => employees.id),
+  paidDays: dec("paid_days"),
+  otHours: dec("ot_hours"),
+  contractGross: money("contract_gross"),
+  basic: money("basic"),
+  da: money("da"),
+  hra: money("hra"),
+  conveyance: money("conveyance"),
+  special: money("special"),
+  otWages: money("ot_wages"),
+  otherEarnings: money("other_earnings"),
+  gross: money("gross"),
+  pfWages: money("pf_wages"),
+  esiWages: money("esi_wages"),
+  epfEmployee: money("epf_employee"),
+  esiEmployee: money("esi_employee"),
+  pt: money("pt"),
+  lwfEmployee: money("lwf_employee"),
+  tds: money("tds"),
+  advanceDeduction: money("advance_deduction"),
+  fineDeduction: money("fine_deduction"),
+  otherDeductions: money("other_deductions"),
+  totalDeductions: money("total_deductions"),
+  netPay: money("net_pay"),
+  epfEmployer: money("epf_employer"),
+  esiEmployer: money("esi_employer"),
+  lwfEmployer: money("lwf_employer"),
+  ctc: money("ctc"),
+  componentBreakup: text("component_breakup"),
+  taxRegime: varchar("tax_regime", { length: 5 }),
+  manualTds: money("manual_tds"),
+  tdsManual: boolean("tds_manual").notNull().default(false),
+  warnings: text("warnings"),
+  paymentDate: date("payment_date", { mode: "string" }),
+  paymentRef: text("payment_ref"),
+  createdAt: created(),
+}, (t) => [uniqueIndex("payroll_uq").on(t.periodId, t.placementId), index("payroll_tenant_idx").on(t.tenantId)]);
+
+export const checklistItems = pgTable("checklist_items", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  periodId: integer("period_id").notNull().references(() => periods.id, { onDelete: "cascade" }),
+  docCode: text("doc_code").notNull(),
+  status: varchar("status", { length: 20 }).notNull().default("Pending"), // Pending | Done | Not applicable
+  completedOn: date("completed_on", { mode: "string" }),
+  remarks: text("remarks"),
+}, (t) => [uniqueIndex("checklist_uq").on(t.periodId, t.docCode)]);
+
+export const accidentReports = pgTable("accident_reports", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  placementId: integer("placement_id").notNull().references(() => placements.id),
+  accidentDate: date("accident_date", { mode: "string" }).notNull(),
+  accidentTime: text("accident_time"),
+  place: text("place"),
+  activity: text("activity"),
+  cause: text("cause"),
+  injury: text("injury"),
+  witnesses: text("witnesses"),
+  reportedToEsicOn: date("reported_to_esic_on", { mode: "string" }),
+  remarks: text("remarks"),
+});
+
+// ---------------------------------------------------------------- support
+export const bugReports = pgTable("bug_reports", {
+  id: serial("id").primaryKey(),
+  tenantId: integer("tenant_id").references(() => tenants.id, { onDelete: "cascade" }),
+  reportedBy: integer("reported_by"),
+  screen: text("screen").notNull(),
+  steps: text("steps").notNull(),
+  expected: text("expected"),
+  actual: text("actual").notNull(),
+  severity: varchar("severity", { length: 10 }).notNull().default("Medium"),
+  status: varchar("status", { length: 20 }).notNull().default("Open"), // Open | In Progress | Fixed | Retest Passed | Rejected
+  testCaseId: text("test_case_id"),
+  screenshotLink: text("screenshot_link"),
+  fixedInBuild: text("fixed_in_build"),
+  developerNotes: text("developer_notes"),
+  createdAt: created(),
+  updatedAt: updated(),
+});
