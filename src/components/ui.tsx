@@ -31,8 +31,8 @@ const STATUS_CLASS: Record<string, string> = {
   Calculated: "warn", Paid: "ok", Pending: "warn", Done: "ok", trial: "warn", active: "ok", suspended: "bad",
 };
 
-export function Badge({ children }: { children: string }) {
-  const cls = children.startsWith("BELOW") ? "bad" : children.startsWith("OK") ? "ok" : children.startsWith("Not checked") ? "warn" : STATUS_CLASS[children] ?? "";
+export function Badge({ children, tone }: { children: string; tone?: "ok" | "warn" | "bad" | "grey" }) {
+  const cls = tone ? tone : children.startsWith("BELOW") ? "bad" : children.startsWith("OK") ? "ok" : children.startsWith("Not checked") ? "warn" : STATUS_CLASS[children] ?? "";
   return <span className={`badge ${cls}`}>{children}</span>;
 }
 

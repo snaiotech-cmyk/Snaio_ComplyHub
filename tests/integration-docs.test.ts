@@ -1,0 +1,169 @@
+/**
+ * Documents, frozen registers, locked months, the bonus ceiling and central masters on a real Postgres.
+ * Needs TEST_DATABASE_URL (a throwaway database: the test drops and recreates its tables).
+ */
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { and, eq } from "drizzle-orm";
+import type postgres from "postgres";
+import * as schema from "@/lib/db/schema";
+import type { DB } from "@/lib/db";
+import { DOC_DEFS } from "@/lib/docs";
+import { buildDocument } from "@/lib/registers/load";
+import { renderPdf } from "@/lib/registers/render-pdf";
+import { getResource } from "@/lib/resources";
+import { ensurePlatform, publishCentral } from "@/lib/services/central";
+import { runPayroll, setPeriodStatus } from "@/lib/services/monthly";
+import { deleteRecord, saveRecord } from "@/lib/services/records";
+import { createCompany } from "@/lib/tenant-setup";
+import { decemberCompany, freshDb, periodFor, testUrl } from "./helpers/db";
+
+const d = testUrl ? describe : describe.skip;
+
+d("documents, frozen months and central masters on Postgres", () => {
+  let client: ReturnType<typeof postgres>;
+  let db: DB;
+  let tenantId: number;
+
+  beforeAll(async () => {
+    ({ client, db } = await freshDb());
+    tenantId = await decemberCompany(db);
+  });
+  afterAll(async () => { await client?.end(); });
+
+  const emp = async (code: string) => (await db.select().from(schema.employees).where(and(eq(schema.employees.tenantId, tenantId), eq(schema.employees.employeeCode, code))))[0];
+
+  it("bonus wages use the higher of Rs 7,000 or the minimum wage", async () => {
+    // FT-E001: Tamil Nadu unskilled security minimum wage 11,000 + 3,500 = 14,500 (test value); Basic + DA 15,500
+    const e = await emp("FT-E001");
+    const [r] = await db.select().from(schema.payrollRecords).where(eq(schema.payrollRecords.employeeId, e.id));
+    expect(r.bonusEligible).toBe(true);
+    const earnedBD = r.basic + r.da;
+    expect(r.bonusWages).toBeCloseTo((earnedBD * 14500) / 15500, 1);
+    expect(r.bonusWages).toBeGreaterThan(7000);
+  });
+
+  it("builds every month-wise document for December with the state's form number", async () => {
+    const tn = await periodFor(db, tenantId, "FT-TN-01");
+    const ka = await periodFor(db, tenantId, "FT-KA-01");
+    const periods = `${tn.p.id},${ka.p.id}`;
+    for (const def of DOC_DEFS.filter((x) => x.scope === "period")) {
+      const r = await buildDocument(db, tenantId, { doc: def.key, periods });
+      if ("error" in r) throw new Error(`${def.key}: ${r.error}`);
+      expect((await renderPdf(r.model)).length, def.key).toBeGreaterThan(800);
+    }
+    const reg = await buildDocument(db, tenantId, { doc: "wage-register", periods });
+    if ("error" in reg) throw new Error(reg.error);
+    expect(reg.model.sections.map((s) => s.formNo).sort()).toEqual(["Form XVII", "Form XXVII"]);
+    expect(reg.unverified).toBe(true);
+  });
+
+  it("builds the half-yearly, bonus and LWF returns", async () => {
+    const xxiv = await buildDocument(db, tenantId, { doc: "form-xxiv", half: "2026-2" });
+    if ("error" in xxiv) throw new Error(xxiv.error);
+    expect(xxiv.model.sections).toHaveLength(6);
+    const c = await buildDocument(db, tenantId, { doc: "bonus-form-c", fy: "2026" });
+    if ("error" in c) throw new Error(c.error);
+    expect(c.model.sections[0].table!.rows.length).toBe(24);
+    const lwf = await buildDocument(db, tenantId, { doc: "lwf-form-d", year: "2026" });
+    expect("error" in lwf).toBe(false);
+    expect("error" in (await buildDocument(db, tenantId, { doc: "form-xxiv", half: "bad" }))).toBe(true);
+  });
+
+  it("an approved month keeps the details it was approved with", async () => {
+    const kl = await periodFor(db, tenantId, "FT-KL-01");
+    const tn = await periodFor(db, tenantId, "FT-TN-01");
+    const before = await buildDocument(db, tenantId, { doc: "wage-register", periods: String(kl.p.id) });
+    if ("error" in before) throw new Error(before.error);
+    const firstName = before.model.sections[0].table!.rows[0][2] as string;
+    const code = before.model.sections[0].table!.rows[0][1] as string;
+    await setPeriodStatus(db, tenantId, kl.p.id, "approve", "test");
+
+    // change the worker, the site and the company after approval
+    const e = await emp(code);
+    await saveRecord(db, tenantId, getResource("employees")!, e.id, { name: "Renamed Worker" });
+    await saveRecord(db, tenantId, getResource("sites")!, kl.s.id, { siteName: "Renamed Site" });
+    await db.update(schema.companyProfile).set({ companyName: "Renamed Company" }).where(eq(schema.companyProfile.tenantId, tenantId));
+
+    const after = await buildDocument(db, tenantId, { doc: "wage-register", periods: String(kl.p.id) });
+    if ("error" in after) throw new Error(after.error);
+    expect(after.model.sections[0].table!.rows[0][2]).toBe(firstName);
+    expect(after.model.sections[0].meta!.find(([k]) => k.startsWith("Nature"))![1]).toContain("Coastline Kochi Store");
+    expect(after.model.letterhead.name).toBe("Sunrise Facility Services Pvt Ltd");
+    const slips = await buildDocument(db, tenantId, { doc: "muster-roll", periods: String(kl.p.id) });
+    if ("error" in slips) throw new Error(slips.error);
+    expect(slips.model.sections[0].table!.rows[0][1]).toBe(firstName);
+
+    // an open month follows the masters
+    const open = await buildDocument(db, tenantId, { doc: "wage-register", periods: String(tn.p.id) });
+    if ("error" in open) throw new Error(open.error);
+    expect(open.model.letterhead.name).toBe("Renamed Company");
+
+    // reopening drops the frozen copy
+    await setPeriodStatus(db, tenantId, kl.p.id, "reopen", "test", "Correction from client");
+    const reopened = await buildDocument(db, tenantId, { doc: "wage-register", periods: String(kl.p.id) });
+    if ("error" in reopened) throw new Error(reopened.error);
+    expect(reopened.model.sections[0].table!.rows.some((r) => r[2] === "Renamed Worker")).toBe(true);
+    await saveRecord(db, tenantId, getResource("employees")!, e.id, { name: firstName });
+  });
+
+  it("blocks monthly inputs, advances, accidents and maternity entries in a closed month", async () => {
+    const kl = await periodFor(db, tenantId, "FT-KL-01");
+    const pl = (await db.select().from(schema.placements).where(and(eq(schema.placements.tenantId, tenantId), eq(schema.placements.siteId, kl.s.id))))[0];
+    const [comp] = await db.select().from(schema.payComponents).where(eq(schema.payComponents.tenantId, tenantId));
+    const adv = await saveRecord(db, tenantId, getResource("advances")!, null, { placementId: pl.id, kind: "Salary Advance", entryDate: "2026-12-02", totalAmount: 3000, installment: 1000 });
+    const input = await saveRecord(db, tenantId, getResource("monthly-inputs")!, null, { periodId: kl.p.id, placementId: pl.id, componentId: comp.id, amount: 250 });
+    await runPayroll(db, tenantId, kl.p.id);
+    await setPeriodStatus(db, tenantId, kl.p.id, "approve", "test");
+    await setPeriodStatus(db, tenantId, kl.p.id, "lock", "test");
+
+    await expect(saveRecord(db, tenantId, getResource("monthly-inputs")!, null, { periodId: kl.p.id, placementId: pl.id, componentId: comp.id, amount: 100 })).rejects.toThrow(/Locked/);
+    await expect(saveRecord(db, tenantId, getResource("monthly-inputs")!, input.id as number, { amount: 999 })).rejects.toThrow(/Locked/);
+    await expect(deleteRecord(db, tenantId, getResource("monthly-inputs")!, input.id as number)).rejects.toThrow(/Locked/);
+    await expect(saveRecord(db, tenantId, getResource("advances")!, adv.id as number, { totalAmount: 5000 })).rejects.toThrow(/closed month/);
+    await expect(deleteRecord(db, tenantId, getResource("advances")!, adv.id as number)).rejects.toThrow(/closed month/);
+    await expect(saveRecord(db, tenantId, getResource("accidents")!, null, { placementId: pl.id, accidentDate: "2026-12-10", place: "Store" })).rejects.toThrow(/Locked/);
+    await expect(saveRecord(db, tenantId, getResource("maternity")!, null, { placementId: pl.id, leaveFrom: "2026-12-01", eventType: "Delivery" })).rejects.toThrow(/Locked/);
+    // a date outside the closed month is fine
+    await saveRecord(db, tenantId, getResource("accidents")!, null, { placementId: pl.id, accidentDate: "2027-01-05", place: "Store" });
+
+    await setPeriodStatus(db, tenantId, kl.p.id, "reopen", "test", "Correction from client");
+    await saveRecord(db, tenantId, getResource("monthly-inputs")!, input.id as number, { amount: 300 });
+  });
+
+  it("central masters: new companies get a copy, publish updates rows the company did not change", async () => {
+    const platform = await ensurePlatform(db);
+    const fn = async (t: number, state: string) => (await db.select().from(schema.formNumbers)
+      .where(and(eq(schema.formNumbers.tenantId, t), eq(schema.formNumbers.docKey, "wage-register"), eq(schema.formNumbers.stateName, state))))[0];
+    const central = await fn(platform, "Kerala");
+    const mine = await fn(tenantId, "Kerala");
+    expect(mine.centralId).toBe(central.id);
+    expect(mine.verified).toBe(false);
+
+    // the company changes its Karnataka row: that row is its own from now on
+    const ka = await fn(tenantId, "Karnataka");
+    await saveRecord(db, tenantId, getResource("form-numbers")!, ka.id, { formNo: "Form XVII (own)" });
+    expect((await fn(tenantId, "Karnataka")).overridden).toBe(true);
+
+    // the expert verifies Kerala and Karnataka centrally and publishes
+    await db.update(schema.formNumbers).set({ formNo: "Form XVII-K", verified: true }).where(eq(schema.formNumbers.id, central.id));
+    const kaCentral = await fn(platform, "Karnataka");
+    await db.update(schema.formNumbers).set({ verified: true }).where(eq(schema.formNumbers.id, kaCentral.id));
+    const preview = await publishCentral(db, { dryRun: true });
+    const fnTotals = preview.totals.find((t) => t.table.startsWith("Form numbers"))!;
+    expect(fnTotals.updated).toBe(1);
+    expect(fnTotals.skipped).toBe(1);
+    expect((await fn(tenantId, "Kerala")).formNo).not.toBe("Form XVII-K");
+
+    await publishCentral(db);
+    expect((await fn(tenantId, "Kerala")).formNo).toBe("Form XVII-K");
+    expect((await fn(tenantId, "Kerala")).verified).toBe(true);
+    expect((await fn(tenantId, "Karnataka")).formNo).toBe("Form XVII (own)");
+
+    // a company created now starts with the published values
+    const other = await createCompany(db, { companyName: "Later Co", ownerName: "L", ownerEmail: "l@later.example", passwordHash: "x" });
+    expect((await fn(other.tenant.id, "Kerala")).formNo).toBe("Form XVII-K");
+    // statutory rates stay unverified until the expert checks them
+    const stat = await db.select().from(schema.statutoryConfigs).where(eq(schema.statutoryConfigs.tenantId, other.tenant.id));
+    expect(stat.length).toBeGreaterThan(0);
+  });
+});

@@ -4,10 +4,31 @@ import type { DB } from "../db";
 import { attendance, bankLayouts, clients, companyProfile, employees, payrollRecords, periods, placements, sites } from "../db/schema";
 import { r0, r2 } from "../payroll/round";
 import { MONTHS } from "../seeds";
+import type { PeriodSnapshot, RecordSnapshot } from "./snapshot";
 
 export const EPS_WAGE_CEILING = 15000;
 
+/**
+ * Payroll rows with worker, placement, site and client. For an approved or locked month the details frozen
+ * at approval replace the live masters, so a later edit (name, address, rate) does not change old registers.
+ */
 export async function payrollRows(db: DB, tenantId: number, periodIds: number[]) {
+  const rows = await livePayrollRows(db, tenantId, periodIds);
+  return rows.map((x) => {
+    const ps = x.per.snapshot as PeriodSnapshot | null;
+    const rs = x.r.snapshot as RecordSnapshot | null;
+    if (!ps && !rs) return x;
+    return {
+      ...x,
+      e: rs?.employee ? { ...x.e, ...rs.employee, id: x.e.id } : x.e,
+      p: rs?.placement ? { ...x.p, ...rs.placement, id: x.p.id } : x.p,
+      s: ps?.site ? { ...x.s, ...ps.site, id: x.s.id } : x.s,
+      c: ps?.client ? { ...x.c, ...ps.client, id: x.c.id } : x.c,
+    };
+  });
+}
+
+async function livePayrollRows(db: DB, tenantId: number, periodIds: number[]) {
   if (!periodIds.length) return [];
   return db
     .select({ r: payrollRecords, e: employees, p: placements, s: sites, per: periods, a: attendance, c: clients })
@@ -85,10 +106,13 @@ export async function ecrFile(db: DB, tenantId: number, periodIds: number[]) {
   return { text: lines.join("\n") + (lines.length ? "\n" : ""), missing, count: lines.length };
 }
 
-/** ESIC monthly contribution upload (CSV, same columns as the portal's Excel template). */
+export const ESI_HEADERS = ["IP Number", "IP Name", "No of Days for which wages paid/payable during the month", "Total Monthly Wages", "Reason Code for Zero workings days", "Last Working Day"];
+
+/** ESIC monthly contribution upload (same columns as the portal's Excel template; Excel by default, CSV on request). */
 export async function esiFile(db: DB, tenantId: number, periodIds: number[]) {
   const rows = await payrollRows(db, tenantId, periodIds);
-  const out = ["IP Number,IP Name,No of Days for which wages paid/payable during the month,Total Monthly Wages,Reason Code for Zero workings days,Last Working Day"];
+  const out = [ESI_HEADERS.join(",")];
+  const table: (string | number)[][] = [];
   const missing: { code: string; name: string; reason: string }[] = [];
   for (const { r, e, p } of rows) {
     if (r.esiWages <= 0) continue;
@@ -99,8 +123,9 @@ export async function esiFile(db: DB, tenantId: number, periodIds: number[]) {
     const reason = r.paidDays === 0 ? (p.dateOfExit ? "2" : "1") : "";
     const lwd = p.dateOfExit ? p.dateOfExit.split("-").reverse().join("/") : "";
     out.push([e.esiNo, cell(e.name, ","), r0(r.paidDays), r0(r.esiWages), reason, lwd].join(","));
+    table.push([e.esiNo, e.name, r0(r.paidDays), r0(r.esiWages), reason, lwd]);
   }
-  return { text: out.join("\n") + "\n", missing, count: out.length - 1 };
+  return { text: out.join("\n") + "\n", rows: table, missing, count: out.length - 1 };
 }
 
 /** Statutory dues for the selected months: what to pay and by when. */

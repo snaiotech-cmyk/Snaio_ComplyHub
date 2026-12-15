@@ -148,6 +148,14 @@ ul.errors { margin: 6px 0 0 18px; padding: 0; }
 .doc td.num { text-align: right; }
 .doc .sign { margin-top: 30px; display: flex; justify-content: space-between; font-size: 12px; }
 .slip { border: 1px solid #444; padding: 12px; margin-bottom: 18px; page-break-inside: avoid; }
+.doc .lh { display: flex; align-items: center; gap: 12px; border-bottom: 2px solid #222; padding-bottom: 6px; margin-bottom: 8px; }
+.doc .lh img { max-height: 48px; max-width: 120px; }
+.doc .lh .lh-name { font-size: 16px; font-weight: 700; }
+.doc .lh .lh-ids { font-size: 10px; color: #333; }
+.doc .subtitle { text-align: center; font-size: 11px; margin-bottom: 6px; }
+.doc table.kv td:first-child { width: 45%; }
+.doc tfoot td { font-weight: 700; background: #fafafa; }
+.doc .unverified { color: #b45309; font-size: 10px; text-align: center; }
 .no-print { }
 @media print {
   .side, .topbar, .no-print, .menu-toggle { display: none !important; }

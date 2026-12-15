@@ -1,6 +1,8 @@
 import { getCurrentUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { bankFile, ecrFile, esiFile, payrollRows } from "@/lib/services/outputs";
+import { plainXlsx } from "@/lib/registers/render-xlsx";
+import { bankFile, ecrFile, ESI_HEADERS, esiFile, payrollRows } from "@/lib/services/outputs";
+import { markTaskForPeriods } from "@/lib/services/tasks";
 import { toCsv } from "@/lib/services/records";
 import { selectedPeriods } from "@/lib/services/selection";
 
@@ -25,6 +27,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ kind: st
     const r = kind === "bank" ? await bankFile(db, u.tenantId, ids, Number(url.searchParams.get("layout")) || null)
       : kind === "ecr" ? await ecrFile(db, u.tenantId, ids) : await esiFile(db, u.tenantId, ids);
     if (problemsOnly) return file(`${kind}-left-out-${tag}.csv`, toCsv(["Employee ID", "Name", "Reason"], r.missing.map((m) => [m.code, m.name, m.reason])));
+    await markTaskForPeriods(db, u.tenantId, ids, kind === "bank" ? "bank-file" : kind === "ecr" ? "pf-ecr" : "esi-file", u.name);
+    if (kind === "esi" && url.searchParams.get("format") !== "csv" && "rows" in r) {
+      const body = await plainXlsx([{ name: "ESI contribution", headers: ESI_HEADERS, rows: r.rows as (string | number)[][], textCols: [0, 5] }]);
+      return new Response(new Uint8Array(body), { headers: { "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Content-Disposition": `attachment; filename="esi-${tag}.xlsx"`, "Cache-Control": "no-store" } });
+    }
     const ext = kind === "ecr" ? "txt" : "csv";
     return file(`${kind}-${tag}.${ext}`, r.text, kind === "ecr" ? "text/plain; charset=utf-8" : undefined);
   }
