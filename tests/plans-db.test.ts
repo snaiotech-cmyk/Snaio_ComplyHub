@@ -9,10 +9,11 @@ import * as schema from "@/lib/db/schema";
 import type { DB } from "@/lib/db";
 import { getResource } from "@/lib/resources";
 import {
-  assertFeature, assertLimit, deletePackage, deletePlan, ensurePackages, ensurePlans, getPlan, listPackages, listPlans, recordPayment, savePackage, savePlan, setTenantPlan,
+  assertFeature, assertLimit, deletePackage, deletePlan, ensurePackages, ensurePlans, getPlan, listPackages, listPlans, savePackage, savePlan, setTenantPlan,
   tenantAccess, usage, withinLimits,
 } from "@/lib/services/plans";
 import { addUser } from "@/lib/services/users";
+import { recordPayment } from "@/lib/services/platform";
 import { importCsv } from "@/lib/services/records";
 import { createCompany } from "@/lib/tenant-setup";
 import { readText } from "./helpers/fixtures";
@@ -121,7 +122,7 @@ d("plans on Postgres", () => {
     expect((await tenantAccess(db, t)).price).toMatchObject({ amount: 1800, listAmount: 1800, agreed: false });
     await setTenantPlan(db, t, { agreedPrice: 1500 });
     expect((await tenantAccess(db, t)).price).toMatchObject({ amount: 1500, listAmount: 1800, agreed: true });
-    const till = await recordPayment(db, t, "INV-1");
+    const till = await recordPayment(db, t, { amount: 1500, reference: "INV-1" });
     const [row] = await db.select().from(schema.tenants).where(eq(schema.tenants.id, t));
     expect(row.status).toBe("active");
     expect(row.validTill).toBe(till);

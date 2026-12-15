@@ -49,6 +49,23 @@ SHA-256 of the token stored in `sessions`, 7-day expiry. 5 wrong passwords lock 
 check the role on every call (`requireWriter`, `requireOwner`, `requireSuperAdmin`); an expired demo or licence makes the
 company read-only. Next.js server actions reject cross-origin posts.
 
+The email is the unique login. An email one-time code (`services/otp.ts`) is used only twice: the first sign-in of a new
+user (`users.email_verified_at` is empty, so `/login` sends them to `/verify`) and a forgotten password (`/forgot` →
+`/reset`). Codes are 6 digits, 10 minutes, 5 tries, one per minute; only hashes are stored, and the browser holds a
+random ticket (`ch_otp` cookie) naming the code. A password reset ends every session of that user. `/forgot` answers the
+same whether or not the email exists.
+
+### Messages between companies and the Developer Admin
+
+- `services/mail.ts`: `sendMail` never throws; every mail is logged in `email_outbox` (sent / failed / not-configured).
+  SMTP comes from `SMTP_*` env vars; sign-in codes are not kept in the outbox once SMTP is set.
+- `services/notify.ts`: `notifyCompany` (that company's Super Admins only) and `notifyDevelopers`, each in the app
+  (`notifications`, `dedupe_key` stops repeats) and by email. `sendNotice` = Developer Admin notices.
+- `services/bugs.ts` (High / Medium / Low, replies both ways, closing tells the company, a company reply reopens),
+  `services/chat.ts` (one conversation per company, attachments up to 5 MB checked by content, served by
+  `/api/chat-file/[id]`), `services/platform.ts` (dashboard numbers, payments, renewal reminders 7 and 1 days before).
+- Chat and notifications are for the Super Admin (owner) only; Site HR and Division Managers do not see them.
+
 ### Roles and site-only data
 
 - Role rules are pure, in `src/lib/roles.ts`: labels, which screens (`roleAllowsPath`) and resources (`roleAllowsResource`) a

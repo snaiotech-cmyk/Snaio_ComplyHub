@@ -6,6 +6,8 @@ import { getDb } from "@/lib/db";
 import { companyProfile } from "@/lib/db/schema";
 import { roleAllowsPath, roleLabel } from "@/lib/roles";
 import { siteForBanner } from "@/lib/site-context";
+import { unreadCount } from "@/lib/services/notify";
+import { chatUnread } from "@/lib/services/chat";
 import { PRODUCT } from "@/lib/format";
 import { featureForPath } from "@/lib/plans";
 import { navBadges } from "@/lib/services/guide";
@@ -33,7 +35,7 @@ const NAV: NavGroup[] = [
   ] },
   { title: "Settings", items: [
     { href: "/settings/company", label: "Company profile" }, { href: "/settings/users", label: "Users" }, { href: "/settings/account", label: "My account" }, { href: "/r/bank-layouts", label: "Bank file layouts" },
-    { href: "/settings/licence", label: "Licence" }, { href: "/bugs", label: "Report a bug" }, { href: "/settings/audit", label: "Activity log" },
+    { href: "/settings/licence", label: "Licence" }, { href: "/bugs", label: "Report a bug" }, { href: "/notifications", label: "Notifications" }, { href: "/chat", label: "Chat with us" }, { href: "/settings/audit", label: "Activity log" },
   ] },
 ];
 
@@ -48,8 +50,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const [cp] = await db.select({ logoId: companyProfile.logoId, companyName: companyProfile.companyName }).from(companyProfile).where(eq(companyProfile.tenantId, u.tenantId));
   const logoId = cp?.logoId ?? null;
   const companyName = cp?.companyName || u.tenantName || "";
-  const badge: Record<string, number> = { "/guide": b.guide, "/monthly": b.monthly, "/joining": b.joining };
-  const allowed = (href: string) => { const f = featureForPath(href); return (!f || u.features.includes(f)) && roleAllowsPath(u.role, href); };
+  const owner = u.role === "owner";
+  const [notes, chats] = owner ? await Promise.all([unreadCount(db, u.tenantId), chatUnread(db, "company", u.tenantId)]) : [0, 0];
+  const badge: Record<string, number> = { "/guide": b.guide, "/monthly": b.monthly, "/joining": b.joining, "/notifications": notes, "/chat": chats };
+  // notifications and chat with the Developer Admin are for the company's Super Admin only
+  const ownerOnly = new Set(["/notifications", "/chat"]);
+  const allowed = (href: string) => { const f = featureForPath(href); return (!f || u.features.includes(f)) && roleAllowsPath(u.role, href) && (owner || !ownerOnly.has(href)); };
   const nav = NAV.map((g) => ({ ...g, items: g.items.filter((i) => allowed(i.href)).map((i) => ({ ...i, badge: badge[i.href] || undefined })) })).filter((g) => g.items.length);
   return (
     <div className="shell">
@@ -71,6 +77,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             </div>
           </div>
           <div className="topbar-user">
+            {owner ? <Link href="/notifications" className="bell" title="Notifications">🔔{notes ? <span className="navbadge">{notes}</span> : null}</Link> : null}
             <span className="userbox">{u.name} ({roleLabel(u.role)})</span>
             <form action={logoutAction} className="inline"><button className="btn secondary small">Sign out</button></form>
           </div>

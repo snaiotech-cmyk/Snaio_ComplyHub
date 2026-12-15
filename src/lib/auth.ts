@@ -84,7 +84,7 @@ export async function destroySession() {
 }
 
 /** Checks email + password. Locks the account for 15 minutes after 5 wrong tries. */
-export async function verifyLogin(email: string, password: string): Promise<{ userId: number } | { error: string }> {
+export async function verifyLogin(email: string, password: string): Promise<{ userId: number; verified: boolean } | { error: string }> {
   const db = getDb();
   const [u] = await db.select().from(users).where(sql`lower(${users.email}) = ${email.trim().toLowerCase()}`).limit(1);
   const generic = { error: "Email or password is wrong." };
@@ -105,7 +105,19 @@ export async function verifyLogin(email: string, password: string): Promise<{ us
   }
   await db.update(users).set({ failedLogins: 0, lockedUntil: null, lastLoginAt: new Date() }).where(eq(users.id, u.id));
   await db.insert(auditLog).values({ tenantId: u.tenantId, userId: u.id, action: "login" });
-  return { userId: u.id };
+  return { userId: u.id, verified: u.emailVerifiedAt != null };
+}
+
+/** Cookie naming the email code being entered (first sign-in check or password reset). */
+export const OTP_COOKIE = "ch_otp";
+export async function setOtpTicket(ticket: string) {
+  (await cookies()).set(OTP_COOKIE, ticket, { httpOnly: true, sameSite: "lax", secure: (process.env.APP_URL ?? "").startsWith("https://"), path: "/", maxAge: 30 * 60 });
+}
+export async function otpTicket() {
+  return (await cookies()).get(OTP_COOKIE)?.value ?? "";
+}
+export async function clearOtpTicket() {
+  (await cookies()).delete(OTP_COOKIE);
 }
 
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {

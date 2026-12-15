@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { audit, requireSuperAdmin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { FEATURES, LIMIT_KEYS, type AddonPrices, type Limits, type PlanDef, type PriceBand, type PriceUnit, type Units } from "@/lib/plans";
-import { deletePackage, deletePlan, getPlan, listPackages, recordPayment, savePackage, savePlan, setTenantPlan } from "@/lib/services/plans";
+import { recordPayment } from "@/lib/services/platform";
+import { deletePackage, deletePlan, getPlan, listPackages, savePackage, savePlan, setTenantPlan } from "@/lib/services/plans";
 
 const go = (path: string, k: "ok" | "err", m: string) => redirect(`${path}${path.includes("?") ? "&" : "?"}${k}=${encodeURIComponent(m)}`);
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
@@ -143,7 +144,13 @@ export async function deletePackageAction(code: string) {
 
 export async function recordPaymentAction(tenantId: number, fd: FormData) {
   const u = await requireSuperAdmin();
-  const till = await recordPayment(getDb(), tenantId, str(fd, "note").slice(0, 200));
-  await audit({ id: u.id, tenantId: null }, "tenant-payment", "tenants", tenantId, `valid till ${till}`);
+  const amount = Number(str(fd, "amount") || 0);
+  let till = "";
+  try {
+    till = await recordPayment(getDb(), tenantId, { amount, reference: str(fd, "note"), by: u.id });
+  } catch (e) {
+    go(`/admin/tenants/${tenantId}`, "err", (e as Error).message);
+  }
+  await audit({ id: u.id, tenantId: null }, "tenant-payment", "tenants", tenantId, `Rs ${amount}, valid till ${till}`);
   go(`/admin/tenants/${tenantId}`, "ok", `Payment recorded. Licence active till ${till}.`);
 }

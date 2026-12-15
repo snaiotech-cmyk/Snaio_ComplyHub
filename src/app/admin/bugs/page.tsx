@@ -1,30 +1,35 @@
-import { desc, eq } from "drizzle-orm";
+import Link from "next/link";
 import { Badge, Flash, one, PageHead, type SP } from "@/components/ui";
 import { getDb } from "@/lib/db";
-import { bugReports, tenants } from "@/lib/db/schema";
-import { updateBugAction } from "../actions";
+import { dmy } from "@/lib/format";
+import { BUG_PRIORITIES, BUG_STATUSES, listBugs } from "@/lib/services/bugs";
 
 export const metadata = { title: "Bug reports" };
 
+const tone = (p: string) => (p === "High" ? "bad" : p === "Medium" ? "warn" : "grey");
+
 export default async function AdminBugs({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
-  const rows = await getDb().select({ b: bugReports, t: tenants.name }).from(bugReports).leftJoin(tenants, eq(tenants.id, bugReports.tenantId)).orderBy(desc(bugReports.id)).limit(300);
+  const status = one(sp.status) ?? "";
+  const priority = one(sp.priority) ?? "";
+  const rows = await listBugs(getDb(), null, { status: status || undefined, priority: priority || undefined });
   return (
     <>
-      <PageHead title="Bug reports from all companies" />
+      <PageHead title="Bug reports from all companies" sub="Highest priority first. Open one to reply, change its status or close it; the company's Super Admin is told." />
       <Flash ok={one(sp.ok)} err={one(sp.err)} />
-      {rows.map(({ b, t }) => (
-        <div className="card" key={b.id}>
-          <b>#{b.id} {b.screen}</b> · {t} · <Badge>{b.severity}</Badge> <Badge>{b.status}</Badge> <span className="small muted">{b.createdAt.toISOString().slice(0, 10)}</span>
-          <p className="small"><b>Steps:</b> {b.steps}<br /><b>Expected:</b> {b.expected}<br /><b>Actual:</b> {b.actual}{b.screenshotLink ? <><br /><b>Screenshot:</b> {b.screenshotLink}</> : null}</p>
-          <form action={updateBugAction.bind(null, b.id)} className="btnrow">
-            <select name="status" defaultValue={b.status} style={{ width: 160 }}>{["Open", "In Progress", "Fixed", "Retest Passed", "Rejected"].map((s) => <option key={s}>{s}</option>)}</select>
-            <input type="text" name="fixedInBuild" defaultValue={b.fixedInBuild ?? ""} placeholder="Fixed in build" style={{ width: 140 }} />
-            <input type="text" name="developerNotes" defaultValue={b.developerNotes ?? ""} placeholder="Notes for the customer" style={{ width: 320 }} />
-            <button className="btn small">Update</button>
-          </form>
-        </div>
-      ))}
+      <form className="btnrow" style={{ marginBottom: 12 }}>
+        <select name="status" defaultValue={status} style={{ width: 170 }}><option value="">Every status</option>{BUG_STATUSES.map((s) => <option key={s}>{s}</option>)}</select>
+        <select name="priority" defaultValue={priority} style={{ width: 150 }}><option value="">Every priority</option>{BUG_PRIORITIES.map((s) => <option key={s}>{s}</option>)}</select>
+        <button className="btn secondary small">Show</button>
+      </form>
+      <div className="table-wrap"><table className="data">
+        <thead><tr><th>#</th><th>Date</th><th>Company</th><th>Screen</th><th>Priority</th><th>Status</th><th>What happened</th><th className="num">Replies</th></tr></thead>
+        <tbody>{rows.map(({ b, company, replies }) => (
+          <tr key={b.id}><td><Link href={`/admin/bugs/${b.id}`}>#{b.id}</Link></td><td className="nowrap">{dmy(b.createdAt.toISOString())}</td><td>{company}</td>
+            <td><Link href={`/admin/bugs/${b.id}`}>{b.screen}</Link></td><td><Badge tone={tone(b.severity)}>{b.severity}</Badge></td><td><Badge>{b.status}</Badge></td>
+            <td className="small">{b.actual.slice(0, 120)}</td><td className="num">{replies}</td></tr>
+        ))}</tbody>
+      </table></div>
     </>
   );
 }

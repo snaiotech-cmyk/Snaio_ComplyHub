@@ -97,6 +97,8 @@ export const users = pgTable("users", {
   lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
   failedLogins: integer("failed_logins").notNull().default(0),
   lockedUntil: timestamp("locked_until", { withTimezone: true }),
+  /** Set when the user proves the email is theirs with a code (first sign-in or password reset). */
+  emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
   createdAt: created(),
 }, (t) => [uniqueIndex("users_email_uq").on(sql`lower(${t.email})`)]);
 
@@ -762,6 +764,110 @@ export const bugReports = pgTable("bug_reports", {
   screenshotLink: text("screenshot_link"),
   fixedInBuild: text("fixed_in_build"),
   developerNotes: text("developer_notes"),
+  closedAt: timestamp("closed_at", { withTimezone: true }),
   createdAt: created(),
   updatedAt: updated(),
 });
+
+// ---------------------------------------------------------------- platform: email, codes, notifications, chat, payments
+
+/** One-time codes sent by email: first sign-in check (verify) and forgot password (reset). Only a hash is kept. */
+export const otpCodes = pgTable("otp_codes", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }),
+  purpose: varchar("purpose", { length: 10 }).notNull(), // verify | reset
+  codeHash: text("code_hash").notNull(),
+  /** Hash of the ticket kept in the browser cookie while the code is being entered. */
+  ticketHash: text("ticket_hash").notNull(),
+  attempts: integer("attempts").notNull().default(0),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+  createdAt: created(),
+}, (t) => [uniqueIndex("otp_codes_ticket_uq").on(t.ticketHash), index("otp_codes_user_idx").on(t.userId)]);
+
+/** Every email the application sends, with what happened to it. */
+export const emailOutbox = pgTable("email_outbox", {
+  id: serial("id").primaryKey(),
+  tenantId: integer("tenant_id").references(() => tenants.id, { onDelete: "set null" }),
+  toAddress: text("to_address").notNull(),
+  subject: text("subject").notNull(),
+  body: text("body").notNull(),
+  status: varchar("status", { length: 20 }).notNull(), // sent | failed | not-configured
+  error: text("error"),
+  createdAt: created(),
+}, (t) => [index("email_outbox_created_idx").on(t.createdAt)]);
+
+/**
+ * In-app notifications. tenant_id set = for that company's Super Admins; null = for the Developer Admin team.
+ * dedupe_key stops the same reminder twice.
+ */
+export const notifications = pgTable("notifications", {
+  id: serial("id").primaryKey(),
+  tenantId: integer("tenant_id").references(() => tenants.id, { onDelete: "cascade" }),
+  kind: varchar("kind", { length: 20 }).notNull(), // notice | bug | chat | renewal | act | system
+  title: text("title").notNull(),
+  body: text("body").notNull().default(""),
+  link: text("link"),
+  dedupeKey: text("dedupe_key"),
+  readAt: timestamp("read_at", { withTimezone: true }),
+  createdAt: created(),
+}, (t) => [index("notifications_tenant_idx").on(t.tenantId, t.readAt), uniqueIndex("notifications_dedupe_uq").on(t.dedupeKey)]);
+
+/** Notices the Developer Admin sends to client Super Admins (in the app and by email). */
+export const developerNotices = pgTable("developer_notices", {
+  id: serial("id").primaryKey(),
+  title: text("title").notNull(),
+  body: text("body").notNull(),
+  /** Company ids it went to; empty = every company. */
+  tenantIds: jsonb("tenant_ids").$type<number[]>().notNull().default([]),
+  sentTo: integer("sent_to").notNull().default(0),
+  sentBy: integer("sent_by"),
+  createdAt: created(),
+});
+
+/** Replies on a bug report, both ways. */
+export const bugMessages = pgTable("bug_messages", {
+  id: serial("id").primaryKey(),
+  bugId: integer("bug_id").notNull().references(() => bugReports.id, { onDelete: "cascade" }),
+  side: varchar("side", { length: 10 }).notNull(), // company | developer
+  userId: integer("user_id"),
+  body: text("body").notNull(),
+  createdAt: created(),
+}, (t) => [index("bug_messages_bug_idx").on(t.bugId)]);
+
+/** Files attached to chat messages (kept in the database, like logos). */
+export const chatFiles = pgTable("chat_files", {
+  id: serial("id").primaryKey(),
+  tenantId: integer("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  mime: text("mime").notNull(),
+  size: integer("size").notNull(),
+  data: text("data").notNull(),
+  createdAt: created(),
+});
+
+/** Chat between a company's Super Admin and the Developer Admin team: one conversation per company. */
+export const chatMessages = pgTable("chat_messages", {
+  id: serial("id").primaryKey(),
+  tenantId: integer("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  side: varchar("side", { length: 10 }).notNull(), // company | developer
+  userId: integer("user_id"),
+  body: text("body").notNull().default(""),
+  fileId: integer("file_id").references(() => chatFiles.id, { onDelete: "set null" }),
+  /** When the other side read it. */
+  readAt: timestamp("read_at", { withTimezone: true }),
+  createdAt: created(),
+}, (t) => [index("chat_messages_tenant_idx").on(t.tenantId, t.id)]);
+
+/** Payments received for a licence. */
+export const payments = pgTable("payments", {
+  id: serial("id").primaryKey(),
+  tenantId: integer("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  amount: numeric("amount", { precision: 14, scale: 2, mode: "number" }).notNull().default(0),
+  cycle: varchar("cycle", { length: 10 }).notNull(),
+  planCode: varchar("plan_code", { length: 40 }).notNull(),
+  reference: text("reference"),
+  validTill: date("valid_till", { mode: "string" }).notNull(),
+  createdBy: integer("created_by"),
+  createdAt: created(),
+}, (t) => [index("payments_tenant_idx").on(t.tenantId)]);

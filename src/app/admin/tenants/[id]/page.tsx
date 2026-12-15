@@ -7,6 +7,8 @@ import { tenants, users } from "@/lib/db/schema";
 import { inr } from "@/lib/format";
 import { LIMIT_KEYS, LIMIT_WORDS } from "@/lib/plans";
 import { TenantPlanForm } from "@/components/tenant-plan-form";
+import { listPayments } from "@/lib/services/platform";
+import { roleLabel } from "@/lib/roles";
 import { accessFor, ensurePackages, ensurePlans, getPlan, listPackages, listPlans, toPlanDef, usage } from "@/lib/services/plans";
 import { updateTenantAction } from "../../actions";
 import { recordPaymentAction, tenantPlanAction } from "../../plans/actions";
@@ -23,9 +25,10 @@ export default async function TenantPage({ params, searchParams }: { params: Pro
   await ensurePackages(db);
   const [allPlans, plan, used, pkgs] = await Promise.all([listPlans(db), getPlan(db, t.planCode), usage(db, t.id), listPackages(db)]);
   const a = accessFor(plan, t, pkgs);
+  const pays = await listPayments(db, t.id);
   return (
     <>
-      <PageHead title={t.name} sub={`Company #${t.id} · created ${t.createdAt.toISOString().slice(0, 10)}`} actions={<Link className="btn secondary" href="/admin">All companies</Link>} />
+      <PageHead title={t.name} sub={`Company #${t.id} · created ${t.createdAt.toISOString().slice(0, 10)}`} actions={<Link className="btn secondary" href="/admin/companies">All companies</Link>} />
       <Flash ok={one(sp.ok)} err={one(sp.err)} />
       <div className="card">
         <h3>Licence</h3>
@@ -58,13 +61,22 @@ export default async function TenantPage({ params, searchParams }: { params: Pro
         />
         <form action={recordPaymentAction.bind(null, t.id)} style={{ marginTop: 12 }}>
           <div className="fields">
-            <div className="field" style={{ gridColumn: "span 2" }}><label>Record a payment for one {a.settings.billingCycle === "monthly" ? "month" : "year"} (invoice no, payment ref)</label><input name="note" placeholder="INV-2027-014, UPI ref 1234" /></div>
+            <div className="field"><label>Amount received (Rs)</label><input type="number" min={0} name="amount" defaultValue={a.price.amount ?? ""} required /></div>
+            <div className="field" style={{ gridColumn: "span 2" }}><label>Payment for one {a.settings.billingCycle === "monthly" ? "month" : "year"}: reference (UPI / bank ref)</label><input name="note" placeholder="UPI ref 1234" /></div>
           </div>
           <div className="btnrow"><button className="btn secondary">Payment received: extend the licence</button></div>
         </form>
       </div>
-      <div className="card"><h3>Users</h3>
-        <table className="data"><tbody>{us.map((x) => <tr key={x.id}><td>{x.name}</td><td>{x.email}</td><td>{x.role}</td><td>{x.active ? "Active" : "Inactive"}</td></tr>)}</tbody></table>
+      <div className="grid g2">
+        <div className="card"><h3>Users</h3>
+          <table className="data"><tbody>{us.map((x) => <tr key={x.id}><td>{x.name}</td><td>{x.email}</td><td>{roleLabel(x.role)}</td><td>{x.active ? "Active" : "Inactive"}</td><td className="small">{x.emailVerifiedAt ? "email confirmed" : "email not confirmed yet"}</td></tr>)}</tbody></table>
+        </div>
+        <div className="card"><h3>Payments</h3>
+          {pays.length ? <table className="data"><thead><tr><th>Date</th><th className="num">Amount</th><th>Plan</th><th>Valid till</th><th>Reference</th></tr></thead><tbody>
+            {pays.map(({ p }) => <tr key={p.id}><td>{p.createdAt.toISOString().slice(0, 10)}</td><td className="num">Rs {inr(p.amount, 0)}</td><td>{p.planCode} {p.cycle}</td><td>{p.validTill}</td><td className="small">{p.reference}</td></tr>)}
+          </tbody></table> : <p className="small muted">No payments recorded yet.</p>}
+          <p><Link className="btn secondary small" href={`/admin/chat/${t.id}`}>Chat with this company</Link></p>
+        </div>
       </div>
     </>
   );

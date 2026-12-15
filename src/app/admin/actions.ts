@@ -1,9 +1,12 @@
 "use server";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { audit, hashPassword, passwordProblem, requireSuperAdmin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { bugReports, tenants, users } from "@/lib/db/schema";
+import { sessions, tenants, users } from "@/lib/db/schema";
+import { replyBug, updateBug } from "@/lib/services/bugs";
+import { sendChat } from "@/lib/services/chat";
+import { markRead, sendNotice } from "@/lib/services/notify";
 import { parseDate } from "@/lib/services/records";
 import { createCompany } from "@/lib/tenant-setup";
 
@@ -19,12 +22,12 @@ export async function createTenantAction(fd: FormData) {
   const ownerName = String(fd.get("ownerName") ?? "").trim();
   const ownerEmail = String(fd.get("ownerEmail") ?? "").trim().toLowerCase();
   const pw = String(fd.get("password") ?? "");
-  if (!companyName || !ownerName || !/^[^\s@]+@[^\s@]+$/.test(ownerEmail)) go("/admin", "err", "Company, owner name and email are required.");
+  if (!companyName || !ownerName || !/^[^\s@]+@[^\s@]+$/.test(ownerEmail)) go("/admin/companies", "err", "Company, owner name and email are required.");
   const p = passwordProblem(pw);
-  if (p) go("/admin", "err", p);
+  if (p) go("/admin/companies", "err", p);
   const db = getDb();
   const [ex] = await db.select({ id: users.id }).from(users).where(sql`lower(${users.email}) = ${ownerEmail}`);
-  if (ex) go("/admin", "err", "That email already has an account.");
+  if (ex) go("/admin/companies", "err", "That email already has an account.");
   const { tenant } = await createCompany(db, { companyName, ownerName, ownerEmail, passwordHash: await hashPassword(pw), trialDays: Number(fd.get("trialDays") || process.env.TRIAL_DAYS || 30),
     planCode: String(fd.get("planCode") || "standard"), billingCycle: fd.get("billingCycle") === "monthly" ? "monthly" : "yearly", quantity: Number(fd.get("quantity") || 1) });
   await audit({ id: u.id, tenantId: null }, "tenant-create", "tenants", tenant.id, companyName);
@@ -44,11 +47,83 @@ export async function updateTenantAction(id: number, fd: FormData) {
 }
 
 export async function updateBugAction(id: number, fd: FormData) {
+  const u = await requireSuperAdmin();
+  try {
+    await updateBug(getDb(), id, { status: String(fd.get("status")), priority: String(fd.get("priority") ?? ""), fixedInBuild: String(fd.get("fixedInBuild") ?? ""), developerNotes: String(fd.get("developerNotes") ?? "") });
+  } catch (e) {
+    go(`/admin/bugs/${id}`, "err", (e as Error).message);
+  }
+  await audit({ id: u.id, tenantId: null }, "bug-update", "bug_reports", id, String(fd.get("status")));
+  go(`/admin/bugs/${id}`, "ok", `Bug #${id} updated.`);
+}
+
+export async function replyBugAction(id: number, fd: FormData) {
+  const u = await requireSuperAdmin();
+  try {
+    await replyBug(getDb(), id, "developer", u.id, String(fd.get("body") ?? ""), null);
+  } catch (e) {
+    go(`/admin/bugs/${id}`, "err", (e as Error).message);
+  }
+  go(`/admin/bugs/${id}`, "ok", "Reply sent. The company's Super Admin is told in the app and by email.");
+}
+
+export async function chatAction(tenantId: number, fd: FormData) {
+  const u = await requireSuperAdmin();
+  const f = fd.get("file");
+  const file = f instanceof File && f.size ? { name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) } : undefined;
+  try {
+    await sendChat(getDb(), tenantId, "developer", u.id, String(fd.get("body") ?? ""), file);
+  } catch (e) {
+    go(`/admin/chat/${tenantId}`, "err", (e as Error).message);
+  }
+  redirect(`/admin/chat/${tenantId}#end`);
+}
+
+export async function noticeAction(fd: FormData) {
+  const u = await requireSuperAdmin();
+  const ids = fd.get("to") === "chosen" ? fd.getAll("tenant").map(Number).filter(Boolean) : [];
+  if (fd.get("to") === "chosen" && !ids.length) go("/admin/notices", "err", "Tick the companies to send to, or choose every company.");
+  let n = 0;
+  try {
+    n = await sendNotice(getDb(), u.id, String(fd.get("title") ?? ""), String(fd.get("body") ?? ""), ids);
+  } catch (e) {
+    go("/admin/notices", "err", (e as Error).message);
+  }
+  await audit({ id: u.id, tenantId: null }, "notice-send", "developer_notices", undefined, `${n} companies: ${String(fd.get("title"))}`);
+  go("/admin/notices", "ok", `Notice sent to the Super Admins of ${n} ${n === 1 ? "company" : "companies"}, in the app and by email.`);
+}
+
+export async function readAllAction() {
   await requireSuperAdmin();
-  const status = String(fd.get("status"));
-  if (!["Open", "In Progress", "Fixed", "Retest Passed", "Rejected"].includes(status)) go("/admin/bugs", "err", "Bad status.");
-  await getDb().update(bugReports).set({
-    status, fixedInBuild: String(fd.get("fixedInBuild") ?? "") || null, developerNotes: String(fd.get("developerNotes") ?? "") || null, updatedAt: new Date(),
-  }).where(eq(bugReports.id, id));
-  go("/admin/bugs", "ok", `Bug #${id} updated.`);
+  await markRead(getDb(), null);
+  go("/admin/notifications", "ok", "All marked read.");
+}
+
+/** Adds someone to the Developer Admin team. They confirm their email with a code at the first sign-in. */
+export async function addTeamAction(fd: FormData) {
+  const u = await requireSuperAdmin();
+  const email = String(fd.get("email") ?? "").trim().toLowerCase();
+  const name = String(fd.get("name") ?? "").trim();
+  const pw = String(fd.get("password") ?? "");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !name) go("/admin/team", "err", "Enter a name and a valid email.");
+  const p = passwordProblem(pw);
+  if (p) go("/admin/team", "err", p);
+  const db = getDb();
+  const [ex] = await db.select({ id: users.id }).from(users).where(sql`lower(${users.email}) = ${email}`);
+  if (ex) go("/admin/team", "err", "That email already has an account.");
+  await db.insert(users).values({ email, name, role: "superadmin", tenantId: null, passwordHash: await hashPassword(pw) });
+  await audit({ id: u.id, tenantId: null }, "team-add", "users", undefined, email);
+  go("/admin/team", "ok", `${email} added. Share the password privately; they confirm their email with a code at the first sign-in.`);
+}
+
+export async function toggleTeamAction(id: number) {
+  const u = await requireSuperAdmin();
+  if (id === u.id) go("/admin/team", "err", "You cannot switch yourself off.");
+  const db = getDb();
+  const [t] = await db.select().from(users).where(and(eq(users.id, id), eq(users.role, "superadmin")));
+  if (!t) go("/admin/team", "err", "Not found.");
+  await db.update(users).set({ active: !t!.active }).where(eq(users.id, id));
+  if (t!.active) await db.delete(sessions).where(eq(sessions.userId, id));
+  await audit({ id: u.id, tenantId: null }, t!.active ? "team-off" : "team-on", "users", id);
+  go("/admin/team", "ok", `${t!.email} switched ${t!.active ? "off" : "on"}.`);
 }

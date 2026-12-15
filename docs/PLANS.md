@@ -40,6 +40,11 @@ without changing its plan. Changes apply at the company's next page; no deploy i
 - Limits: empty = as plan, a number = that limit for this company, `-` = no limit.
 - **Record payment**: amount and reference. The company becomes active and *Valid till* moves on by one month or one year from today or from the current end date, whichever is later. There is no payment gateway yet; payments are recorded by hand.
 
+**Developer Admin panel** (`/admin`)
+- **Dashboard**: companies (active, free month, expired, suspended, unused for 30 days), licences by plan, employees / logins / sites in use, free months and renewals ending soon, revenue (this month, this year, all time, yearly value of active licences, by month), open bugs by priority.
+- **Companies**, **Payments** (each company page lists its payments), **Bug reports** (filter, reply, set status; closing tells the company), **Chat** (one conversation per company, with files), **Notices** (to the Super Admins of every company or of the ticked ones, in the app and by email), **Notifications**, **Email outbox** (every mail and whether it was sent), **Team** (more Developer Admin logins), **Activity log**.
+- Renewal reminders go to a company's Super Admins 7 days and 1 day before the free month or licence ends, once each. No GST invoices yet.
+
 **Central masters** (`/admin/masters`, already there before plans)
 - Minimum wages, PT slabs, PF / ESI / LWF / bonus rules, leave policies, TDS, holidays and form numbers are kept once and **published** to every company. A company's own edits are kept.
 

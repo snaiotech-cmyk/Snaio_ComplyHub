@@ -101,7 +101,23 @@ Need more? Buy another licence of your plan (every limit doubles), add-ons one a
 
 ## Reporting a bug
 
-*Settings > Report a bug*: say which screen, the steps, what you expected and what happened. You can follow its status on the same page.
+*Report a bug*: say which screen, the priority (High: work stopped or numbers wrong; Medium: something fails but
+there is a way round; Low: looks or wording), the steps, what you expected and what happened. Open a bug to read the
+ComplyHub team's replies and answer them. When the team fixes or closes it, your Super Admin gets a notification and an
+email. Replying to a closed bug opens it again.
+
+## Signing in, first time and forgotten password
+
+Your email is your login. The first time a new user signs in, ComplyHub emails a 6-digit code to confirm the address;
+after that it is email and password only. Forgot the password? *Forgot password?* on the sign-in page emails a code to
+set a new one (this also signs you out everywhere else). A code works for 10 minutes; ask for a new one if it expires.
+
+## Notifications and Chat with us (Super Admin)
+
+The bell at the top shows new notifications: notices from the ComplyHub team, replies on your bugs, chat messages and
+licence reminders (7 days and 1 day before the end). The same also come by email. *Chat with us* is a direct
+conversation with the ComplyHub team; you can attach a PDF, picture, Excel, Word, CSV or text file up to 5 MB.
+Only Super Admins see these two pages.
 
 ## Install on a phone
 

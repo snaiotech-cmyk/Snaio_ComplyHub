@@ -43,6 +43,13 @@
       "when": 1797346996099,
       "tag": "0005_licences_addons",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797350256097,
+      "tag": "0006_platform_messages",
+      "breakpoints": true
     }
   ]
 }

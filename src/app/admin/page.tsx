@@ -1,54 +1,79 @@
 import Link from "next/link";
-import { sql } from "drizzle-orm";
-import { Badge, Flash, one, PageHead, type SP } from "@/components/ui";
+import { HBarList, MonthBars, Pie } from "@/components/charts";
+import { Kpi, PageHead } from "@/components/ui";
 import { getDb } from "@/lib/db";
-import { dmy, int } from "@/lib/format";
-import { licenceState } from "@/lib/licence";
-import { ensurePlans, listPlans, toPlanDef } from "@/lib/services/plans";
-import { PlanPicker } from "@/components/plan-picker";
-import { createTenantAction } from "./actions";
+import { dmy, inr, int } from "@/lib/format";
+import { bugCounts } from "@/lib/services/bugs";
+import { chatUnread } from "@/lib/services/chat";
+import { mailConfigured } from "@/lib/services/mail";
+import { unreadCount } from "@/lib/services/notify";
+import { ensurePackages, ensurePlans } from "@/lib/services/plans";
+import { listPayments, platformStats, renewalReminders } from "@/lib/services/platform";
 
-export const metadata = { title: "Companies" };
+export const metadata = { title: "Developer Admin" };
 
-export default async function AdminHome({ searchParams }: { searchParams: SP }) {
-  const sp = await searchParams;
+const rs = (n: number) => `Rs ${inr(n, 0)}`;
+const mon = (ym: string) => new Date(`${ym}-01T00:00:00Z`).toLocaleString("en-IN", { month: "short", timeZone: "UTC" }) + " '" + ym.slice(2, 4);
+
+export default async function AdminDashboard() {
   const db = getDb();
   await ensurePlans(db);
-  const plans = await listPlans(db, { activeOnly: true });
-  const planName = new Map(plans.map((p) => [p.code, p.name]));
-  const rows = (await db.execute(sql`
-    select t.*, (select count(*) from employees e where e.tenant_id = t.id and e.status = 'Active')::int as employees,
-      (select count(*) from users u where u.tenant_id = t.id)::int as users,
-      (select max(u.last_login_at) from users u where u.tenant_id = t.id) as last_login
-    from tenants t where t.status <> 'platform' order by t.id desc`)) as unknown as {
-      id: number; name: string; status: string; plan_code: string; billing_cycle: string; trial_ends_at: string | null; valid_till: string | null; employees: number; users: number; last_login: Date | null; contact_email: string | null;
-    }[];
+  await ensurePackages(db);
+  await renewalReminders(db);
+  const [s, bugs, chats, notes, pays] = await Promise.all([platformStats(db), bugCounts(db), chatUnread(db, "developer", null), unreadCount(db, null), listPayments(db)]);
+  const c = s.counts;
   return (
     <>
-      <PageHead title="Companies" sub={`${rows.length} customer companies`} />
-      <Flash ok={one(sp.ok)} err={one(sp.err)} />
-      <div className="table-wrap"><table className="data">
-        <thead><tr><th>#</th><th>Company</th><th>Contact</th><th>Plan</th><th>Status</th><th>Demo ends</th><th>Valid till</th><th className="num">Employees</th><th className="num">Users</th><th>Last sign-in</th><th></th></tr></thead>
-        <tbody>{rows.map((t) => (
-          <tr key={t.id}><td>{t.id}</td><td>{t.name}</td><td>{t.contact_email}</td><td>{planName.get(t.plan_code) ?? t.plan_code} <span className="small muted">{t.billing_cycle}</span></td>
-            <td><Badge>{t.status}</Badge> <span className="small muted">{licenceState({ status: t.status, trialEndsAt: t.trial_ends_at ? String(t.trial_ends_at).slice(0, 10) : null, validTill: t.valid_till ? String(t.valid_till).slice(0, 10) : null }).label}</span></td>
-            <td>{dmy(t.trial_ends_at ? String(t.trial_ends_at) : null)}</td><td>{dmy(t.valid_till ? String(t.valid_till) : null)}</td>
-            <td className="num">{int(t.employees)}</td><td className="num">{t.users}</td><td>{t.last_login ? new Date(t.last_login).toISOString().slice(0, 10) : ""}</td>
-            <td><Link href={`/admin/tenants/${t.id}`}>Manage</Link></td></tr>
-        ))}</tbody>
-      </table></div>
-      <div className="card" style={{ marginTop: 16 }}>
-        <h3>Create a company</h3>
-        <form action={createTenantAction}><div className="fields">
-          <div className="field"><label>Company name</label><input type="text" name="companyName" required /></div>
-          <div className="field"><label>Owner name</label><input type="text" name="ownerName" required /></div>
-          <div className="field"><label>Owner email</label><input type="email" name="ownerEmail" required /></div>
-          <div className="field"><label>Starting password</label><input type="password" name="password" required autoComplete="new-password" /></div>
-          <div className="field"><label>Billing</label><select name="billingCycle" defaultValue="yearly"><option value="yearly">Yearly</option><option value="monthly">Monthly</option></select></div>
-          <div className="field"><label>Licences bought (limits multiply)</label><input type="number" min={1} name="quantity" defaultValue={1} /></div>
-          <PlanPicker plans={plans.map(toPlanDef)} defaultValue="standard" />
-          <div className="field"><label>Free demo days</label><input type="number" name="trialDays" defaultValue={Number(process.env.TRIAL_DAYS ?? 30)} /></div>
-        </div><div className="btnrow"><button className="btn">Create</button></div></form>
+      <PageHead title="Developer Admin dashboard" sub="Every client company at a glance: licences, usage, renewals, revenue, bugs and messages." />
+      {!mailConfigured() ? <div className="alert warn">Email is not set up (SMTP_HOST). Nothing is emailed; see <Link href="/admin/outbox">Email outbox</Link> for what would have gone.</div> : null}
+      <div className="grid g4">
+        <Kpi tone={1} label="Client companies" value={int(c.total)} sub={`${c.active} paid · ${c.trial} on free month`} />
+        <Kpi tone={2} label="Revenue this year" value={rs(s.revenue.year)} sub={`${rs(s.revenue.month)} this month · ${rs(s.revenue.all)} in all`} />
+        <Kpi tone={3} label="Recurring value (paid, per year)" value={rs(s.revenue.recurring)} sub="List or agreed price of active licences" />
+        <Kpi tone={4} label="Unused" value={int(c.unused)} sub={`No sign-in for 30 days · ${c.expired} expired · ${c.suspended} suspended`} />
+      </div>
+      <div className="grid g4" style={{ marginTop: 14 }}>
+        <Kpi tone={5} label="Open bugs" value={<Link href="/admin/bugs">{int(bugs.open)}</Link>} sub={`High ${bugs.byPriority.High} · Medium ${bugs.byPriority.Medium} · Low ${bugs.byPriority.Low}`} />
+        <Kpi tone={6} label="Unread chat" value={<Link href="/admin/chat">{int(chats)}</Link>} sub={`${notes} unread notifications`} />
+        <Kpi tone={2} label="Usage" value={int(s.usage.employees)} sub={`active employees · ${int(s.usage.sites)} sites · ${int(s.usage.users)} logins`} />
+        <Kpi tone={3} label="To renew (30 days)" value={int(s.renewalsDue.length + s.trialsEnding.length)} sub={`${s.trialsEnding.length} free months end this week`} />
+      </div>
+      <div className="grid g3" style={{ marginTop: 14 }}>
+        <div className="card"><h3>Licences by plan</h3><Pie data={s.byPlan.map((p) => ({ label: p.name, value: p.total }))} /></div>
+        <div className="card"><h3>Licence status</h3>
+          <Pie data={[{ label: "Paid, active", value: c.active, color: "#10b981" }, { label: "Free month", value: c.trial, color: "#0ea5e9" }, { label: "Expired", value: c.expired, color: "#f59e0b" }, { label: "Suspended", value: c.suspended, color: "#ef4444" }]} />
+        </div>
+        <div className="card"><h3>Payments received</h3><MonthBars data={s.revenue.byMonth.map((m) => ({ label: mon(m.ym), value: m.amount }))} format={rs} /></div>
+      </div>
+      <div className="grid g3">
+        <div className="card"><h3>Paid and trial by plan</h3>
+          <table className="data"><thead><tr><th>Plan</th><th className="num">Companies</th><th className="num">Paid</th><th className="num">Free month</th></tr></thead><tbody>
+            {s.byPlan.map((p) => <tr key={p.code}><td>{p.name}</td><td className="num">{p.total}</td><td className="num">{p.active}</td><td className="num">{p.trial}</td></tr>)}
+          </tbody></table></div>
+        <div className="card"><h3>Biggest companies (employees)</h3>
+          <HBarList data={[...s.companies].sort((a, b) => b.employees - a.employees).slice(0, 8).map((x) => ({ label: x.name.slice(0, 22), value: x.employees }))} /></div>
+        <div className="card"><h3>Bugs by status</h3>
+          <HBarList data={Object.entries(bugs.byStatus).map(([label, value]) => ({ label, value }))} /></div>
+      </div>
+      <div className="grid g2">
+        <div className="card"><h3>Renewals and free months ending</h3>
+          {s.trialsEnding.length + s.renewalsDue.length ? <table className="data"><thead><tr><th>Company</th><th>Plan</th><th>Ends</th><th className="num">Days</th><th className="num">Price</th></tr></thead><tbody>
+            {[...s.trialsEnding, ...s.renewalsDue].sort((a, b) => (a.daysLeft ?? 0) - (b.daysLeft ?? 0)).map((x) => (
+              <tr key={x.id}><td><Link href={`/admin/tenants/${x.id}`}>{x.name}</Link></td><td>{s.planName.get(x.planCode) ?? x.planCode}</td>
+                <td>{x.status === "trial" ? "Free month " : "Licence "}{dmy(x.status === "trial" ? x.trialEndsAt : x.validTill)}</td><td className="num">{x.daysLeft}</td><td className="num">{x.price == null ? "" : rs(x.price)}</td></tr>
+            ))}</tbody></table> : <p className="small muted">Nothing ends in the next 30 days.</p>}
+          <p className="small muted">Companies get a reminder 7 days and 1 day before the end, in the app and by email.</p>
+        </div>
+        <div className="card"><h3>Unused companies</h3>
+          {s.companies.filter((x) => x.unused).length ? <table className="data"><tbody>
+            {s.companies.filter((x) => x.unused).slice(0, 12).map((x) => <tr key={x.id}><td><Link href={`/admin/tenants/${x.id}`}>{x.name}</Link></td><td className="small">{x.lastLogin ? `last sign-in ${dmy(x.lastLogin.toISOString())}` : "never signed in"}</td><td><Link href={`/admin/chat/${x.id}`}>Chat</Link></td></tr>)}
+          </tbody></table> : <p className="small muted">Every company signed in within 30 days.</p>}
+        </div>
+      </div>
+      <div className="card"><h3>Latest payments</h3>
+        {pays.length ? <table className="data"><thead><tr><th>Date</th><th>Company</th><th className="num">Amount</th><th>Plan</th><th>Valid till</th><th>Reference</th></tr></thead><tbody>
+          {pays.slice(0, 15).map(({ p, company }) => <tr key={p.id}><td>{dmy(p.createdAt.toISOString())}</td><td><Link href={`/admin/tenants/${p.tenantId}`}>{company}</Link></td><td className="num">{rs(p.amount)}</td><td>{p.planCode} {p.cycle}</td><td>{dmy(p.validTill)}</td><td className="small">{p.reference}</td></tr>)}
+        </tbody></table> : <p className="small muted">No payments yet. Record one on a company&apos;s page.</p>}
       </div>
     </>
   );

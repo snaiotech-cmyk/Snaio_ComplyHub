@@ -22,7 +22,7 @@ async function main() {
     await db.update(users).set({ passwordHash: hash, name, active: true }).where(sql`${users.id} = ${ex.id}`);
     console.log("Super admin password reset.");
   } else {
-    await db.insert(users).values({ email: email.toLowerCase(), name, passwordHash: hash, role: "superadmin", tenantId: null });
+    await db.insert(users).values({ email: email.toLowerCase(), name, passwordHash: hash, role: "superadmin", tenantId: null, emailVerifiedAt: new Date() });
     console.log("Super admin created.");
   }
   await closeDb();

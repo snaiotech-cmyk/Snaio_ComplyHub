@@ -3,7 +3,7 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
-  serverExternalPackages: ["postgres", "bcryptjs", "exceljs", "pdf-lib", "jszip"],
+  serverExternalPackages: ["postgres", "bcryptjs", "exceljs", "pdf-lib", "jszip", "nodemailer"],
   experimental: { serverActions: { bodySizeLimit: "16mb" } },
   async headers() {
     return [

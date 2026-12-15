@@ -1,13 +1,33 @@
 "use server";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { redirect } from "next/navigation";
-import { createSession, destroySession, getCurrentUser, hashPassword, passwordProblem, verifyLogin } from "@/lib/auth";
+import {
+  clearOtpTicket, createSession, destroySession, getCurrentUser, hashPassword, otpTicket, passwordProblem, setOtpTicket, verifyLogin,
+} from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { users } from "@/lib/db/schema";
+import { auditLog, users } from "@/lib/db/schema";
 import { createCompany } from "@/lib/tenant-setup";
 import { ensurePlans, listPlans } from "@/lib/services/plans";
+import { checkOtp, issueOtp, markVerified, resetPassword, ticketOwner, type OtpPurpose } from "@/lib/services/otp";
+import { notifyDevelopers } from "@/lib/services/notify";
 
-export type FormState = { error?: string; values?: Record<string, string> };
+export type FormState = { error?: string; ok?: string; values?: Record<string, string> };
+
+const home = async () => {
+  const u = await getCurrentUser();
+  return u?.role === "superadmin" ? "/admin" : "/dashboard";
+};
+
+/** Sends a first-sign-in code and moves to the code page. */
+async function startVerify(userId: number): Promise<FormState | never> {
+  try {
+    const { ticket } = await issueOtp(getDb(), userId, "verify");
+    await setOtpTicket(ticket);
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+  redirect("/verify");
+}
 
 export async function loginAction(_: FormState, fd: FormData): Promise<FormState> {
   const email = String(fd.get("email") ?? "").trim();
@@ -15,9 +35,12 @@ export async function loginAction(_: FormState, fd: FormData): Promise<FormState
   if (!email || !password) return { error: "Enter email and password.", values: { email } };
   const r = await verifyLogin(email, password);
   if ("error" in r) return { error: r.error, values: { email } };
+  if (!r.verified) {
+    const s = await startVerify(r.userId);
+    return { ...s, values: { email } };
+  }
   await createSession(r.userId);
-  const u = await getCurrentUser();
-  redirect(u?.role === "superadmin" ? "/admin" : "/dashboard");
+  redirect(await home());
 }
 
 export async function signupAction(_: FormState, fd: FormData): Promise<FormState> {
@@ -42,12 +65,75 @@ export async function signupAction(_: FormState, fd: FormData): Promise<FormStat
   if (!offered.some((p) => p.code === v.plan)) return { error: "Pick a plan.", values: v };
   const [exists] = await db.select({ id: users.id }).from(users).where(sql`lower(${users.email}) = ${v.email}`);
   if (exists) return { error: "An account with this email already exists. Sign in instead.", values: v };
-  const { user } = await createCompany(db, {
+  const { tenant, user } = await createCompany(db, {
     companyName: v.companyName, ownerName: v.ownerName, ownerEmail: v.email, contactPhone: v.phone, passwordHash: await hashPassword(password),
     planCode: v.plan, billingCycle: v.cycle === "monthly" ? "monthly" : "yearly",
   });
-  await createSession(user.id);
-  redirect("/dashboard?ok=" + encodeURIComponent("Welcome! Your free month has started. Follow the Getting started steps."));
+  await notifyDevelopers(db, { kind: "system", title: `New sign-up: ${v.companyName}`, body: `${v.ownerName}, plan ${v.plan}, ${v.cycle}. Free month started.`, link: `/admin/tenants/${tenant.id}` }, { tenantId: tenant.id });
+  return startVerify(user.id);
+}
+
+/** The code from the email: first sign-in check. */
+export async function verifyAction(_: FormState, fd: FormData): Promise<FormState> {
+  const db = getDb();
+  let userId: number;
+  try {
+    userId = await checkOtp(db, await otpTicket(), "verify", String(fd.get("code") ?? ""));
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+  await markVerified(db, userId);
+  await db.insert(auditLog).values({ tenantId: (await db.select({ t: users.tenantId }).from(users).where(eq(users.id, userId)))[0]?.t ?? null, userId, action: "email-verified" });
+  await clearOtpTicket();
+  await createSession(userId);
+  redirect((await home()) + "?ok=" + encodeURIComponent("Email confirmed. Welcome!"));
+}
+
+/** "Send a new code" on the verify or reset page. */
+export async function resendAction(purpose: OtpPurpose): Promise<FormState> {
+  const db = getDb();
+  const userId = await ticketOwner(db, await otpTicket(), purpose);
+  if (userId == null) return { ok: "If the email has an account, a new code is on its way." };
+  try {
+    const { ticket } = await issueOtp(db, userId, purpose);
+    await setOtpTicket(ticket);
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+  return { ok: "A new code is on its way. Only the newest code works." };
+}
+
+/** Forgot password: always the same answer, so it does not tell which emails have an account. */
+export async function forgotAction(_: FormState, fd: FormData): Promise<FormState> {
+  const email = String(fd.get("email") ?? "").trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "Enter your email.", values: { email } };
+  const db = getDb();
+  const [u] = await db.select({ id: users.id, active: users.active }).from(users).where(sql`lower(${users.email}) = ${email}`);
+  try {
+    const { ticket } = await issueOtp(db, u?.active ? u.id : null, "reset");
+    await setOtpTicket(ticket);
+  } catch (e) {
+    return { error: (e as Error).message, values: { email } };
+  }
+  redirect("/reset");
+}
+
+export async function resetAction(_: FormState, fd: FormData): Promise<FormState> {
+  const password = String(fd.get("password") ?? "");
+  const p = passwordProblem(password);
+  if (p) return { error: p };
+  if (password !== String(fd.get("password2") ?? "")) return { error: "The two passwords do not match." };
+  const db = getDb();
+  let userId: number;
+  try {
+    userId = await checkOtp(db, await otpTicket(), "reset", String(fd.get("code") ?? ""));
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+  await resetPassword(db, userId, await hashPassword(password));
+  await db.insert(auditLog).values({ tenantId: (await db.select({ t: users.tenantId }).from(users).where(eq(users.id, userId)))[0]?.t ?? null, userId, action: "password-reset" });
+  await clearOtpTicket();
+  redirect("/login?ok=" + encodeURIComponent("Password changed. Sign in with the new password."));
 }
 
 export async function logoutAction() {

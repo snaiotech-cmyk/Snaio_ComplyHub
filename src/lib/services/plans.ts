@@ -6,7 +6,7 @@ import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { DB } from "../db";
 import { addonPackages, employees, plans, sites, tenants, users } from "../db/schema";
 import {
-  addonProblems, effectiveFeatures, effectiveLimits, extendByCycle, featureLabel, LIMIT_KEYS, LIMIT_WORDS, packageProblem, quote, SYSTEM_PACKAGES, SYSTEM_PLANS,
+  addonProblems, effectiveFeatures, effectiveLimits, featureLabel, LIMIT_KEYS, LIMIT_WORDS, packageProblem, quote, SYSTEM_PACKAGES, SYSTEM_PLANS,
   validatePackage, validatePlan, type AddonPackage, type LimitKey, type Limits, type PackageRef, type PlanDef, type PriceUnit, type TenantPlan, type Units,
 } from "../plans";
 import { UserError } from "./monthly";
@@ -225,13 +225,3 @@ export async function setTenantPlan(db: DB, tenantId: number, s: Partial<TenantP
   }).where(eq(tenants.id, tenantId));
 }
 
-/** Records one paid billing cycle: the licence becomes active and runs one more month or year. */
-export async function recordPayment(db: DB, tenantId: number, note: string) {
-  const [t] = await db.select().from(tenants).where(eq(tenants.id, tenantId));
-  if (!t) throw new UserError("Company not found.");
-  const cycle = t.billingCycle === "monthly" ? "monthly" : "yearly";
-  const validTill = extendByCycle(t.validTill, cycle);
-  const line = `${new Date().toISOString().slice(0, 10)}: paid one ${cycle === "monthly" ? "month" : "year"} of ${t.planCode}, valid till ${validTill}${note ? ` (${note})` : ""}`;
-  await db.update(tenants).set({ status: "active", validTill, notes: t.notes ? `${t.notes}\n${line}` : line }).where(eq(tenants.id, tenantId));
-  return validTill;
-}

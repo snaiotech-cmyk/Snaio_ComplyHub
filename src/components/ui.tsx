@@ -36,9 +36,9 @@ export function Badge({ children, tone }: { children: string; tone?: "ok" | "war
   return <span className={`badge ${cls}`}>{children}</span>;
 }
 
-export function Kpi({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
+export function Kpi({ label, value, sub, tone }: { label: string; value: ReactNode; sub?: ReactNode; tone?: 1 | 2 | 3 | 4 | 5 | 6 }) {
   return (
-    <div className="kpi">
+    <div className={`kpi${tone ? ` c${tone}` : ""}`}>
       <div className="label">{label}</div>
       <div className="value">{value}</div>
       {sub ? <div className="sub">{sub}</div> : null}

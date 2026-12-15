@@ -29,6 +29,8 @@ async function main() {
     companyName: "Sunrise Facility Services Pvt Ltd (demo)", ownerName: "Demo Owner", ownerEmail: email, passwordHash: await bcrypt.hash(password, 12),
   });
   const t = tenant.id;
+  // demo login: no first-sign-in email code
+  await db.update(s.users).set({ emailVerifiedAt: new Date() }).where(eq(s.users.id, user.id));
   const co = csv("00_Company_Profile.csv")[0];
   await db.update(s.companyProfile).set({
     companyAddress: co.Company_Address, authorisedSignatory: co.Authorised_Signatory, signatoryDesignation: co.Signatory_Designation, contactNo: co.Contact_No,

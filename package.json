@@ -23,6 +23,7 @@
     "exceljs": "^4.4.0",
     "jszip": "^3.10.2",
     "next": "^16.5.1",
+    "nodemailer": "^7.0.13",
     "papaparse": "^5.7.2",
     "pdf-lib": "^1.17.1",
     "postgres": "^4.3.0",
@@ -33,6 +34,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "@types/nodemailer": "^8.0.2",
     "@types/papaparse": "^5.5.3",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
