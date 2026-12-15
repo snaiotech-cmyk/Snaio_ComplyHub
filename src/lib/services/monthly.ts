@@ -14,10 +14,11 @@ import { calculatePayroll, paidDaysOf, type ComponentDef, type WageBasis } from 
 import { r1, r2 } from "../payroll/round";
 import type { LeaveAccrual } from "../seeds";
 import { monthEnd, monthStart, rulesLoader } from "./rules";
+import { freezePeriod, unfreezePeriod } from "./snapshot";
 
 export const PERIOD_FLOW = ["Open", "Attendance Validated", "Payroll Processed", "Approved", "Locked"] as const;
 export type PeriodStatus = (typeof PERIOD_FLOW)[number];
-const CLOSED: string[] = ["Approved", "Locked"];
+export const CLOSED: string[] = ["Approved", "Locked"];
 
 export class UserError extends Error {}
 
@@ -71,6 +72,7 @@ export async function importAttendance(db: DB, tenantId: number, userId: number,
   const saved: { periodId: number; employeeId: number; year: number }[] = [];
   const errors = [...result.errors];
   const touched = new Set<number>();
+  const batch: (typeof attendance.$inferInsert)[] = [];
   for (const r of result.rows) {
     const site = siteByCode.get(r.siteCode.toUpperCase())!;
     const eid = empByCode.get(r.employeeCode.toUpperCase())!;
@@ -89,9 +91,30 @@ export async function importAttendance(db: DB, tenantId: number, userId: number,
       tenantId, periodId: per.id, placementId: pl.id, worked: r.worked, weeklyOffs: r.weeklyOffs, holidays: r.holidays, cl: r.cl, sl: r.sl, el: r.el,
       paidLeave: r.cl + r.sl + r.el > 0 ? r.cl + r.sl + r.el : r.paidLeave, lop: r.lop, paidDays, otHours: r.otHours, musterCodes: r.musterCodes || null, remarks: r.remarks || null,
     };
-    await db.insert(attendance).values(values).onConflictDoUpdate({ target: [attendance.periodId, attendance.placementId], set: values });
+    batch.push(values);
     touched.add(per.id);
     saved.push({ periodId: per.id, employeeId: eid, year: r.year });
+  }
+  // the month may have been closed while the file was checked: refuse those rows
+  if (touched.size) {
+    const closedNow = await db.select({ id: periods.id }).from(periods)
+      .where(and(eq(periods.tenantId, tenantId), inArray(periods.id, [...touched]), inArray(periods.status, CLOSED)));
+    if (closedNow.length) {
+      const bad = new Set(closedNow.map((x) => x.id));
+      for (let i = batch.length - 1; i >= 0; i--) if (bad.has(batch[i].periodId)) { batch.splice(i, 1); saved.splice(i, 1); }
+      for (const id of bad) touched.delete(id);
+      errors.push({ line: 0, employeeCode: "", siteCode: "", message: "Some months were approved or locked while the file was checked; their rows were not saved." });
+    }
+  }
+  const up = (c: string) => sql.raw(`excluded.${c}`);
+  for (let i = 0; i < batch.length; i += 500) {
+    await db.insert(attendance).values(batch.slice(i, i + 500)).onConflictDoUpdate({
+      target: [attendance.periodId, attendance.placementId],
+      set: {
+        worked: up("worked"), weeklyOffs: up("weekly_offs"), holidays: up("holidays"), cl: up("cl"), sl: up("sl"), el: up("el"), paidLeave: up("paid_leave"),
+        lop: up("lop"), paidDays: up("paid_days"), otHours: up("ot_hours"), musterCodes: up("muster_codes"), remarks: up("remarks"),
+      },
+    });
   }
   // attendance changed: the month goes back to "Attendance Validated" and payroll must be run again
   if (touched.size) {
@@ -137,18 +160,26 @@ export async function postLeave(db: DB, tenantId: number, year: number, employee
     a.worked += r.worked; a.CL += r.cl; a.SL += r.sl; a.EL += r.el;
     agg.set(r.employeeId, a);
   }
+  const exMap = new Map(existing.map((x) => [`${x.employeeId}|${x.leaveType}`, x]));
+  const out: (typeof leaveBalances.$inferInsert)[] = [];
   for (const [employeeId, a] of agg) {
     for (const lt of ["CL", "SL", "EL"] as const) {
       const pol = pols.find((p) => p.stateName === a.state && p.leaveType === lt);
       const accrued = pol ? leaveAccrued(pol.accrual as LeaveAccrual, pol.daysPerYear, a.lastMonth, a.worked) : 0;
       const taken = a[lt];
-      const ex = existing.find((x) => x.employeeId === employeeId && x.leaveType === lt);
+      const ex = exMap.get(`${employeeId}|${lt}`);
       const opening = ex?.opening ?? 0;
       const encashed = ex?.encashed ?? 0;
       const closing = r1(opening + accrued - taken - encashed);
-      if (ex) await db.update(leaveBalances).set({ accrued, taken, closing }).where(eq(leaveBalances.id, ex.id));
-      else await db.insert(leaveBalances).values({ tenantId, employeeId, year, leaveType: lt, opening: 0, accrued, taken, encashed: 0, closing });
+      out.push({ tenantId, employeeId, year, leaveType: lt, opening, accrued, taken, encashed, closing });
     }
+  }
+  // one upsert per 500 balances (keeps opening and encashed as entered)
+  for (let i = 0; i < out.length; i += 500) {
+    await db.insert(leaveBalances).values(out.slice(i, i + 500)).onConflictDoUpdate({
+      target: [leaveBalances.tenantId, leaveBalances.employeeId, leaveBalances.year, leaveBalances.leaveType],
+      set: { accrued: sql.raw("excluded.accrued"), taken: sql.raw("excluded.taken"), closing: sql.raw("excluded.closing") },
+    });
   }
 }
 
@@ -159,7 +190,7 @@ export async function runPayroll(db: DB, tenantId: number, periodId: number) {
   if (per.status === "Open") throw new UserError("Upload attendance for this month first.");
   const [site] = await db.select().from(sites).where(eq(sites.id, per.siteId));
   const rules = rulesLoader(db, tenantId);
-  const { statutory, pt } = await rules.forState(site.stateName, per.year, per.month);
+  const { statutory, pt, bonus } = await rules.forState(site.stateName, per.year, per.month);
   const tax = await rules.tax();
   const cal = daysInMonth(per.year, per.month);
 
@@ -188,6 +219,10 @@ export async function runPayroll(db: DB, tenantId: number, periodId: number) {
         .groupBy(advanceRecoveries.advanceId)
     : [];
   const recoveredElsewhere = new Map(otherRec.map((r) => [r.advanceId, Number(r.total)]));
+  // hand-typed TDS from an earlier run of this month is kept (one query for the whole month)
+  const prevRows = await db.select({ placementId: payrollRecords.placementId, manualTds: payrollRecords.manualTds, tdsManual: payrollRecords.tdsManual })
+    .from(payrollRecords).where(and(eq(payrollRecords.tenantId, tenantId), eq(payrollRecords.periodId, periodId)));
+  const prevBy = new Map(prevRows.map((r) => [r.placementId, r]));
 
   const records: (typeof payrollRecords.$inferInsert)[] = [];
   const recoveries: { advanceId: number; amount: number }[] = [];
@@ -196,8 +231,8 @@ export async function runPayroll(db: DB, tenantId: number, periodId: number) {
       id: x.id, kind: x.kind as "Salary Advance", installment: x.installment,
       balance: r2(Math.max(x.totalAmount - (recoveredElsewhere.get(x.id) ?? 0), 0)),
     }));
-    const [prev] = await db.select({ manualTds: payrollRecords.manualTds, tdsManual: payrollRecords.tdsManual }).from(payrollRecords)
-      .where(and(eq(payrollRecords.periodId, periodId), eq(payrollRecords.placementId, p.id)));
+    const prev = prevBy.get(p.id);
+    const minimumWage = await rules.minimumWage({ state: site.stateName, zone: p.zone, schedule: p.schedule ?? site.schedule, skill: p.skill, year: per.year, month: per.month });
     const res = calculatePayroll({
       month: per.month, year: per.year, calendarDays: cal, wageBasis: site.wageBasis as WageBasis,
       pay: { wageType: p.wageType === "Daily" ? "Daily" : "Monthly", dailyRate: p.dailyRate, basic: p.basic, da: p.da, hra: p.hra, conveyance: p.conveyance, special: p.special },
@@ -210,6 +245,7 @@ export async function runPayroll(db: DB, tenantId: number, periodId: number) {
       isDisabled: e.isDisabled, taxRegime: e.taxRegime === "Old" ? "Old" : "New", declared80C: e.declared80C, otherDeclarations: e.otherDeclarations,
       manualTds: prev?.tdsManual ? prev.manualTds : null,
       statutory, ptSlabs: pt, tax,
+      bonus: { calcFloor: bonus.calcFloor, minimumWage, eligibilityLimit: bonus.eligibilityLimit },
     });
     for (const rc of res.recoveries) recoveries.push({ advanceId: rc.id, amount: rc.amount });
     records.push({
@@ -220,10 +256,14 @@ export async function runPayroll(db: DB, tenantId: number, periodId: number) {
       otherDeductions: res.otherDeductions, totalDeductions: res.totalDeductions, netPay: res.netPay, epfEmployer: res.epfEmployer,
       esiEmployer: res.esiEmployer, lwfEmployer: res.lwfEmployer, ctc: res.ctc, componentBreakup: res.componentBreakup,
       taxRegime: e.taxRegime, manualTds: prev?.manualTds ?? 0, tdsManual: prev?.tdsManual ?? false, warnings: res.warnings.join(" ") || null,
+      bonusWages: res.bonusWages, bonusEligible: res.bonusEligible,
     });
   }
 
   await db.transaction(async (tx) => {
+    // re-check under a row lock: the month may have been approved or locked while payroll was calculating
+    const [cur] = await tx.select({ status: periods.status }).from(periods).where(eq(periods.id, periodId)).for("update");
+    if (!cur || CLOSED.includes(cur.status)) throw new UserError(`This month is ${cur?.status ?? "gone"}. Reopen it before running payroll again.`);
     await tx.delete(payrollRecords).where(and(eq(payrollRecords.tenantId, tenantId), eq(payrollRecords.periodId, periodId)));
     await tx.delete(advanceRecoveries).where(and(eq(advanceRecoveries.tenantId, tenantId), eq(advanceRecoveries.periodId, periodId)));
     for (let i = 0; i < records.length; i += 500) await tx.insert(payrollRecords).values(records.slice(i, i + 500));
@@ -239,19 +279,26 @@ export async function runPayroll(db: DB, tenantId: number, periodId: number) {
 }
 
 export async function setPeriodStatus(db: DB, tenantId: number, periodId: number, action: "approve" | "lock" | "reopen", by: string, reason?: string) {
-  const per = await getPeriod(db, tenantId, periodId);
-  if (action === "approve") {
-    if (per.status !== "Payroll Processed") throw new UserError("Run payroll before approving.");
-    await db.update(periods).set({ status: "Approved" }).where(eq(periods.id, periodId));
-  } else if (action === "lock") {
-    if (per.status !== "Approved") throw new UserError("Approve payroll before locking the month.");
-    await db.update(periods).set({ status: "Locked", lockedAt: new Date() }).where(eq(periods.id, periodId));
-  } else {
-    if (!reason || reason.trim().length < 5) throw new UserError("Give a reason (at least 5 characters) to reopen a month.");
-    if (!CLOSED.includes(per.status) && per.status !== "Payroll Processed") throw new UserError("Only processed, approved or locked months can be reopened.");
-    const log = `${new Date().toISOString().slice(0, 16).replace("T", " ")} ${by}: reopened from ${per.status}. Reason: ${reason.trim()}`;
-    await db.update(periods).set({ status: "Attendance Validated", lockedAt: null, reopenLog: per.reopenLog ? per.reopenLog + "\n" + log : log }).where(eq(periods.id, periodId));
-  }
+  await getPeriod(db, tenantId, periodId);
+  await db.transaction(async (tx) => {
+    const t = tx as unknown as DB;
+    const [per] = await t.select().from(periods).where(and(eq(periods.tenantId, tenantId), eq(periods.id, periodId))).for("update");
+    if (action === "approve") {
+      if (per.status !== "Payroll Processed") throw new UserError("Run payroll before approving.");
+      await t.update(periods).set({ status: "Approved", approvedAt: new Date() }).where(eq(periods.id, periodId));
+      // from here on the registers print the details as they are today
+      await freezePeriod(t, tenantId, periodId);
+    } else if (action === "lock") {
+      if (per.status !== "Approved") throw new UserError("Approve payroll before locking the month.");
+      await t.update(periods).set({ status: "Locked", lockedAt: new Date() }).where(eq(periods.id, periodId));
+    } else {
+      if (!reason || reason.trim().length < 5) throw new UserError("Give a reason (at least 5 characters) to reopen a month.");
+      if (!CLOSED.includes(per.status) && per.status !== "Payroll Processed") throw new UserError("Only processed, approved or locked months can be reopened.");
+      const log = `${new Date().toISOString().slice(0, 16).replace("T", " ")} ${by}: reopened from ${per.status}. Reason: ${reason.trim()}`;
+      await t.update(periods).set({ status: "Attendance Validated", lockedAt: null, approvedAt: null, reopenLog: per.reopenLog ? per.reopenLog + "\n" + log : log }).where(eq(periods.id, periodId));
+      await unfreezePeriod(t, tenantId, periodId);
+    }
+  });
 }
 
 export async function latestPeriods(db: DB, tenantId: number, limit = 200) {

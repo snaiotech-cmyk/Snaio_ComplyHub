@@ -18,14 +18,23 @@ const tenant = () => integer("tenant_id").notNull().references(() => tenants.id,
 export const tenants = pgTable("tenants", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
-  status: varchar("status", { length: 20 }).notNull().default("trial"), // trial | active | suspended
+  status: varchar("status", { length: 20 }).notNull().default("trial"), // trial | active | suspended | platform (holds the central masters)
   trialEndsAt: date("trial_ends_at", { mode: "string" }),
   validTill: date("valid_till", { mode: "string" }),
   yearlyPrice: money("yearly_price"),
   contactEmail: text("contact_email"),
   contactPhone: text("contact_phone"),
   notes: text("notes"),
+  /** Setup wizard: steps the company has acknowledged, and when it finished. */
+  setupProgress: jsonb("setup_progress").$type<Record<string, boolean>>().notNull().default({}),
+  setupCompletedAt: timestamp("setup_completed_at", { withTimezone: true }),
   createdAt: created(),
+});
+
+/** Central master rows copied into companies carry central_id; a company edit sets overridden so publishing skips it. */
+const centralCols = () => ({
+  centralId: integer("central_id"),
+  overridden: boolean("overridden").notNull().default(false),
 });
 
 export const users = pgTable("users", {
@@ -80,7 +89,17 @@ export const companyProfile = pgTable("company_profile", {
   licenceValidTill: date("licence_valid_till", { mode: "string" }),
   ptRegistration: text("pt_registration"),
   lwfRegistration: text("lwf_registration"),
+  logoId: integer("logo_id"),
   updatedAt: updated(),
+});
+
+/** Letterhead logos. Never changed once saved, so a locked month's snapshot can point at its logo. */
+export const companyLogos = pgTable("company_logos", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  mime: varchar("mime", { length: 20 }).notNull(),
+  data: text("data").notNull(), // base64
+  createdAt: created(),
 });
 
 export const clients = pgTable("clients", {
@@ -153,7 +172,7 @@ export const employees = pgTable("employees", {
   declared80C: money("declared_80c"),
   otherDeclarations: money("other_declarations"),
   createdAt: created(),
-}, (t) => [uniqueIndex("employees_code_uq").on(t.tenantId, t.employeeCode)]);
+}, (t) => [uniqueIndex("employees_code_uq").on(t.tenantId, t.employeeCode), index("employees_status_idx").on(t.tenantId, t.status)]);
 
 export const placements = pgTable("placements", {
   id: serial("id").primaryKey(),
@@ -178,7 +197,7 @@ export const placements = pgTable("placements", {
   minWageCheck: text("min_wage_check"),
   status: varchar("status", { length: 20 }).notNull().default("Active"), // Active | Completed
   createdAt: created(),
-}, (t) => [index("placements_emp_idx").on(t.tenantId, t.employeeId), index("placements_site_idx").on(t.tenantId, t.siteId)]);
+}, (t) => [index("placements_emp_idx").on(t.tenantId, t.employeeId), index("placements_site_idx").on(t.tenantId, t.siteId), index("placements_status_idx").on(t.tenantId, t.status)]);
 
 export const salaryRevisions = pgTable("salary_revisions", {
   id: serial("id").primaryKey(),
@@ -234,7 +253,8 @@ export const minimumWages = pgTable("minimum_wages", {
   sourceNote: text("source_note"),
   verified: boolean("verified").notNull().default(false),
   active: boolean("active").notNull().default(true),
-});
+  ...centralCols(),
+}, (t) => [index("minimum_wages_state_idx").on(t.tenantId, t.stateName)]);
 
 export const payComponents = pgTable("pay_components", {
   id: serial("id").primaryKey(),
@@ -286,6 +306,7 @@ export const holidays = pgTable("holidays", {
   holidayDate: date("holiday_date", { mode: "string" }).notNull(),
   name: text("name").notNull(),
   type: text("type").notNull().default("Festival"),
+  ...centralCols(),
 });
 
 export const leavePolicies = pgTable("leave_policies", {
@@ -300,6 +321,7 @@ export const leavePolicies = pgTable("leave_policies", {
   actReference: text("act_reference"),
   verified: boolean("verified").notNull().default(false),
   active: boolean("active").notNull().default(true),
+  ...centralCols(),
 });
 
 export const leaveBalances = pgTable("leave_balances", {
@@ -329,6 +351,7 @@ export const ptSlabs = pgTable("pt_slabs", {
   effectiveFrom: date("effective_from", { mode: "string" }).notNull().default("2024-04-01"),
   verified: boolean("verified").notNull().default(false),
   active: boolean("active").notNull().default(true),
+  ...centralCols(),
 });
 
 export const statutoryConfigs = pgTable("statutory_configs", {
@@ -351,9 +374,15 @@ export const statutoryConfigs = pgTable("statutory_configs", {
   lwfMonths: text("lwf_months").notNull().default("12"),
   maxDeductionPct: dec("max_deduction_pct"),
   otRateMultiplier: dec("ot_rate_multiplier"),
+  /** Payment of Bonus Act: minimum / maximum %, the Rs 7,000 calculation floor and the Rs 21,000 eligibility limit. */
+  bonusMinPct: dec("bonus_min_pct").default(8.33),
+  bonusMaxPct: dec("bonus_max_pct").default(20),
+  bonusCalcCeiling: money("bonus_calc_ceiling").default(7000),
+  bonusEligibilityLimit: money("bonus_eligibility_limit").default(21000),
   sourceNote: text("source_note"),
   verified: boolean("verified").notNull().default(false),
   active: boolean("active").notNull().default(true),
+  ...centralCols(),
 });
 
 export const taxConfigs = pgTable("tax_configs", {
@@ -369,6 +398,7 @@ export const taxConfigs = pgTable("tax_configs", {
   max80C: money("max_80c"),
   cessPct: dec("cess_pct"),
   active: boolean("active").notNull().default(true),
+  ...centralCols(),
 });
 
 export const taxSlabs = pgTable("tax_slabs", {
@@ -380,7 +410,23 @@ export const taxSlabs = pgTable("tax_slabs", {
   toAmount: money("to_amount"),
   ratePct: dec("rate_pct"),
   active: boolean("active").notNull().default(true),
+  ...centralCols(),
 });
+
+/** Form number of each register or return per state (CLRA state rules differ from the central rules). */
+export const formNumbers = pgTable("form_numbers", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  docKey: text("doc_key").notNull(),
+  stateName: text("state_name").notNull(), // a state, or "Central"
+  formNo: text("form_no").notNull(),
+  title: text("title").notNull(),
+  actName: text("act_name"),
+  ruleRef: text("rule_ref"),
+  verified: boolean("verified").notNull().default(false),
+  active: boolean("active").notNull().default(true),
+  ...centralCols(),
+}, (t) => [index("form_numbers_doc_idx").on(t.tenantId, t.docKey)]);
 
 export const bankLayouts = pgTable("bank_layouts", {
   id: serial("id").primaryKey(),
@@ -405,8 +451,11 @@ export const periods = pgTable("periods", {
   status: varchar("status", { length: 30 }).notNull().default("Open"), // Open | Attendance Validated | Payroll Processed | Approved | Locked
   reopenLog: text("reopen_log"),
   lockedAt: timestamp("locked_at", { withTimezone: true }),
+  approvedAt: timestamp("approved_at", { withTimezone: true }),
+  /** Company, client and site details frozen when the month is approved (registers print these). */
+  snapshot: jsonb("snapshot"),
   createdAt: created(),
-}, (t) => [uniqueIndex("periods_uq").on(t.tenantId, t.siteId, t.year, t.month)]);
+}, (t) => [uniqueIndex("periods_uq").on(t.tenantId, t.siteId, t.year, t.month), index("periods_month_idx").on(t.tenantId, t.year, t.month)]);
 
 export const attendance = pgTable("attendance", {
   id: serial("id").primaryKey(),
@@ -450,7 +499,7 @@ export const monthlyInputs = pgTable("monthly_inputs", {
   componentId: integer("component_id").notNull().references(() => payComponents.id),
   amount: money("amount"),
   remarks: text("remarks"),
-});
+}, (t) => [index("monthly_inputs_period_idx").on(t.periodId)]);
 
 export const advances = pgTable("advances", {
   id: serial("id").primaryKey(),
@@ -473,7 +522,7 @@ export const advanceRecoveries = pgTable("advance_recoveries", {
   advanceId: integer("advance_id").notNull().references(() => advances.id, { onDelete: "cascade" }),
   periodId: integer("period_id").notNull().references(() => periods.id, { onDelete: "cascade" }),
   amount: money("amount"),
-});
+}, (t) => [index("adv_rec_period_idx").on(t.periodId), index("adv_rec_advance_idx").on(t.advanceId)]);
 
 export const payrollRecords = pgTable("payroll_records", {
   id: serial("id").primaryKey(),
@@ -515,6 +564,11 @@ export const payrollRecords = pgTable("payroll_records", {
   warnings: text("warnings"),
   paymentDate: date("payment_date", { mode: "string" }),
   paymentRef: text("payment_ref"),
+  /** Salary counted for bonus this month, after the ceiling (higher of Rs 7,000 or minimum wage). */
+  bonusWages: money("bonus_wages"),
+  bonusEligible: boolean("bonus_eligible").notNull().default(false),
+  /** Worker and placement details (and day-wise muster) frozen when the month is approved. */
+  snapshot: jsonb("snapshot"),
   createdAt: created(),
 }, (t) => [uniqueIndex("payroll_uq").on(t.periodId, t.placementId), index("payroll_tenant_idx").on(t.tenantId)]);
 
@@ -539,8 +593,84 @@ export const accidentReports = pgTable("accident_reports", {
   cause: text("cause"),
   injury: text("injury"),
   witnesses: text("witnesses"),
+  shiftDepartment: text("shift_department"),
   reportedToEsicOn: date("reported_to_esic_on", { mode: "string" }),
   remarks: text("remarks"),
+});
+
+/** Maternity benefit events, printed on Form A. */
+export const maternityRecords = pgTable("maternity_records", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  placementId: integer("placement_id").notNull().references(() => placements.id),
+  noticeDate: date("notice_date", { mode: "string" }),
+  proofOfPregnancyDate: date("proof_of_pregnancy_date", { mode: "string" }),
+  leaveFrom: date("leave_from", { mode: "string" }),
+  leaveTo: date("leave_to", { mode: "string" }),
+  eventType: text("event_type").notNull().default("Delivery"),
+  eventDate: date("event_date", { mode: "string" }),
+  proofOfEventDate: date("proof_of_event_date", { mode: "string" }),
+  advancePaidOn: date("advance_paid_on", { mode: "string" }),
+  advanceAmount: money("advance_amount"),
+  balancePaidOn: date("balance_paid_on", { mode: "string" }),
+  balanceAmount: money("balance_amount"),
+  medicalBonusPaidOn: date("medical_bonus_paid_on", { mode: "string" }),
+  medicalBonusAmount: money("medical_bonus_amount"),
+  nominee: text("nominee"),
+  dischargeDate: date("discharge_date", { mode: "string" }),
+  remarks: text("remarks"),
+});
+
+// ---------------------------------------------------------------- guide map
+/** One row per finished step of a month's guide map (bank file, PF paid, sign-off, auditor...). */
+export const monthTasks = pgTable("month_tasks", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  year: integer("year").notNull(),
+  month: integer("month").notNull(),
+  taskKey: text("task_key").notNull(),
+  doneAt: timestamp("done_at", { withTimezone: true }).notNull().defaultNow(),
+  doneBy: text("done_by"),
+  note: text("note"),
+  data: jsonb("data"),
+}, (t) => [uniqueIndex("month_tasks_uq").on(t.tenantId, t.year, t.month, t.taskKey)]);
+
+// ---------------------------------------------------------------- quick generate
+export const quickBatches = pgTable("quick_batches", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  name: text("name").notNull(),
+  fileName: text("file_name"),
+  rowsOk: integer("rows_ok").notNull().default(0),
+  rowsFailed: integer("rows_failed").notNull().default(0),
+  errors: jsonb("errors").notNull().default([]),
+  /** company details at upload (letterhead) */
+  company: jsonb("company"),
+  /** guide steps done: template, upload, review, documents, pack */
+  events: jsonb("events").$type<Record<string, string>>().notNull().default({}),
+  createdBy: integer("created_by"),
+  createdAt: created(),
+});
+
+export const quickRows = pgTable("quick_rows", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  batchId: integer("batch_id").notNull().references(() => quickBatches.id, { onDelete: "cascade" }),
+  line: integer("line").notNull(),
+  data: jsonb("data").notNull(),
+}, (t) => [index("quick_rows_batch_idx").on(t.batchId)]);
+
+// ---------------------------------------------------------------- joining
+export const joinings = pgTable("joinings", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  employeeId: integer("employee_id").references(() => employees.id),
+  placementId: integer("placement_id").references(() => placements.id),
+  status: varchar("status", { length: 20 }).notNull().default("Documents pending"), // Documents pending | Completed
+  details: jsonb("details").$type<Record<string, string>>().notNull().default({}),
+  checklist: jsonb("checklist").$type<Record<string, boolean>>().notNull().default({}),
+  createdAt: created(),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
 });
 
 // ---------------------------------------------------------------- support

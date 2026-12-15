@@ -17,6 +17,12 @@ export interface ExitInput {
   elBalance: number;
   pendingAdvance: number;
   noticeDaysShort: number;
+  /** Bonus ceiling: higher of Rs 7,000 or the worker's minimum wage (see bonusCeiling). Default 7,000. */
+  bonusCeiling?: number;
+  /** Bonus eligibility limit on monthly salary (Basic + DA). Default 21,000. */
+  bonusEligibilityLimit?: number;
+  /** Minimum bonus %. Default 8.33. */
+  bonusPct?: number;
 }
 
 export function daysBetweenInclusive(a: Date, b: Date): number {
@@ -38,7 +44,8 @@ export function calculateExit(x: ExitInput) {
   if (x.exitDate < fyStart) fyStart = new Date(Date.UTC(x.exitDate.getUTCFullYear() - 1, 3, 1));
   if (x.dateOfJoining > fyStart) fyStart = x.dateOfJoining;
   const bonusMonths = r0((daysBetweenInclusive(fyStart, x.exitDate) - 1) / 30);
-  const bonus = wage <= 21000 ? r0(((Math.min(wage, 7000) * 8.33) / 100) * bonusMonths) : 0;
+  const ceiling = x.bonusCeiling ?? 7000;
+  const bonus = wage <= (x.bonusEligibilityLimit ?? 21000) ? r0(((Math.min(wage, ceiling) * (x.bonusPct ?? 8.33)) / 100) * bonusMonths) : 0;
   const noticeRecovery = r0((wage / 26) * x.noticeDaysShort);
   const netSettlement = r0(leaveEncashment + gratuity + bonus - x.pendingAdvance - noticeRecovery);
   return {

@@ -96,3 +96,23 @@ export const SEED_HOLIDAYS = [
   { stateName: "All States", date: "-08-15", name: "Independence Day", type: "National" },
   { stateName: "All States", date: "-10-02", name: "Gandhi Jayanti", type: "National" },
 ];
+
+/**
+ * Form numbers per state, built from the document catalogue. Per-site registers get a row for every state
+ * (the state's own rules name), the rest one "Central" row. All start unverified.
+ */
+export function seedFormNumbers(defs: { key: string; name: string; act: string; form: string; stateForms?: Record<string, string>; ruleRef?: string; perSite?: boolean; scope: string }[]) {
+  const out: { docKey: string; stateName: string; formNo: string; title: string; actName: string; ruleRef: string | null }[] = [];
+  for (const d of defs) {
+    out.push({ docKey: d.key, stateName: "Central", formNo: d.form, title: d.name, actName: d.act.includes("Contract Labour") ? "Contract Labour (Regulation and Abolition) Central Rules, 1971" : d.act, ruleRef: d.ruleRef ?? null });
+    const states = d.perSite || d.key === "lwf-form-d" ? STATES : (Object.keys(d.stateForms ?? {}) as string[]);
+    for (const st of states) {
+      out.push({
+        docKey: d.key, stateName: st, formNo: d.stateForms?.[st] ?? d.form, title: d.name,
+        actName: d.act.includes("Contract Labour") ? `${st} Contract Labour (Regulation and Abolition) Rules` : d.key === "lwf-form-d" ? `${st} Labour Welfare Fund Rules` : d.act,
+        ruleRef: d.ruleRef ?? null,
+      });
+    }
+  }
+  return out;
+}

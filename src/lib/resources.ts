@@ -4,9 +4,16 @@
  */
 import * as s from "./db/schema";
 import { MONTHS, SCHEDULES, SKILLS, STATES, WAGE_BASES, WEEKDAYS, ZONES } from "./seeds";
+import { DOC_KEYS } from "./docs";
 
 export type FieldType = "text" | "textarea" | "number" | "money" | "date" | "select" | "checkbox" | "email" | "ref";
 export type RefKey = "clients" | "sites" | "employees" | "salaryTemplates" | "payComponents" | "placements" | "periods";
+
+/** Shown on masters that come from the central (Super Admin) masters. */
+const CENTRAL_FIELDS: FieldDef[] = [
+  { name: "centralId", label: "From central masters (row no.)", type: "number", readOnly: true, section: "Source" },
+  { name: "overridden", label: "Changed by this company (central updates skip it)", type: "checkbox", readOnly: true },
+];
 
 export interface FieldDef {
   name: string;
@@ -31,6 +38,8 @@ export interface ResourceDef {
   title: string;
   singular: string;
   group: "People" | "Clients and sites" | "Wages and pay" | "Statutory rules" | "Monthly" | "Settings";
+  /** Super Admin manages this master centrally and publishes it to companies */
+  central?: boolean;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   table: any;
   fields: FieldDef[];
@@ -149,7 +158,7 @@ export const RESOURCES: ResourceDef[] = [
     key: "minimum-wages", title: "Minimum wages", singular: "Minimum wage row", group: "Wages and pay", table: s.minimumWages, labelField: "skill",
     help: "Monthly minimum wage per state, zone, schedule and skill. Placements are checked against the latest active row.",
     importable: yes, orderBy: "stateName",
-    fields: [
+    central: true, fields: [
       { name: "stateName", label: "State", type: "select", options: states, required: yes, list: yes, aliases: ["State_Name"] },
       { name: "zone", label: "Zone", type: "select", options: ZONES, default: "All Zones", list: yes },
       { name: "schedule", label: "Schedule of employment", type: "select", options: SCHEDULES, required: yes, list: yes, aliases: ["Schedule_Of_Employment"] },
@@ -161,6 +170,7 @@ export const RESOURCES: ResourceDef[] = [
       { name: "sourceNote", label: "Notification / source", type: "text", aliases: ["Source_Note"] },
       { name: "verified", label: "Verified by expert", type: "checkbox", list: yes },
       { name: "active", label: "Active", type: "checkbox", default: true, aliases: ["Is_Active"] },
+      ...CENTRAL_FIELDS,
     ],
   },
   {
@@ -214,17 +224,18 @@ export const RESOURCES: ResourceDef[] = [
   {
     key: "holidays", title: "Holiday calendar", singular: "Holiday", group: "Wages and pay", table: s.holidays, labelField: "name",
     importable: yes, orderBy: "holidayDate",
-    fields: [
+    central: true, fields: [
       { name: "stateName", label: "State", type: "select", options: ["All States", ...states], required: yes, list: yes, aliases: ["State_Name"] },
       { name: "holidayDate", label: "Date", type: "date", required: yes, list: yes, aliases: ["Holiday_Date"] },
       { name: "name", label: "Holiday", type: "text", required: yes, list: yes, aliases: ["Holiday_Name"] },
       { name: "type", label: "Type", type: "select", options: ["National", "Festival", "Optional"], default: "Festival", list: yes, aliases: ["Holiday_Type"] },
+      ...CENTRAL_FIELDS,
     ],
   },
   {
     key: "leave-policies", title: "Leave policies", singular: "Leave policy", group: "Statutory rules", table: s.leavePolicies, labelField: "leaveType",
     importable: yes, orderBy: "stateName",
-    fields: [
+    central: true, fields: [
       { name: "stateName", label: "State", type: "select", options: states, required: yes, list: yes, aliases: ["State_Name"] },
       { name: "leaveType", label: "Leave type", type: "select", options: ["CL", "SL", "EL"], required: yes, list: yes, aliases: ["Leave_Type"] },
       { name: "daysPerYear", label: "Days per year", type: "number", list: yes, aliases: ["Days_Per_Year"] },
@@ -234,6 +245,7 @@ export const RESOURCES: ResourceDef[] = [
       { name: "actReference", label: "Act / rule reference", type: "text", aliases: ["Act_Reference"] },
       { name: "verified", label: "Verified by expert", type: "checkbox", list: yes },
       { name: "active", label: "Active", type: "checkbox", default: true, aliases: ["Is_Active"] },
+      ...CENTRAL_FIELDS,
     ],
   },
   {
@@ -253,7 +265,7 @@ export const RESOURCES: ResourceDef[] = [
   {
     key: "pt-slabs", title: "Professional tax slabs", singular: "PT slab", group: "Statutory rules", table: s.ptSlabs, labelField: "stateName",
     help: "Half-yearly states (TN, Kerala) test six months' salary and deduct in the months listed.", importable: yes, orderBy: "stateName",
-    fields: [
+    central: true, fields: [
       { name: "stateName", label: "State", type: "select", options: states, required: yes, list: yes },
       { name: "localBody", label: "Local body", type: "text" },
       { name: "basis", label: "Basis", type: "select", options: ["Monthly", "Half-yearly"], default: "Monthly", list: yes },
@@ -265,12 +277,13 @@ export const RESOURCES: ResourceDef[] = [
       { name: "effectiveFrom", label: "Effective from", type: "date", default: "2024-04-01" },
       { name: "verified", label: "Verified by expert", type: "checkbox", list: yes },
       { name: "active", label: "Active", type: "checkbox", default: true },
+      ...CENTRAL_FIELDS,
     ],
   },
   {
     key: "statutory", title: "PF, ESI and LWF rules", singular: "Statutory rule", group: "Statutory rules", table: s.statutoryConfigs, labelField: "stateName",
     help: "One row per state and start date. Payroll uses the latest row that started on or before the month end.", orderBy: "stateName",
-    fields: [
+    central: true, fields: [
       { name: "stateName", label: "State", type: "select", options: states, required: yes, list: yes },
       { name: "effectiveFrom", label: "Effective from", type: "date", required: yes, list: yes },
       { name: "regimeVersion", label: "Regime / version", type: "text", list: yes },
@@ -288,15 +301,20 @@ export const RESOURCES: ResourceDef[] = [
       { name: "lwfMonths", label: "LWF months (1-12, comma separated)", type: "text", list: yes },
       { name: "maxDeductionPct", label: "Maximum total deductions (% of gross)", type: "number" },
       { name: "otRateMultiplier", label: "Overtime rate (x ordinary rate)", type: "number" },
-      { name: "sourceNote", label: "Source note", type: "text" },
+      { name: "bonusMinPct", label: "Bonus minimum %", type: "number", default: 8.33, section: "Payment of Bonus Act" },
+      { name: "bonusMaxPct", label: "Bonus maximum %", type: "number", default: 20 },
+      { name: "bonusCalcCeiling", label: "Bonus calculation floor (Rs 7,000; the minimum wage is used when higher)", type: "money", default: 7000 },
+      { name: "bonusEligibilityLimit", label: "Bonus eligibility: salary up to", type: "money", default: 21000 },
+      { name: "sourceNote", label: "Source note", type: "text", section: "Source" },
       { name: "verified", label: "Verified by expert", type: "checkbox", list: yes },
       { name: "active", label: "Active", type: "checkbox", default: true },
+      ...CENTRAL_FIELDS,
     ],
   },
   {
     key: "tds-settings", title: "TDS settings", singular: "TDS setting", group: "Statutory rules", table: s.taxConfigs, labelField: "financialYear", orderBy: "financialYear",
     help: "TDS is a monthly projection: (monthly salary x 12 - standard deduction) on the slabs, rebate, cess, divided by 12.",
-    fields: [
+    central: true, fields: [
       { name: "financialYear", label: "Financial year", type: "text", required: yes, list: yes },
       { name: "stdDeductionNew", label: "Standard deduction, new regime", type: "money", list: yes },
       { name: "stdDeductionOld", label: "Standard deduction, old regime", type: "money", list: yes },
@@ -307,17 +325,35 @@ export const RESOURCES: ResourceDef[] = [
       { name: "max80C", label: "Section 80C limit", type: "money" },
       { name: "cessPct", label: "Cess %", type: "number", list: yes },
       { name: "active", label: "Active", type: "checkbox", default: true, list: yes },
+      ...CENTRAL_FIELDS,
     ],
   },
   {
     key: "tds-slabs", title: "TDS slabs", singular: "TDS slab", group: "Statutory rules", table: s.taxSlabs, labelField: "regime", orderBy: "fromAmount", importable: yes,
-    fields: [
+    central: true, fields: [
       { name: "regime", label: "Regime", type: "select", options: ["New", "Old"], required: yes, list: yes },
       { name: "financialYear", label: "Financial year", type: "text", required: yes, list: yes, default: "2026-27" },
       { name: "fromAmount", label: "From (exclusive)", type: "money", list: yes },
       { name: "toAmount", label: "To (0 = no limit)", type: "money", list: yes },
       { name: "ratePct", label: "Rate %", type: "number", list: yes },
       { name: "active", label: "Active", type: "checkbox", default: true },
+      ...CENTRAL_FIELDS,
+    ],
+  },
+  {
+    key: "form-numbers", title: "Form numbers per state", singular: "Form number", group: "Statutory rules", table: s.formNumbers, labelField: "formNo",
+    help: "The form number and rule printed on each register and return, per state (\"Central\" is used when a state has no row). Verify with your expert.",
+    importable: yes, orderBy: "docKey", central: true, search: ["docKey", "formNo", "title"],
+    fields: [
+      { name: "docKey", label: "Document", type: "select", options: DOC_KEYS, required: yes, list: yes },
+      { name: "stateName", label: "State", type: "select", options: ["Central", ...states], required: yes, list: yes },
+      { name: "formNo", label: "Form number", type: "text", required: yes, list: yes },
+      { name: "title", label: "Title", type: "text", required: yes, list: yes },
+      { name: "actName", label: "Act", type: "text" },
+      { name: "ruleRef", label: "Rule reference", type: "text" },
+      { name: "verified", label: "Verified by expert", type: "checkbox", list: yes },
+      { name: "active", label: "Active", type: "checkbox", default: true },
+      ...CENTRAL_FIELDS,
     ],
   },
   {
@@ -371,11 +407,36 @@ export const RESOURCES: ResourceDef[] = [
       { name: "cause", label: "Cause", type: "textarea" },
       { name: "injury", label: "Nature of injury", type: "text", list: yes },
       { name: "witnesses", label: "Witnesses", type: "text" },
+      { name: "shiftDepartment", label: "Shift and department", type: "text" },
       { name: "reportedToEsicOn", label: "Reported to ESIC on", type: "date" },
       { name: "remarks", label: "Remarks", type: "textarea" },
     ],
   },
 ];
+
+RESOURCES.push({
+  key: "maternity", title: "Maternity benefit", singular: "Maternity entry", group: "People", table: s.maternityRecords, labelField: "eventType", orderBy: "leaveFrom",
+  help: "Notice, proofs, leave and payments under the Maternity Benefit Act. Printed on Form A.",
+  fields: [
+    { name: "placementId", label: "Worker", type: "ref", ref: "placements", required: yes, list: yes },
+    { name: "noticeDate", label: "Date of notice (section 6)", type: "date" },
+    { name: "proofOfPregnancyDate", label: "Proof of pregnancy produced on", type: "date" },
+    { name: "leaveFrom", label: "Leave from", type: "date", required: yes, list: yes },
+    { name: "leaveTo", label: "Leave to", type: "date", list: yes },
+    { name: "eventType", label: "Event", type: "select", options: ["Delivery", "Miscarriage", "Medical termination", "Tubectomy", "Illness", "Death"], default: "Delivery", list: yes },
+    { name: "eventDate", label: "Date of event (birth of child etc.)", type: "date", list: yes },
+    { name: "proofOfEventDate", label: "Proof of event produced on", type: "date" },
+    { name: "advancePaidOn", label: "Advance paid on", type: "date", section: "Payments" },
+    { name: "advanceAmount", label: "Advance amount", type: "money", list: yes },
+    { name: "balancePaidOn", label: "Balance paid on", type: "date" },
+    { name: "balanceAmount", label: "Balance amount", type: "money", list: yes },
+    { name: "medicalBonusPaidOn", label: "Medical bonus paid on", type: "date" },
+    { name: "medicalBonusAmount", label: "Medical bonus amount", type: "money" },
+    { name: "nominee", label: "Nominee", type: "text" },
+    { name: "dischargeDate", label: "Date of discharge / dismissal (if any)", type: "date" },
+    { name: "remarks", label: "Remarks", type: "textarea" },
+  ],
+});
 
 export function getResource(key: string) {
   return RESOURCES.find((r) => r.key === key);

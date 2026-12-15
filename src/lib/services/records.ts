@@ -8,41 +8,66 @@ import {
 import { r2 } from "../payroll/round";
 import type { FieldDef, RefKey, ResourceDef } from "../resources";
 import { MONTHS } from "../seeds";
+import { assertAdvanceEditable, assertDateOpenForPlacement, assertPeriodOpen } from "./locks";
 import { UserError } from "./monthly";
+import { pickMinimumWage } from "./rules";
 
 export type Row = Record<string, unknown> & { id: number };
 export interface RefOption { id: number; label: string; code: string }
 
 // ---------------------------------------------------------------- lookups
-export async function refOptions(db: DB, tenantId: number, ref: RefKey): Promise<RefOption[]> {
+/** Options for a reference field. Pass ids to fetch only those (list labels, the Employee ID picker). */
+export async function refOptions(db: DB, tenantId: number, ref: RefKey, ids?: number[]): Promise<RefOption[]> {
+  if (ids && !ids.length) return [];
+  const only = <T>(c: T) => (ids ? inArray(c as never, ids) : undefined);
   switch (ref) {
     case "clients":
-      return (await db.select().from(clients).where(eq(clients.tenantId, tenantId)).orderBy(clients.clientCode))
+      return (await db.select().from(clients).where(and(eq(clients.tenantId, tenantId), only(clients.id))).orderBy(clients.clientCode))
         .map((c) => ({ id: c.id, code: c.clientCode, label: `${c.clientName} (${c.clientCode})` }));
     case "sites":
-      return (await db.select().from(sites).where(eq(sites.tenantId, tenantId)).orderBy(sites.siteCode))
+      return (await db.select().from(sites).where(and(eq(sites.tenantId, tenantId), only(sites.id))).orderBy(sites.siteCode))
         .map((s) => ({ id: s.id, code: s.siteCode, label: `${s.siteName} (${s.siteCode})` }));
     case "employees":
       return (await db.select({ id: employees.id, code: employees.employeeCode, name: employees.name }).from(employees)
-        .where(eq(employees.tenantId, tenantId)).orderBy(employees.employeeCode))
+        .where(and(eq(employees.tenantId, tenantId), only(employees.id))).orderBy(employees.employeeCode))
         .map((e) => ({ id: e.id, code: e.code, label: `${e.code} - ${e.name}` }));
     case "salaryTemplates":
-      return (await db.select().from(salaryTemplates).where(eq(salaryTemplates.tenantId, tenantId)).orderBy(salaryTemplates.name))
+      return (await db.select().from(salaryTemplates).where(and(eq(salaryTemplates.tenantId, tenantId), only(salaryTemplates.id))).orderBy(salaryTemplates.name))
         .map((t) => ({ id: t.id, code: t.name, label: t.name }));
     case "payComponents":
-      return (await db.select().from(payComponents).where(eq(payComponents.tenantId, tenantId)).orderBy(payComponents.sortOrder))
+      return (await db.select().from(payComponents).where(and(eq(payComponents.tenantId, tenantId), only(payComponents.id))).orderBy(payComponents.sortOrder))
         .map((c) => ({ id: c.id, code: c.code, label: `${c.name} (${c.code})` }));
     case "placements":
       return (await db.select({ id: placements.id, code: employees.employeeCode, name: employees.name, site: sites.siteCode, des: placements.designation, st: placements.status })
         .from(placements).innerJoin(employees, eq(employees.id, placements.employeeId)).innerJoin(sites, eq(sites.id, placements.siteId))
-        .where(eq(placements.tenantId, tenantId)).orderBy(employees.employeeCode))
+        .where(and(eq(placements.tenantId, tenantId), only(placements.id))).orderBy(employees.employeeCode))
         .map((p) => ({ id: p.id, code: p.code, label: `${p.name} (${p.code}) | ${p.site} | ${p.des}${p.st === "Active" ? "" : " | ended"}` }));
     case "periods":
       return (await db.select({ id: periods.id, y: periods.year, m: periods.month, site: sites.siteCode, st: periods.status })
-        .from(periods).innerJoin(sites, eq(sites.id, periods.siteId)).where(eq(periods.tenantId, tenantId))
+        .from(periods).innerJoin(sites, eq(sites.id, periods.siteId)).where(and(eq(periods.tenantId, tenantId), only(periods.id)))
         .orderBy(desc(periods.year), desc(periods.month), sites.siteCode).limit(500))
-        .map((p) => ({ id: p.id, code: `${p.site}-${p.y}-${p.m}`, label: `${MONTHS[p.m - 1].slice(0, 3)}-${p.y} (${p.site})${p.st === "Locked" ? " locked" : ""}` }));
+        .map((p) => ({ id: p.id, code: `${p.site}-${p.y}-${p.m}`, label: `${MONTHS[p.m - 1].slice(0, 3)}-${p.y} (${p.site})${p.st === "Locked" || p.st === "Approved" ? ` ${p.st.toLowerCase()}` : ""}` }));
   }
+}
+
+/** Reference fields searched by Employee ID instead of a long drop-down (thousands of workers). */
+export const PICKER_REFS: RefKey[] = ["employees", "placements"];
+
+/**
+ * Options for forms and list pages. Employees and placements are not loaded in full: only the ids
+ * shown (list page) or the current value (form); the form searches the rest by Employee ID.
+ */
+export async function loadRefsFor(db: DB, tenantId: number, res: ResourceDef, rows: Record<string, unknown>[]) {
+  const refs: Partial<Record<RefKey, RefOption[]>> = {};
+  for (const f of res.fields) {
+    if (!f.ref) continue;
+    if (PICKER_REFS.includes(f.ref)) {
+      const ids = [...new Set(rows.map((r) => Number(r[f.name])).filter((n) => n > 0))];
+      const got = await refOptions(db, tenantId, f.ref, ids);
+      refs[f.ref] = [...(refs[f.ref] ?? []), ...got.filter((g) => !(refs[f.ref!] ?? []).some((x) => x.id === g.id))];
+    } else if (!refs[f.ref]) refs[f.ref] = await refOptions(db, tenantId, f.ref);
+  }
+  return refs;
 }
 
 function resolveRef(options: RefOption[], raw: string): number | null {
@@ -112,20 +137,32 @@ export function coerce(f: FieldDef, raw: string | null | undefined, refs?: RefOp
 }
 
 // ---------------------------------------------------------------- hooks
-async function placementHook(db: DB, tenantId: number, v: Record<string, unknown>) {
-  const [site] = await db.select().from(sites).where(and(eq(sites.tenantId, tenantId), eq(sites.id, v.siteId as number)));
+/** Sites, minimum wages and templates loaded once for a bulk import or re-check (instead of per row). */
+export interface HookCache {
+  sites: Map<number, typeof sites.$inferSelect>;
+  mw: (typeof minimumWages.$inferSelect)[];
+  templates: Map<number, typeof salaryTemplates.$inferSelect>;
+}
+export async function loadHookCache(db: DB, tenantId: number): Promise<HookCache> {
+  const [ss, mw, tps] = await Promise.all([
+    db.select().from(sites).where(eq(sites.tenantId, tenantId)),
+    db.select().from(minimumWages).where(eq(minimumWages.tenantId, tenantId)),
+    db.select().from(salaryTemplates).where(eq(salaryTemplates.tenantId, tenantId)),
+  ]);
+  return { sites: new Map(ss.map((x) => [x.id, x])), mw, templates: new Map(tps.map((x) => [x.id, x])) };
+}
+
+async function placementHook(db: DB, tenantId: number, v: Record<string, unknown>, cache?: HookCache) {
+  const c = cache ?? await loadHookCache(db, tenantId);
+  const site = c.sites.get(v.siteId as number);
   if (!site) throw new UserError("Site not found.");
   if (!v.zone || v.zone === "All Zones") v.zone = site.zone || "All Zones";
   if (!v.schedule) v.schedule = site.schedule;
   const today = new Date().toISOString().slice(0, 10);
-  const [mw] = await db.select().from(minimumWages).where(and(
-    eq(minimumWages.tenantId, tenantId), eq(minimumWages.stateName, site.stateName), eq(minimumWages.schedule, (v.schedule as string) ?? ""),
-    eq(minimumWages.skill, v.skill as string), eq(minimumWages.active, true), lte(minimumWages.effectiveFrom, today),
-    or(eq(minimumWages.zone, v.zone as string), eq(minimumWages.zone, "All Zones")),
-  )).orderBy(desc(minimumWages.effectiveFrom)).limit(1);
+  const mw = pickMinimumWage(c.mw, { state: site.stateName, zone: v.zone as string, schedule: v.schedule as string, skill: v.skill as string, onDate: today });
   const mwBD = mw ? r2(mw.basicPerMonth + mw.vdaPerMonth) : 0;
   if (v.salaryTemplateId && v.wageType !== "Daily" && !Number(v.basic)) {
-    const [tp] = await db.select().from(salaryTemplates).where(and(eq(salaryTemplates.tenantId, tenantId), eq(salaryTemplates.id, v.salaryTemplateId as number)));
+    const tp = c.templates.get(v.salaryTemplateId as number);
     if (tp) {
       let bd = mwBD;
       if (tp.basicDaRule === "Minimum wage plus fixed top-up") bd = mwBD + tp.topUpAmount;
@@ -144,8 +181,31 @@ async function placementHook(db: DB, tenantId: number, v: Record<string, unknown
     : mine < mwBD ? `BELOW minimum wage by Rs ${r2(mwBD - mine)}` : `OK (minimum Rs ${mwBD})`;
 }
 
-async function beforeSave(db: DB, tenantId: number, res: ResourceDef, v: Record<string, unknown>, isNew: boolean) {
-  if (res.key === "placements") await placementHook(db, tenantId, v);
+/** Masters that come from the central (Super Admin) masters: a company edit marks the row as its own. */
+export const CENTRAL_RESOURCES = ["statutory", "pt-slabs", "leave-policies", "minimum-wages", "tds-settings", "tds-slabs", "holidays", "form-numbers"];
+
+async function beforeSave(db: DB, tenantId: number, res: ResourceDef, v: Record<string, unknown>, id: number | null, cache?: HookCache) {
+  const isNew = id == null;
+  if (res.key === "placements") await placementHook(db, tenantId, v, cache);
+  // approved and locked months cannot change
+  if (res.key === "monthly-inputs") {
+    if (!isNew) await assertPeriodOpen(db, tenantId, (await getRecord(db, tenantId, res, id!))?.periodId as number);
+    await assertPeriodOpen(db, tenantId, v.periodId as number);
+  }
+  if (res.key === "advances" && !isNew) await assertAdvanceEditable(db, tenantId, id!);
+  if (res.key === "maternity" || res.key === "accidents") {
+    const dateField = res.key === "maternity" ? "leaveFrom" : "accidentDate";
+    if (!isNew) {
+      const old = await getRecord(db, tenantId, res, id!);
+      await assertDateOpenForPlacement(db, tenantId, old?.placementId as number, old?.[dateField] as string);
+    }
+    await assertDateOpenForPlacement(db, tenantId, v.placementId as number, v[dateField] as string);
+  }
+  if (!isNew && CENTRAL_RESOURCES.includes(res.key) && !v.__central) {
+    const old = await getRecord(db, tenantId, res, id!);
+    if (old?.centralId) v.overridden = true;
+  }
+  delete v.__central;
   if (res.key === "employees") {
     for (const k of ["pan", "ifsc"]) if (typeof v[k] === "string") v[k] = (v[k] as string).toUpperCase();
   }
@@ -159,9 +219,10 @@ async function beforeSave(db: DB, tenantId: number, res: ResourceDef, v: Record<
 /** Placements are re-checked when a minimum wage row changes. */
 export async function recheckMinimumWages(db: DB, tenantId: number) {
   const rows = await db.select().from(placements).where(and(eq(placements.tenantId, tenantId), eq(placements.status, "Active")));
+  const cache = await loadHookCache(db, tenantId);
   for (const p of rows) {
     const v: Record<string, unknown> = { ...p, salaryTemplateId: null };
-    await placementHook(db, tenantId, v);
+    await placementHook(db, tenantId, v, cache);
     if (v.minWageCheck !== p.minWageCheck || v.minWage !== p.minWage) {
       await db.update(placements).set({ minWage: v.minWage as number, minWageCheck: v.minWageCheck as string }).where(eq(placements.id, p.id));
     }
@@ -215,8 +276,8 @@ export function parseValues(res: ResourceDef, raw: Record<string, string | undef
   return { values, errors };
 }
 
-export async function saveRecord(db: DB, tenantId: number, res: ResourceDef, id: number | null, values: Record<string, unknown>) {
-  await beforeSave(db, tenantId, res, values, id == null);
+export async function saveRecord(db: DB, tenantId: number, res: ResourceDef, id: number | null, values: Record<string, unknown>, opts: { cache?: HookCache; skipRecheck?: boolean } = {}) {
+  await beforeSave(db, tenantId, res, values, id, opts.cache);
   try {
     if (id == null) {
       const [row] = await db.insert(res.table).values({ ...values, tenantId }).returning();
@@ -228,11 +289,17 @@ export async function saveRecord(db: DB, tenantId: number, res: ResourceDef, id:
   } catch (e) {
     throw friendlyDbError(e);
   } finally {
-    if (res.key === "minimum-wages") await recheckMinimumWages(db, tenantId);
+    if (res.key === "minimum-wages" && !opts.skipRecheck) await recheckMinimumWages(db, tenantId);
   }
 }
 
 export async function deleteRecord(db: DB, tenantId: number, res: ResourceDef, id: number) {
+  if (res.key === "monthly-inputs") await assertPeriodOpen(db, tenantId, (await getRecord(db, tenantId, res, id))?.periodId as number);
+  if (res.key === "advances") await assertAdvanceEditable(db, tenantId, id);
+  if (res.key === "maternity" || res.key === "accidents") {
+    const old = await getRecord(db, tenantId, res, id);
+    await assertDateOpenForPlacement(db, tenantId, old?.placementId as number, old?.[res.key === "maternity" ? "leaveFrom" : "accidentDate"] as string);
+  }
   try {
     await db.delete(res.table).where(and(eq(col(res, "tenantId"), tenantId), eq(col(res, "id"), id)));
   } catch (e) {
@@ -270,6 +337,13 @@ export async function importCsv(db: DB, tenantId: number, res: ResourceDef, text
   }
   const refs = await loadRefs(db, tenantId, res);
   const key = UPSERT_KEY[res.key];
+  const cache = res.key === "placements" ? await loadHookCache(db, tenantId) : undefined;
+  // existing codes looked up once, not per row
+  const existingByKey = new Map<string, number>();
+  if (key) {
+    const ex = (await db.select({ id: col(res, "id"), k: col(res, key) }).from(res.table).where(eq(col(res, "tenantId"), tenantId))) as { id: number; k: string }[];
+    for (const r of ex) existingByKey.set(String(r.k).toLowerCase(), r.id);
+  }
   let inserted = 0, updated = 0;
   const errors: { line: number; message: string }[] = [];
   for (let i = 0; i < parsed.data.length; i++) {
@@ -280,23 +354,24 @@ export async function importCsv(db: DB, tenantId: number, res: ResourceDef, text
     for (const f of res.fields) if (values[f.name] == null && f.default !== undefined && !(f.name in raw)) values[f.name] = f.default;
     if (errs.length) { errors.push({ line, message: errs.join("; ") }); continue; }
     try {
-      let existingId: number | null = null;
-      if (key && values[key]) {
-        const [ex] = await db.select({ id: col(res, "id") }).from(res.table)
-          .where(and(eq(col(res, "tenantId"), tenantId), sql`lower(${col(res, key)}) = ${String(values[key]).toLowerCase()}`));
-        existingId = (ex?.id as number) ?? null;
-      }
-      await saveRecord(db, tenantId, res, existingId, values);
+      const existingId = key && values[key] ? existingByKey.get(String(values[key]).toLowerCase()) ?? null : null;
+      const row = await saveRecord(db, tenantId, res, existingId, values, { cache, skipRecheck: true });
       if (existingId) updated++; else inserted++;
-      if (res.key === "clients" || res.key === "sites" || res.key === "employees" || res.key === "salary-templates" || res.key === "pay-components") {
-        // later rows in the same file may refer to the new record
+      if (key && values[key]) existingByKey.set(String(values[key]).toLowerCase(), row.id);
+      if (res.key === "sites" && cache) cache.sites.set(row.id, row as never);
+      if (!existingId && (res.key === "clients" || res.key === "sites" || res.key === "employees" || res.key === "salary-templates" || res.key === "pay-components")) {
+        // later rows in the same file may refer to the new record: add it instead of reloading every row
         const refKey = ({ clients: "clients", sites: "sites", employees: "employees", "salary-templates": "salaryTemplates", "pay-components": "payComponents" } as const)[res.key];
-        if (refs[refKey]) refs[refKey] = await refOptions(db, tenantId, refKey);
+        if (refs[refKey]) {
+          const [opt] = (await refOptions(db, tenantId, refKey, [row.id]));
+          if (opt) refs[refKey]!.push(opt);
+        }
       }
     } catch (e) {
       errors.push({ line, message: e instanceof Error ? e.message : String(e) });
     }
   }
+  if (res.key === "minimum-wages" && inserted + updated > 0) await recheckMinimumWages(db, tenantId);
   return { inserted, updated, errors };
 }
 

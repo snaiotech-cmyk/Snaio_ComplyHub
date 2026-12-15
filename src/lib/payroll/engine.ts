@@ -93,6 +93,24 @@ export interface AdvanceLine {
   installment: number;
 }
 
+/**
+ * Payment of Bonus Act inputs. Bonus is calculated on salary (Basic + DA + components marked for bonus),
+ * but never on more than the ceiling: the higher of Rs 7,000 or the minimum wage for the worker's
+ * scheduled employment. Workers above the eligibility limit (Rs 21,000) get no bonus.
+ */
+export interface BonusRule {
+  /** the Rs 7,000 floor (from the statutory master) */
+  calcFloor: number;
+  /** monthly minimum wage (Basic + VDA) applicable to the worker in this month, 0 if unknown */
+  minimumWage: number;
+  eligibilityLimit: number;
+}
+
+/** Bonus calculation ceiling: the higher of Rs 7,000 (or the master value) and the minimum wage. */
+export function bonusCeiling(calcFloor: number, minimumWage: number): number {
+  return Math.max(calcFloor || 7000, minimumWage || 0);
+}
+
 export interface PayrollInput {
   month: number; // 1-12
   year: number;
@@ -114,6 +132,7 @@ export interface PayrollInput {
   statutory: StatutoryRule;
   ptSlabs: PtSlab[];
   tax: TaxRule;
+  bonus?: BonusRule;
 }
 
 export interface PayrollResult {
@@ -145,6 +164,9 @@ export interface PayrollResult {
   lwfEmployer: number;
   ctc: number;
   componentBreakup: string;
+  /** salary counted for bonus this month after the ceiling; 0 when not eligible */
+  bonusWages: number;
+  bonusEligible: boolean;
   /** How much was recovered from each advance or fine, so balances can be reduced. */
   recoveries: { id: number; amount: number }[];
   warnings: string[];
@@ -209,7 +231,7 @@ export function calculatePayroll(input: PayrollInput): PayrollResult {
   const otWages = r2(hourly * st.otRateMultiplier * a.otHours);
   const ratioPC = divisor > 0 ? Math.min(paidDays / divisor, 1) : 1;
 
-  let otherEarn = 0, otherDed = 0, pfExtra = 0, esiExcluded = 0, taxExcluded = 0;
+  let otherEarn = 0, otherDed = 0, pfExtra = 0, esiExcluded = 0, taxExcluded = 0, bonusExtra = 0, bonusExtraContract = 0;
   const breakup: string[] = [];
   const add = (c: ComponentDef, amount: number) => {
     if (c.type === "Deduction") {
@@ -219,6 +241,7 @@ export function calculatePayroll(input: PayrollInput): PayrollResult {
       if (c.inPf) pfExtra += amount;
       if (!c.inEsi) esiExcluded += amount;
       if (!c.taxable) taxExcluded += amount;
+      if (c.inBonus) bonusExtra += amount;
     }
     breakup.push(`${c.code} ${amount}`);
   };
@@ -230,6 +253,7 @@ export function calculatePayroll(input: PayrollInput): PayrollResult {
     let amt = v;
     if (c.calculation === "Percent of Basic") amt = (pay.basic * v) / 100;
     else if (c.calculation === "Percent of Basic + DA") amt = ((pay.basic + pay.da) * v) / 100;
+    if (c.type === "Earning" && c.inBonus) bonusExtraContract += amt;
     if (c.prorate) amt = amt * ratioPC;
     amt = r2(amt);
     if (amt) add(c, amt);
@@ -305,6 +329,17 @@ export function calculatePayroll(input: PayrollInput): PayrollResult {
     warnings.push("Recovery limited by the 50% deduction cap.");
   }
 
+  // Bonus wages: salary = Basic + DA (+ components marked for bonus). Above the ceiling, bonus is worked
+  // out as if the salary were the ceiling, so earned salary is scaled by ceiling / contract salary.
+  let bonusWages = 0, bonusEligible = false;
+  if (input.bonus) {
+    const contractSalary = pay.wageType === "Daily" ? r2(pay.dailyRate * 26) : r2(pay.basic + pay.da + bonusExtraContract);
+    const earnedSalary = r2(basic + da + bonusExtra);
+    const ceiling = bonusCeiling(input.bonus.calcFloor, input.bonus.minimumWage);
+    bonusEligible = contractSalary > 0 && contractSalary <= input.bonus.eligibilityLimit;
+    if (bonusEligible) bonusWages = r2(contractSalary > ceiling ? (earnedSalary * ceiling) / contractSalary : earnedSalary);
+  }
+
   const totalDeductions = r2(statutoryTotal + advanceDeduction + fineDeduction + otherDed);
   const netPay = r2(gross - totalDeductions);
   const ctc = r2(gross + epfEmployer + esiEmployer + lwfEmployer);
@@ -316,6 +351,6 @@ export function calculatePayroll(input: PayrollInput): PayrollResult {
     epfEmployee, esiEmployee, pt, lwfEmployee, tds,
     advanceDeduction: r2(advanceDeduction), fineDeduction: r2(fineDeduction), otherDeductions: otherDed,
     totalDeductions, netPay, epfEmployer, esiEmployer, lwfEmployer, ctc,
-    componentBreakup: breakup.join(", "), recoveries, warnings,
+    componentBreakup: breakup.join(", "), bonusWages, bonusEligible, recoveries, warnings,
   };
 }

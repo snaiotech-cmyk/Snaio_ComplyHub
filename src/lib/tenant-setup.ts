@@ -1,10 +1,12 @@
 import type { DB } from "./db";
 import {
-  bankLayouts, companyProfile, holidays, leavePolicies, payComponents, ptSlabs, statutoryConfigs, taxConfigs, taxSlabs, tenants, users,
+  bankLayouts, companyProfile, formNumbers, holidays, leavePolicies, payComponents, ptSlabs, statutoryConfigs, taxConfigs, taxSlabs, tenants, users,
 } from "./db/schema";
+import { DOC_DEFS } from "./docs";
 import {
-  SEED_BANK_LAYOUT, SEED_HOLIDAYS, SEED_LEAVE, SEED_LWF, SEED_PAY_COMPONENTS, SEED_PT, SEED_STATUTORY, SEED_TAX_CONFIG, SEED_TAX_SLABS, STATES,
+  SEED_BANK_LAYOUT, SEED_HOLIDAYS, SEED_LEAVE, SEED_LWF, SEED_PAY_COMPONENTS, SEED_PT, SEED_STATUTORY, SEED_TAX_CONFIG, SEED_TAX_SLABS, STATES, seedFormNumbers,
 } from "./seeds";
+import { copyCentralToCompany, ensurePlatform } from "./services/central";
 
 export function addDays(iso: string, days: number) {
   const d = new Date(iso + "T00:00:00Z");
@@ -12,7 +14,7 @@ export function addDays(iso: string, days: number) {
   return d.toISOString().slice(0, 10);
 }
 
-/** Copies the default statutory masters into a company. Safe to call once per company. */
+/** Writes the built-in default masters into a tenant. Used once, for the platform tenant that holds the central masters. */
 export async function seedMasters(db: DB, tenantId: number, year = new Date().getFullYear()) {
   await db.insert(payComponents).values(SEED_PAY_COMPONENTS.map((c) => ({ ...c, tenantId })));
   const stat: (typeof statutoryConfigs.$inferInsert)[] = [];
@@ -43,6 +45,7 @@ export async function seedMasters(db: DB, tenantId: number, year = new Date().ge
   const hol: (typeof holidays.$inferInsert)[] = [];
   for (const y of [year, year + 1]) for (const h of SEED_HOLIDAYS) hol.push({ tenantId, stateName: h.stateName, holidayDate: `${y}${h.date}`, name: h.name, type: h.type });
   await db.insert(holidays).values(hol);
+  await db.insert(formNumbers).values(seedFormNumbers(DOC_DEFS).map((f) => ({ tenantId, ...f })));
 }
 
 export async function createCompany(db: DB, opts: {
@@ -58,7 +61,9 @@ export async function createCompany(db: DB, opts: {
     const [u] = await tx.insert(users).values({
       tenantId: t.id, email: opts.ownerEmail.trim().toLowerCase(), name: opts.ownerName, passwordHash: opts.passwordHash, role: "owner",
     }).returning();
-    await seedMasters(tx as unknown as DB, t.id);
+    // masters come from the central masters the Super Admin maintains
+    const platformId = await ensurePlatform(tx as unknown as DB);
+    await copyCentralToCompany(tx as unknown as DB, platformId, t.id);
     return { tenant: t, user: u };
   });
 }
