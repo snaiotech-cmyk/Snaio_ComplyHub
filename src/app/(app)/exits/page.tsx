@@ -13,7 +13,7 @@ export const metadata = { title: "Exits and full and final" };
 
 export default async function Exits({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
-  const u = await requireUser();
+  const u = await requireUser("exits");
   const db = getDb();
   const list = await db.select({ x: exits, code: employees.employeeCode, name: employees.name, site: sites.siteCode }).from(exits)
     .innerJoin(placements, eq(placements.id, exits.placementId)).innerJoin(employees, eq(employees.id, placements.employeeId)).innerJoin(sites, eq(sites.id, placements.siteId))

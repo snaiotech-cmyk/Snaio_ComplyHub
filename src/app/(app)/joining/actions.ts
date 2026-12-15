@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { audit, requireWriter } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { completeJoining, createJoining, updateChecklist } from "@/lib/services/joining";
+import { withinLimits } from "@/lib/services/plans";
 import type { SaveState } from "../r/actions";
 
 export async function createJoiningAction(_: SaveState, fd: FormData): Promise<SaveState> {
@@ -11,14 +12,15 @@ export async function createJoiningAction(_: SaveState, fd: FormData): Promise<S
   for (const [k, v] of fd.entries()) if (typeof v === "string") raw[k] = v;
   let u;
   try {
-    u = await requireWriter();
+    u = await requireWriter("joining");
   } catch (e) {
     return { errors: [(e as Error).message], values: raw };
   }
   let id = 0;
   let extra = "";
   try {
-    const r = await createJoining(getDb(), u.tenantId, raw);
+    const tenantId = u.tenantId;
+    const r = await withinLimits(getDb(), tenantId, ["employees"], (tx) => createJoining(tx, tenantId, raw));
     id = r.joining.id;
     if (typeof r.placement.minWageCheck === "string") extra = ` Minimum wage: ${r.placement.minWageCheck}.`;
     await audit(u, "create", "joinings", id, `${r.employee.employeeCode} ${r.employee.name}`);
@@ -30,7 +32,7 @@ export async function createJoiningAction(_: SaveState, fd: FormData): Promise<S
 }
 
 export async function checklistAction(id: number, fd: FormData) {
-  const u = await requireWriter();
+  const u = await requireWriter("joining");
   const checked = fd.getAll("doc").map(String);
   await updateChecklist(getDb(), u.tenantId, id, checked);
   await audit(u, "joining-checklist", "joinings", id, checked.join(","));
@@ -39,7 +41,7 @@ export async function checklistAction(id: number, fd: FormData) {
 }
 
 export async function completeAction(id: number) {
-  const u = await requireWriter();
+  const u = await requireWriter("joining");
   try {
     await completeJoining(getDb(), u.tenantId, id);
   } catch (e) {

@@ -6,8 +6,10 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { getDb } from "./db";
-import { auditLog, sessions, tenants, users } from "./db/schema";
+import { auditLog, plans, sessions, tenants, users } from "./db/schema";
 import { licenceState } from "./licence";
+import { effectiveFeatures, effectiveLimits, SYSTEM_PLANS, type Limits } from "./plans";
+import { notInPlan, tenantPlanOf, toPlanDef } from "./services/plans";
 
 const COOKIE = "ch_session";
 const SESSION_DAYS = 7;
@@ -24,6 +26,18 @@ export interface CurrentUser {
   role: Role;
   tenantName: string | null;
   licence: ReturnType<typeof licenceState>;
+  /** The company's plan name and the features and limits it can use (all features for the Super Admin). */
+  planName: string | null;
+  features: string[];
+  limits: Required<Limits>;
+}
+
+export const hasFeature = (u: Pick<CurrentUser, "features">, feature: string) => u.features.includes(feature);
+
+/** For API routes: a 403 response when the plan lacks one of the features, otherwise null. */
+export function planDenied(u: Pick<CurrentUser, "features" | "planName">, ...features: string[]): Response | null {
+  const missing = features.find((f) => !hasFeature(u, f));
+  return missing ? new Response(notInPlan(missing, u.planName), { status: 403, headers: { "Content-Type": "text/plain; charset=utf-8" } }) : null;
 }
 
 let dummyHash: string | undefined;
@@ -91,15 +105,21 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   if (!token) return null;
   const db = getDb();
   const rows = await db
-    .select({ u: users, t: tenants })
+    .select({ u: users, t: tenants, p: plans })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
     .leftJoin(tenants, eq(tenants.id, users.tenantId))
+    .leftJoin(plans, eq(plans.code, tenants.planCode))
     .where(and(eq(sessions.id, sha256(token)), gt(sessions.expiresAt, new Date())))
     .limit(1);
   const row = rows[0];
   if (!row || !row.u.active) return null;
+  const plan = row.p ? toPlanDef(row.p) : row.t ? SYSTEM_PLANS.find((p) => p.code === row.t!.planCode) ?? null : null;
+  const tp = row.t ? tenantPlanOf(row.t) : null;
   return {
+    planName: plan?.name ?? null,
+    features: tp ? effectiveFeatures(plan, tp) : [],
+    limits: tp ? effectiveLimits(plan, tp) : { users: null, sites: null, employees: null },
     id: row.u.id,
     tenantId: row.u.tenantId,
     email: row.u.email,
@@ -110,24 +130,29 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   };
 });
 
-/** For pages and actions inside a company. Redirects to login when signed out. */
-export async function requireUser(): Promise<CurrentUser & { tenantId: number }> {
+/**
+ * For pages inside a company. Redirects to login when signed out, and to the licence page
+ * (which explains the plan) when the company's plan does not include `feature`.
+ */
+export async function requireUser(feature?: string): Promise<CurrentUser & { tenantId: number }> {
   const u = await getCurrentUser();
   if (!u) redirect("/login");
   if (u.role === "superadmin" || u.tenantId == null) redirect("/admin");
+  if (feature && !hasFeature(u, feature)) redirect(`/settings/licence?need=${encodeURIComponent(feature)}`);
   return u as CurrentUser & { tenantId: number };
 }
 
-/** For changes. Viewers cannot change data, and an expired licence is read-only. */
-export async function requireWriter(): Promise<CurrentUser & { tenantId: number }> {
+/** For changes. Viewers cannot change data, an expired licence is read-only, and the plan must include `feature`. */
+export async function requireWriter(feature?: string): Promise<CurrentUser & { tenantId: number }> {
   const u = await requireUser();
+  if (feature && !hasFeature(u, feature)) throw new Error(notInPlan(feature, u.planName));
   if (u.role === "viewer") throw new Error("Your role can only view data.");
   if (!u.licence.canWrite) throw new Error(u.licence.message);
   return u;
 }
 
-export async function requireOwner() {
-  const u = await requireWriter();
+export async function requireOwner(feature?: string) {
+  const u = await requireWriter(feature);
   if (u.role !== "owner") throw new Error("Only the company owner can do this.");
   return u;
 }

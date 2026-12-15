@@ -78,6 +78,10 @@ Nothing is added to your masters.
 
 The *Data health* page lists workers missing UAN, ESI number, Aadhaar, bank details, date of birth or father's name, wrong-looking IFSC codes and minimum wage problems. Fix these before filing: the PF and ESI files leave out workers without UAN or ESI number, and the bank file leaves out workers without bank details (next to each of these files on *Registers and files* there is a *who was left out* list).
 
+## Your plan
+
+*Settings > Licence* shows your plan, the free month end, the licence end, the limits (how many users, sites or employees you use and are allowed) and which features your plan has. Pages outside your plan are not in the menu; if you open one, this page tells you which feature is missing. Contact us to add a feature or move to a bigger plan.
+
 ## Reporting a bug
 
 *Settings > Report a bug*: say which screen, the steps, what you expected and what happened. You can follow its status on the same page.

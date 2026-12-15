@@ -203,6 +203,15 @@ On **Registers and files**, with the December sites selected:
 - [ ] In the demo company, a minimum wage row you edited yourself is **kept** after a publish.
 - [ ] There is no client login. Only owner, HR, viewer and Super Admin exist.
 
+### 15b. Plans and features ([docs/PLANS.md](PLANS.md))
+- [ ] Super Admin > **Plans** lists Basic, Standard, Professional and Enterprise. Open Enterprise: features, limits and the 4 employee bands.
+- [ ] Companies > demo company > **Plan**: choose **Basic** and save. Signed in as the owner, the menu shows only Dashboard, Quick Generate, settings and bugs; Dashboard opens Quick Generate.
+- [ ] Open `/monthly` by hand: it goes to *Settings > Licence* with "… is not included in your Basic plan". The licence page shows the plan, limits and features.
+- [ ] Back in Super Admin, set **Registers** and **Excel** to *on* for the company (still Basic). *Registers and files* now appears in its menu and the wage register downloads; the CLM file still does not.
+- [ ] Set the plan back to **Standard** with every feature *as plan*. The full menu is back.
+- [ ] Under *Limits for this company*, set **Employees** to the number of active employees the company has now (see *Settings > Licence*). Adding one more employee, or importing `sample-data/T05_Employees_import_30.csv`, is refused and nothing is added. Clear the limit afterwards.
+- [ ] **Record payment** on the company: status becomes active and *Valid till* moves on by one year (yearly billing).
+
 ### 16. Bonus ceiling = higher of Rs 7,000 or minimum wage
 - [ ] **Bonus Form C, FY 2026-27**: FT-E001's bonus wage for December is worked out on the Tamil Nadu minimum wage of **14,500** (test value), not on 7,000.
   Earned Basic + DA × 14,500 / 15,500, above 7,000.

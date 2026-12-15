@@ -4,6 +4,7 @@ import { RecordForm } from "@/components/record-form";
 import { Flash, one, PageHead, type SP } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import { featureForResource } from "@/lib/plans";
 import { getResource } from "@/lib/resources";
 import { getRecord, loadRefsFor } from "@/lib/services/records";
 import { deleteRecordAction, saveRecordAction } from "../../actions";
@@ -13,7 +14,7 @@ export default async function EditRecord({ params, searchParams }: { params: Pro
   const sp = await searchParams;
   const res = getResource(resource);
   if (!res || !/^\d+$/.test(id)) notFound();
-  const u = await requireUser();
+  const u = await requireUser(featureForResource(res.key));
   const db = getDb();
   const row = await getRecord(db, u.tenantId, res, Number(id));
   if (!row) notFound();

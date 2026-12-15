@@ -12,6 +12,9 @@
 | `tests/quick.test.ts` | Quick Generate sheet: loose headers, line-numbered errors, duplicates, days within month, PF only with UAN, ESI only with ESI number |
 | `tests/integration-docs.test.ts` (database) | Bonus ceiling on real data, all period documents, half-year / FY / year returns, approved months keep their details, locked-month edit guards, Employee ID lookup, guide, setup and dashboard, Quick batch and CLM file, central masters publish keeps company overrides |
 | `tests/joining.test.ts` (database) | Next Employee ID, one form for worker + placement, under-18 and rate checks save nothing, document checklist, complete, joining letters, company isolation |
+| `tests/plans.test.ts` | Plan rules: features of each built-in plan, per-company on / off, limits (quantity sets the sites or employees limit, overrides, no limit), price bands monthly and yearly, licence extension by cycle, page and document to feature mapping |
+| `tests/plan-guards.test.ts` | Every page and action under a plan path calls its feature guard, and every API route calls `planDenied` |
+| `tests/plans-db.test.ts` (database) | Built-in plans seeded without overwriting edits, new company on Standard with a free month, Basic features only, per-company switches, an import over the employee limit saves nothing, sites and users limits, custom plans, agreed price, recording a payment |
 | `tests/performance.test.ts` (database) | 3,000 workers: import, attendance, payroll for all sites, approve + lock, wage register and slips as PDF and Excel, dashboard and guide within set time limits. Timings are printed. On a Windows laptop the whole month took about 20 seconds. The slowest step was 3,000 wage slips as PDF, about 8 seconds |
 
 ## Manual test gates

@@ -5,6 +5,7 @@ import { createSession, destroySession, getCurrentUser, hashPassword, passwordPr
 import { getDb } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { createCompany } from "@/lib/tenant-setup";
+import { ensurePlans, listPlans } from "@/lib/services/plans";
 
 export type FormState = { error?: string; values?: Record<string, string> };
 
@@ -26,6 +27,8 @@ export async function signupAction(_: FormState, fd: FormData): Promise<FormStat
     ownerName: String(fd.get("ownerName") ?? "").trim(),
     email: String(fd.get("email") ?? "").trim().toLowerCase(),
     phone: String(fd.get("phone") ?? "").trim(),
+    plan: String(fd.get("plan") ?? "standard"),
+    cycle: String(fd.get("cycle") ?? "yearly"),
   };
   const password = String(fd.get("password") ?? "");
   if (v.companyName.length < 3 || v.ownerName.length < 2) return { error: "Enter your company name and your name.", values: v };
@@ -34,10 +37,14 @@ export async function signupAction(_: FormState, fd: FormData): Promise<FormStat
   if (pw) return { error: pw, values: v };
   if (password !== String(fd.get("password2") ?? "")) return { error: "The two passwords do not match.", values: v };
   const db = getDb();
+  await ensurePlans(db);
+  const offered = await listPlans(db, { activeOnly: true, publicOnly: true });
+  if (!offered.some((p) => p.code === v.plan)) return { error: "Pick a plan.", values: v };
   const [exists] = await db.select({ id: users.id }).from(users).where(sql`lower(${users.email}) = ${v.email}`);
   if (exists) return { error: "An account with this email already exists. Sign in instead.", values: v };
   const { user } = await createCompany(db, {
     companyName: v.companyName, ownerName: v.ownerName, ownerEmail: v.email, contactPhone: v.phone, passwordHash: await hashPassword(password),
+    planCode: v.plan, billingCycle: v.cycle === "monthly" ? "monthly" : "yearly",
   });
   await createSession(user.id);
   redirect("/dashboard?ok=" + encodeURIComponent("Welcome! Your free month has started. Follow the Getting started steps."));

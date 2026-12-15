@@ -1,5 +1,5 @@
 import { and, eq, lte, or, gte, isNull } from "drizzle-orm";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, planDenied } from "@/lib/auth";
 import { attendanceTemplateCsv } from "@/lib/attendance";
 import { getDb } from "@/lib/db";
 import { employees, placements, sites } from "@/lib/db/schema";
@@ -10,6 +10,7 @@ import { monthEnd, monthStart } from "@/lib/services/rules";
 export async function GET(req: Request) {
   const u = await getCurrentUser();
   if (!u?.tenantId) return new Response("Sign in first", { status: 401 });
+  { const deny = planDenied(u, "payroll"); if (deny) return deny; }
   const ym = new URL(req.url).searchParams.get("month") ?? "";
   const m = ym.match(/^(\d{4})-(\d{2})$/);
   if (!m) return new Response("month=YYYY-MM needed", { status: 400 });

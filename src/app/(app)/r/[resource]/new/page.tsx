@@ -3,6 +3,7 @@ import { RecordForm } from "@/components/record-form";
 import { one, PageHead, type SP } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import { featureForResource } from "@/lib/plans";
 import { getResource } from "@/lib/resources";
 import { loadRefsFor } from "@/lib/services/records";
 import { saveRecordAction } from "../../actions";
@@ -12,7 +13,7 @@ export default async function NewRecord({ params, searchParams }: { params: Prom
   const sp = await searchParams;
   const res = getResource(resource);
   if (!res) notFound();
-  const u = await requireUser();
+  const u = await requireUser(featureForResource(res.key));
   const values: Record<string, string> = {};
   for (const [k, v] of Object.entries(sp)) if (k.startsWith("f_")) values[k.slice(2)] = one(v);
   const refs = await loadRefsFor(getDb(), u.tenantId, res, [values]);

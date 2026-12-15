@@ -1,4 +1,4 @@
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, planDenied } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { lookupWorkers } from "@/lib/services/records";
 
@@ -8,6 +8,7 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   const u = await getCurrentUser();
   if (!u?.tenantId) return Response.json({ error: "Sign in first" }, { status: 401 });
+  { const deny = planDenied(u, "masters"); if (deny) return deny; }
   const url = new URL(req.url);
   const ref = url.searchParams.get("ref") === "placements" ? "placements" : "employees";
   const q = (url.searchParams.get("q") ?? "").slice(0, 60);

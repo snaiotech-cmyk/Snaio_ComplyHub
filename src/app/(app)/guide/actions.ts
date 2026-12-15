@@ -11,7 +11,7 @@ const back = (ym: string, k: "ok" | "err", m: string) => redirect(`/guide?ym=${y
 
 /** Marks a step done by hand (TDS paid, owner sign-off, sent to auditor...). */
 export async function markStepAction(year: number, month: number, key: string, fd: FormData) {
-  const u = await requireWriter();
+  const u = await requireWriter("payroll");
   const ym = `${year}-${String(month).padStart(2, "0")}`;
   const step = MONTH_STEPS.find((s) => s.key === key);
   if (!step || !canMark(step, u.role)) back(ym, "err", step?.ownerOnly ? "Only the owner can sign off a month." : "This step is done from its own screen.");
@@ -29,7 +29,7 @@ export async function markStepAction(year: number, month: number, key: string, f
 }
 
 export async function unmarkStepAction(year: number, month: number, key: string) {
-  const u = await requireWriter();
+  const u = await requireWriter("payroll");
   const ym = `${year}-${String(month).padStart(2, "0")}`;
   const step = MONTH_STEPS.find((s) => s.key === key);
   if (!step || !canMark(step, u.role)) back(ym, "err", "Not allowed.");

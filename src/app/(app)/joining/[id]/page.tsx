@@ -12,7 +12,7 @@ export const metadata = { title: "Joining" };
 export default async function JoiningFile({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SP }) {
   const { id } = await params;
   const sp = await searchParams;
-  const u = await requireUser();
+  const u = await requireUser("joining");
   const row = await getJoining(getDb(), u.tenantId, Number(id) || -1);
   if (!row || !row.e) notFound();
   const { j, e, p, s } = row;

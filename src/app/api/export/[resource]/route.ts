@@ -1,4 +1,4 @@
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, planDenied } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { getResource } from "@/lib/resources";
 import { exportCsv, toCsv } from "@/lib/services/records";
@@ -6,6 +6,7 @@ import { exportCsv, toCsv } from "@/lib/services/records";
 export async function GET(req: Request, { params }: { params: Promise<{ resource: string }> }) {
   const u = await getCurrentUser();
   if (!u || !u.tenantId) return new Response("Sign in first", { status: 401 });
+  { const deny = planDenied(u, "masters"); if (deny) return deny; }
   const { resource } = await params;
   const res = getResource(resource);
   if (!res) return new Response("Not found", { status: 404 });

@@ -28,8 +28,35 @@ export const tenants = pgTable("tenants", {
   /** Setup wizard: steps the company has acknowledged, and when it finished. */
   setupProgress: jsonb("setup_progress").$type<Record<string, boolean>>().notNull().default({}),
   setupCompletedAt: timestamp("setup_completed_at", { withTimezone: true }),
+  /** Plan (code from plans), billing cycle, quantity bought (sites or employees for banded plans), and per-company feature / limit switches. */
+  planCode: varchar("plan_code", { length: 40 }).notNull().default("standard"),
+  billingCycle: varchar("billing_cycle", { length: 10 }).notNull().default("yearly"), // monthly | yearly
+  quantity: integer("quantity").notNull().default(1),
+  featuresOn: jsonb("features_on").$type<string[]>().notNull().default([]),
+  featuresOff: jsonb("features_off").$type<string[]>().notNull().default([]),
+  limitsOverride: jsonb("limits_override").$type<{ users?: number | null; sites?: number | null; employees?: number | null }>().notNull().default({}),
+  /** Price agreed with this company for one billing cycle; null = the plan's band price. */
+  agreedPrice: numeric("agreed_price", { precision: 14, scale: 2, mode: "number" }),
   createdAt: created(),
 });
+
+/** Plan catalogue kept by the Super Admin: the four built-in plans and any custom plan. */
+export const plans = pgTable("plans", {
+  id: serial("id").primaryKey(),
+  code: varchar("code", { length: 40 }).notNull(),
+  name: text("name").notNull(),
+  description: text("description").notNull().default(""),
+  isSystem: boolean("is_system").notNull().default(false),
+  features: jsonb("features").$type<string[]>().notNull().default([]),
+  limits: jsonb("limits").$type<{ users?: number | null; sites?: number | null; employees?: number | null }>().notNull().default({}),
+  priceUnit: varchar("price_unit", { length: 20 }).notNull().default("licence"), // licence | sites | employees
+  priceBands: jsonb("price_bands").$type<{ from: number; to: number | null; monthly: number; yearly: number }[]>().notNull().default([]),
+  /** Offered at sign-up (custom plans for one customer usually are not). */
+  public: boolean("public").notNull().default(true),
+  active: boolean("active").notNull().default(true),
+  sortOrder: integer("sort_order").notNull().default(100),
+  createdAt: created(),
+}, (t) => [uniqueIndex("plans_code_uq").on(t.code)]);
 
 /** Central master rows copied into companies carry central_id; a company edit sets overridden so publishing skips it. */
 const centralCols = () => ({

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Badge, one, PageHead, type SP } from "@/components/ui";
-import { requireUser } from "@/lib/auth";
+import { hasFeature, requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { DOC_DEFS, FILES, YEAR_DOCS } from "@/lib/docs";
 import { monthLabel } from "@/lib/format";
@@ -14,7 +14,7 @@ const fileHref = (key: string, periods: string) => (key === "clm" ? `/api/clm?pe
 
 export default async function ReportsPage({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
-  const u = await requireUser();
+  const u = await requireUser("registers");
   const db = getDb();
   const periodsQs = one(sp.periods) ?? "";
   const chosen = await selectedPeriods(db, u.tenantId, periodsQs);
@@ -25,6 +25,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: SP }
   if (!years.length) years.push(new Date().getFullYear());
   const now = new Date();
   const fyNow = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
+  const xl = hasFeature(u, "excel");
 
   /** form numbers for the selected states, with a marker until the expert verifies them */
   const formLabel = (key: string, list: string[]) => {
@@ -60,7 +61,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: SP }
               <h3>Registers</h3>
               <div className="btnrow" style={{ marginBottom: 8 }}>
                 <a className="btn" href={`/api/docs/pack?periods=${periodsQs}&format=pdf`}>All registers (ZIP of PDFs)</a>
-                <a className="btn secondary" href={`/api/docs/pack?periods=${periodsQs}&format=xlsx`}>All registers (ZIP of Excel)</a>
+                {xl ? <a className="btn secondary" href={`/api/docs/pack?periods=${periodsQs}&format=xlsx`}>All registers (ZIP of Excel)</a> : null}
               </div>
               <table className="data"><tbody>
                 {DOC_DEFS.filter((d) => d.scope === "period").map((d) => (
@@ -70,7 +71,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: SP }
                       <div className="small muted">{formLabel(d.key, d.perSite ? states : [])} · {d.who}</div>
                     </td>
                     <td className="nowrap small">
-                      <a href={`/api/docs/${d.key}?periods=${periodsQs}&format=pdf`}>PDF</a> · <a href={`/api/docs/${d.key}?periods=${periodsQs}&format=xlsx`}>Excel</a>
+                      <a href={`/api/docs/${d.key}?periods=${periodsQs}&format=pdf`}>PDF</a>{xl ? <> · <a href={`/api/docs/${d.key}?periods=${periodsQs}&format=xlsx`}>Excel</a></> : null}
                     </td>
                   </tr>
                 ))}
@@ -79,7 +80,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: SP }
             <div className="card">
               <h3>Files to upload or send</h3>
               <table className="data"><tbody>
-                {FILES.map((f) => (
+                {FILES.filter((f) => (f.key === "clm" ? hasFeature(u, "clm") : hasFeature(u, "statutory-files"))).map((f) => (
                   <tr key={f.key}><td>
                     <a href={fileHref(f.key, periodsQs)}>{f.name}</a>
                     {f.key === "esi" ? <> · <a className="small" href={`/api/files/esi?periods=${periodsQs}&format=csv`}>CSV</a></> : null}
@@ -92,7 +93,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: SP }
           </div>
         </>
       )}
-      <div className="card">
+      {hasFeature(u, "returns") ? <div className="card">
         <h3>Half-yearly and yearly returns</h3>
         <p className="small muted">These cover all sites for the chosen half-year or year. Form XXIV prints one return per site, with that state&apos;s form number.</p>
         <table className="data"><tbody>
@@ -115,7 +116,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: SP }
             );
           })}
         </tbody></table>
-      </div>
+      </div> : null}
     </>
   );
 }

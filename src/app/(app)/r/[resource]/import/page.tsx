@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHead } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
+import { featureForResource } from "@/lib/plans";
 import { getResource } from "@/lib/resources";
 import { importAction } from "../../actions";
 import { ImportForm } from "./form";
@@ -10,7 +11,7 @@ export default async function ImportPage({ params }: { params: Promise<{ resourc
   const { resource } = await params;
   const res = getResource(resource);
   if (!res || !res.importable) notFound();
-  await requireUser();
+  await requireUser(featureForResource(res.key));
   const cols = res.fields.filter((f) => !f.readOnly);
   return (
     <>

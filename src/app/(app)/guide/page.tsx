@@ -15,7 +15,7 @@ const STATE: Record<StepState, [string, string]> = {
 
 export default async function Guide({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
-  const u = await requireUser();
+  const u = await requireUser("payroll");
   const db = getDb();
   const months = await guideMonths(db, u.tenantId);
   const ymRaw = one(sp.ym);

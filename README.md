@@ -24,6 +24,7 @@ tested against the v19 test pack: the expected payroll for 24 workers in 6 state
 | Files | Bank salary file (generic or per-bank layout), PF ECR 2.0 text file, ESI monthly contribution file (Excel or CSV), payroll export, PT summary |
 | Dashboard | Today's tasks, site-wise headcount with red badges for problems, payroll trend, dues, workers by state/skill/gender, data health, months not locked, contracts ending |
 | Central masters | Super admin keeps minimum wages, statutory rules and form numbers centrally and publishes them to every company (company overrides are kept) |
+| Plans | Basic, Standard, Professional (priced by sites), Enterprise (priced by employees), monthly or yearly, one free month. Super Admin edits plans, makes custom plans and switches single features or limits per company ([docs/PLANS.md](docs/PLANS.md)) |
 | Platform | Sign-up with free month, users and roles (owner, HR, viewer), activity log, in-app bug tracker, super admin for companies, licences and bugs, installable as a phone app (PWA) |
 
 ## Stack
@@ -65,6 +66,7 @@ backups, updates, restore.
 - [docs/USER_GUIDE.md](docs/USER_GUIDE.md): for HR users, step by step
 - [docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md): code layout, payroll rules, adding a screen or a state
 - [docs/TESTING.md](docs/TESTING.md): automated tests and the manual test checklist (3 gates)
+- [docs/PLANS.md](docs/PLANS.md): plans, features, limits, prices and the Super Admin plan screens
 - [docs/CLM_EXPORT.md](docs/CLM_EXPORT.md): sheets and columns of the CLM export file
 - [docs/STEP_BY_STEP_CHECK.md](docs/STEP_BY_STEP_CHECK.md): run it locally and check all 18 requirements with [sample-data/](sample-data/README.md)
 

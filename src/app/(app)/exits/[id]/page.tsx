@@ -14,7 +14,7 @@ export default async function ExitStatement({ params, searchParams }: { params: 
   const { id } = await params;
   const sp = await searchParams;
   if (!/^\d+$/.test(id)) notFound();
-  const u = await requireUser();
+  const u = await requireUser("exits");
   const db = getDb();
   const [row] = await db.select({ x: exits, p: placements, e: employees, s: sites }).from(exits)
     .innerJoin(placements, eq(placements.id, exits.placementId)).innerJoin(employees, eq(employees.id, placements.employeeId)).innerJoin(sites, eq(sites.id, placements.siteId))

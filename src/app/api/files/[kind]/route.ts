@@ -1,4 +1,4 @@
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, planDenied } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { plainXlsx } from "@/lib/registers/render-xlsx";
 import { bankFile, ecrFile, ESI_HEADERS, esiFile, payrollRows } from "@/lib/services/outputs";
@@ -14,6 +14,7 @@ function file(name: string, body: string, type = "text/csv; charset=utf-8") {
 export async function GET(req: Request, { params }: { params: Promise<{ kind: string }> }) {
   const u = await getCurrentUser();
   if (!u?.tenantId) return new Response("Sign in first", { status: 401 });
+  { const deny = planDenied(u, "statutory-files"); if (deny) return deny; }
   const { kind } = await params;
   const url = new URL(req.url);
   const db = getDb();

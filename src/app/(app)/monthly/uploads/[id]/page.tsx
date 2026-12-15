@@ -8,7 +8,7 @@ import { attendanceUploads } from "@/lib/db/schema";
 
 export default async function UploadResult({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const u = await requireUser();
+  const u = await requireUser("payroll");
   if (!/^\d+$/.test(id)) notFound();
   const [up] = await getDb().select().from(attendanceUploads).where(and(eq(attendanceUploads.tenantId, u.tenantId), eq(attendanceUploads.id, Number(id))));
   if (!up) notFound();

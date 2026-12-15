@@ -11,7 +11,7 @@ export const metadata = { title: "Salary revision" };
 
 export default async function Revisions({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
-  const u = await requireUser();
+  const u = await requireUser("exits");
   const db = getDb();
   const list = await db.select({ r: salaryRevisions, code: employees.employeeCode, name: employees.name }).from(salaryRevisions)
     .innerJoin(placements, eq(placements.id, salaryRevisions.placementId)).innerJoin(employees, eq(employees.id, placements.employeeId))

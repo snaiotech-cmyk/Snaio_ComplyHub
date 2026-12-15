@@ -1,5 +1,7 @@
 import JSZip from "jszip";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, planDenied } from "@/lib/auth";
+import { getDocDef } from "@/lib/docs";
+import { featuresForDoc } from "@/lib/plans";
 import { getDb } from "@/lib/db";
 import { buildDocument, PACK_DOCS, type DocRequest } from "@/lib/registers/load";
 import { safeFile } from "@/lib/registers/model";
@@ -22,6 +24,7 @@ function send(name: string, body: Uint8Array | Buffer, type: string) {
 export async function GET(req: Request, { params }: { params: Promise<{ doc: string }> }) {
   const u = await getCurrentUser();
   if (!u?.tenantId) return new Response("Sign in first", { status: 401 });
+  { const p = await params; const f = new URL(req.url).searchParams.get("format") === "xlsx" ? "xlsx" : "pdf"; const deny = planDenied(u, ...featuresForDoc(p.doc === "pack" ? "period" : getDocDef(p.doc)?.scope ?? "period", f)); if (deny) return deny; }
   const { doc } = await params;
   const url = new URL(req.url);
   const q = Object.fromEntries(url.searchParams.entries());

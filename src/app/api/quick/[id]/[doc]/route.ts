@@ -1,5 +1,5 @@
 import JSZip from "jszip";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, planDenied } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { safeFile } from "@/lib/registers/model";
 import { renderPdf } from "@/lib/registers/render-pdf";
@@ -16,6 +16,7 @@ const send = (name: string, body: Uint8Array | Buffer | string, type: string) =>
 export async function GET(req: Request, { params }: { params: Promise<{ id: string; doc: string }> }) {
   const u = await getCurrentUser();
   if (!u?.tenantId) return new Response("Sign in first", { status: 401 });
+  { const deny = planDenied(u, "quick", ...(new URL(req.url).searchParams.get("format") === "xlsx" ? ["excel"] : [])); if (deny) return deny; }
   const { id, doc } = await params;
   const batchId = Number(id);
   const db = getDb();

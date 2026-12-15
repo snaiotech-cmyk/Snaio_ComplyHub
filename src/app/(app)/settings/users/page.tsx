@@ -5,6 +5,7 @@ import { audit, hashPassword, passwordProblem, requireOwner, requireUser } from 
 import bcrypt from "bcryptjs";
 import { getDb } from "@/lib/db";
 import { sessions, users } from "@/lib/db/schema";
+import { assertLimit } from "@/lib/services/plans";
 
 export const metadata = { title: "Users" };
 const back = (k: "ok" | "err", m: string) => redirect(`/settings/users?${k}=${encodeURIComponent(m)}`);
@@ -23,6 +24,8 @@ async function addUser(fd: FormData) {
   const db = getDb();
   const [ex] = await db.select({ id: users.id }).from(users).where(sql`lower(${users.email}) = ${email}`);
   if (ex) back("err", "That email already has an account.");
+  const over = await assertLimit(db, u.tenantId, "users").then(() => null, (e: Error) => e.message);
+  if (over) back("err", over);
   await db.insert(users).values({ tenantId: u.tenantId, email, name, role, passwordHash: await hashPassword(pw) });
   await audit(u, "user-add", "users", undefined, email);
   back("ok", `User ${email} added. Share the password with them privately; they can change it here after signing in.`);
@@ -35,6 +38,7 @@ async function toggleUser(id: number) {
   const db = getDb();
   const [t] = await db.select().from(users).where(and(eq(users.tenantId, u.tenantId), eq(users.id, id)));
   if (!t) back("err", "User not found.");
+  if (!t!.active) { const over = await assertLimit(db, u.tenantId, "users").then(() => null, (e: Error) => e.message); if (over) back("err", over); }
   await db.update(users).set({ active: !t!.active }).where(eq(users.id, id));
   if (t!.active) await db.delete(sessions).where(eq(sessions.userId, id));
   await audit(u, t!.active ? "user-deactivate" : "user-activate", "users", id);

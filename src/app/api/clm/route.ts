@@ -1,5 +1,5 @@
 import { and, eq, inArray } from "drizzle-orm";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, planDenied } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { periods } from "@/lib/db/schema";
 import { clmSheets } from "@/lib/registers/clm";
@@ -16,6 +16,7 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   const u = await getCurrentUser();
   if (!u?.tenantId) return new Response("Sign in first", { status: 401 });
+  { const deny = planDenied(u, "clm"); if (deny) return deny; }
   const url = new URL(req.url);
   const db = getDb();
   let rows;

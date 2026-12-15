@@ -9,7 +9,7 @@ const back = (path: string, kind: "ok" | "err", msg: string) => redirect(`${path
 const msg = (e: unknown) => (e instanceof UserError || e instanceof Error ? e.message : String(e));
 
 export async function openMonthAction(fd: FormData) {
-  const u = await requireWriter();
+  const u = await requireWriter("payroll");
   const ym = String(fd.get("month") ?? "");
   const m = ym.match(/^(\d{4})-(\d{2})$/);
   if (!m) back("/monthly", "err", "Pick a month.");
@@ -20,7 +20,7 @@ export async function openMonthAction(fd: FormData) {
 }
 
 export async function uploadAttendanceAction(fd: FormData) {
-  const u = await requireWriter();
+  const u = await requireWriter("payroll");
   const file = fd.get("file");
   if (!(file instanceof File) || file.size === 0) back("/monthly", "err", "Choose the attendance CSV file.");
   const f = file as File;
@@ -32,7 +32,7 @@ export async function uploadAttendanceAction(fd: FormData) {
 }
 
 export async function runPayrollAction(periodId: number) {
-  const u = await requireWriter();
+  const u = await requireWriter("payroll");
   const path = `/monthly/${periodId}`;
   let text = "";
   try {
@@ -47,7 +47,7 @@ export async function runPayrollAction(periodId: number) {
 }
 
 export async function runAllPayrollAction(fd: FormData) {
-  const u = await requireWriter();
+  const u = await requireWriter("payroll");
   const ids = fd.getAll("periodId").map(Number).filter(Boolean);
   let done = 0;
   const problems: string[] = [];
@@ -65,7 +65,7 @@ export async function runAllPayrollAction(fd: FormData) {
 }
 
 export async function periodStatusAction(periodId: number, action: "approve" | "lock" | "reopen", fd: FormData) {
-  const u = action === "reopen" ? await requireOwner() : await requireWriter();
+  const u = action === "reopen" ? await requireOwner("payroll") : await requireWriter("payroll");
   const path = `/monthly/${periodId}`;
   try {
     await setPeriodStatus(getDb(), u.tenantId, periodId, action, u.name, String(fd.get("reason") ?? ""));

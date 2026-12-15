@@ -14,7 +14,7 @@ export default async function PeriodPage({ params, searchParams }: { params: Pro
   const { id } = await params;
   const sp = await searchParams;
   if (!/^\d+$/.test(id)) notFound();
-  const u = await requireUser();
+  const u = await requireUser("payroll");
   const db = getDb();
   const [row] = await db.select({ p: periods, s: sites }).from(periods).innerJoin(sites, eq(sites.id, periods.siteId))
     .where(and(eq(periods.tenantId, u.tenantId), eq(periods.id, Number(id))));

@@ -11,7 +11,7 @@ export const metadata = { title: "Data health" };
 const empty = (c: AnyPgColumn) => sql`coalesce(${c}::text, '') = ''`;
 
 export default async function DataHealth() {
-  const u = await requireUser();
+  const u = await requireUser("masters");
   const db = getDb();
   const rows = await db.select().from(employees).where(and(eq(employees.tenantId, u.tenantId), eq(employees.status, "Active"),
     or(empty(employees.uan), empty(employees.esiNo), empty(employees.aadhaar), empty(employees.accountNumber), empty(employees.ifsc), empty(employees.dateOfBirth), empty(employees.fatherSpouseName))))

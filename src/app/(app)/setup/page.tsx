@@ -12,7 +12,7 @@ export const metadata = { title: "Setup wizard" };
 
 async function skipStep(key: string) {
   "use server";
-  const u = await requireWriter();
+  const u = await requireWriter("masters");
   await getDb().update(tenants).set({
     setupProgress: sql`jsonb_set(coalesce(${tenants.setupProgress}, '{}'::jsonb), '{skipped}', coalesce(${tenants.setupProgress}->'skipped', '[]'::jsonb) || to_jsonb(${key}::text))`,
   }).where(eq(tenants.id, u.tenantId));
@@ -22,7 +22,7 @@ async function skipStep(key: string) {
 
 async function finishSetup() {
   "use server";
-  const u = await requireWriter();
+  const u = await requireWriter("masters");
   await getDb().update(tenants).set({ setupCompletedAt: new Date() }).where(eq(tenants.id, u.tenantId));
   await audit(u, "setup-finished");
   redirect("/guide?ok=" + encodeURIComponent("Setup finished. The guide map now walks you through each month."));
@@ -30,7 +30,7 @@ async function finishSetup() {
 
 export default async function SetupWizard({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
-  const u = await requireUser();
+  const u = await requireUser("masters");
   const { steps, progress, completedAt } = await setupState(getDb(), u.tenantId);
   const canWrite = u.role !== "viewer" && u.licence.canWrite;
   const current = progress.next;

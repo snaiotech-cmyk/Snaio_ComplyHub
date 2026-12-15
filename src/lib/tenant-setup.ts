@@ -7,6 +7,7 @@ import {
   SEED_BANK_LAYOUT, SEED_HOLIDAYS, SEED_LEAVE, SEED_LWF, SEED_PAY_COMPONENTS, SEED_PT, SEED_STATUTORY, SEED_TAX_CONFIG, SEED_TAX_SLABS, STATES, seedFormNumbers,
 } from "./seeds";
 import { copyCentralToCompany, ensurePlatform } from "./services/central";
+import { ensurePlans } from "./services/plans";
 
 export function addDays(iso: string, days: number) {
   const d = new Date(iso + "T00:00:00Z");
@@ -50,18 +51,22 @@ export async function seedMasters(db: DB, tenantId: number, year = new Date().ge
 
 export async function createCompany(db: DB, opts: {
   companyName: string; ownerName: string; ownerEmail: string; passwordHash: string; trialDays?: number; contactPhone?: string;
+  /** Plan for the free month and after (default Standard), billing cycle and quantity bought. */
+  planCode?: string; billingCycle?: "monthly" | "yearly"; quantity?: number;
 }) {
   return db.transaction(async (tx) => {
     const start = new Date().toISOString().slice(0, 10);
     const [t] = await tx.insert(tenants).values({
       name: opts.companyName, status: "trial", trialEndsAt: addDays(start, opts.trialDays ?? Number(process.env.TRIAL_DAYS ?? 30)),
       contactEmail: opts.ownerEmail, contactPhone: opts.contactPhone, yearlyPrice: Number(process.env.YEARLY_PRICE_INR ?? 0),
+      planCode: opts.planCode ?? "standard", billingCycle: opts.billingCycle ?? "yearly", quantity: Math.max(1, opts.quantity ?? 1),
     }).returning();
     await tx.insert(companyProfile).values({ tenantId: t.id, companyName: opts.companyName, email: opts.ownerEmail });
     const [u] = await tx.insert(users).values({
       tenantId: t.id, email: opts.ownerEmail.trim().toLowerCase(), name: opts.ownerName, passwordHash: opts.passwordHash, role: "owner",
     }).returning();
     // masters come from the central masters the Super Admin maintains
+    await ensurePlans(tx as unknown as DB);
     const platformId = await ensurePlatform(tx as unknown as DB);
     await copyCentralToCompany(tx as unknown as DB, platformId, t.id);
     return { tenant: t, user: u };

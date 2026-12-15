@@ -10,7 +10,7 @@ import { parseDate } from "@/lib/services/records";
 const fail = (path: string, m: string) => redirect(`${path}?err=${encodeURIComponent(m)}`);
 
 export async function exitAction(fd: FormData) {
-  const u = await requireWriter();
+  const u = await requireWriter("exits");
   const placementId = Number(fd.get("placementId"));
   const exitDate = parseDate(String(fd.get("exitDate") ?? ""));
   if (!placementId || !exitDate || exitDate === "invalid") fail("/exits", "Pick the worker and the last working date.");
@@ -29,7 +29,7 @@ export async function exitAction(fd: FormData) {
 }
 
 export async function exitStatusAction(id: number, fd: FormData) {
-  const u = await requireWriter();
+  const u = await requireWriter("exits");
   const status = String(fd.get("status"));
   if (!["Calculated", "Approved", "Paid"].includes(status)) fail(`/exits/${id}`, "Unknown status.");
   await getDb().update(exits).set({ status }).where(and(eq(exits.tenantId, u.tenantId), eq(exits.id, id)));
@@ -38,7 +38,7 @@ export async function exitStatusAction(id: number, fd: FormData) {
 }
 
 export async function revisionAction(fd: FormData) {
-  const u = await requireWriter();
+  const u = await requireWriter("exits");
   const d = parseDate(String(fd.get("effectiveFrom") ?? ""));
   const placementId = Number(fd.get("placementId"));
   const reason = String(fd.get("reason") ?? "");

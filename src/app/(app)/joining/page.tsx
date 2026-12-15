@@ -13,7 +13,7 @@ export const metadata = { title: "New joining" };
 
 export default async function Joining({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
-  const u = await requireUser();
+  const u = await requireUser("joining");
   const db = getDb();
   const fields = joiningFields();
   const [list, code, refs] = await Promise.all([

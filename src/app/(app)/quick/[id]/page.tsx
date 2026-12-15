@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Flash, one, PageHead, type SP } from "@/components/ui";
-import { requireUser } from "@/lib/auth";
+import { hasFeature, requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { getDocDef } from "@/lib/docs";
 import { dmy, inr, int, monthLabel } from "@/lib/format";
@@ -13,7 +13,7 @@ export default async function QuickBatch({ params, searchParams }: { params: Pro
   const { id } = await params;
   const sp = await searchParams;
   if (!/^\d+$/.test(id)) notFound();
-  const u = await requireUser();
+  const u = await requireUser("quick");
   const db = getDb();
   const b = await getBatch(db, u.tenantId, Number(id));
   if (!b) notFound();
@@ -69,14 +69,14 @@ export default async function QuickBatch({ params, searchParams }: { params: Pro
             <h3>Documents</h3>
             <div className="btnrow" style={{ marginBottom: 8 }}>
               <a className="btn" href={`/api/quick/${b.id}/pack?format=pdf`}>All registers (ZIP of PDFs)</a>
-              <a className="btn secondary" href={`/api/quick/${b.id}/pack?format=xlsx`}>All registers (ZIP of Excel)</a>
-              <a className="btn secondary" href={`/api/clm?batch=${b.id}`}>CLM auditor export</a>
+              {hasFeature(u, "excel") ? <a className="btn secondary" href={`/api/quick/${b.id}/pack?format=xlsx`}>All registers (ZIP of Excel)</a> : null}
+              {hasFeature(u, "clm") ? <a className="btn secondary" href={`/api/clm?batch=${b.id}`}>CLM auditor export</a> : null}
             </div>
             <table className="data"><tbody>
               {QUICK_DOCS.map((k) => (
                 <tr key={k}>
                   <td><Link href={`/quick/${b.id}/print/${k}`}>{getDocDef(k)?.name ?? k}</Link><div className="small muted">{getDocDef(k)?.act}</div></td>
-                  <td className="nowrap small"><a href={`/api/quick/${b.id}/${k}?format=pdf`}>PDF</a> · <a href={`/api/quick/${b.id}/${k}?format=xlsx`}>Excel</a></td>
+                  <td className="nowrap small"><a href={`/api/quick/${b.id}/${k}?format=pdf`}>PDF</a>{hasFeature(u, "excel") ? <> · <a href={`/api/quick/${b.id}/${k}?format=xlsx`}>Excel</a></> : null}</td>
                 </tr>
               ))}
             </tbody></table>

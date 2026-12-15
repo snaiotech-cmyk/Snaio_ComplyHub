@@ -15,6 +15,13 @@
       "when": 1797310790424,
       "tag": "0001_requirements",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797328711526,
+      "tag": "0002_plans",
+      "breakpoints": true
     }
   ]
 }

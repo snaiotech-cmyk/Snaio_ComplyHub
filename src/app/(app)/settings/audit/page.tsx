@@ -7,7 +7,7 @@ import { auditLog, users } from "@/lib/db/schema";
 export const metadata = { title: "Activity log" };
 
 export default async function AuditPage() {
-  const u = await requireUser();
+  const u = await requireUser("audit-log");
   const rows = await getDb().select({ a: auditLog, name: users.name }).from(auditLog).leftJoin(users, eq(users.id, auditLog.userId))
     .where(eq(auditLog.tenantId, u.tenantId)).orderBy(desc(auditLog.id)).limit(300);
   return (

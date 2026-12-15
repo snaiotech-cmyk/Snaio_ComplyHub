@@ -28,7 +28,7 @@ const PERIODIC = [
 ];
 
 export default async function Compliance() {
-  const u = await requireUser();
+  const u = await requireUser("payroll");
   const db = getDb();
   const [c] = await db.select().from(companyProfile).where(eq(companyProfile.tenantId, u.tenantId));
   const contracts = await db.select().from(clients).where(and(eq(clients.tenantId, u.tenantId), sql`${clients.contractEnd} is not null`)).orderBy(clients.contractEnd);

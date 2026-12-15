@@ -12,7 +12,7 @@ export const metadata = { title: "Monthly run" };
 
 export default async function MonthlyPage({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
-  const u = await requireUser();
+  const u = await requireUser("payroll");
   const db = getDb();
   const list = await latestPeriods(db, u.tenantId);
   const ids = list.map((x) => x.p.id);

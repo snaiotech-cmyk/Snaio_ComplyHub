@@ -11,7 +11,7 @@ export const metadata = { title: "Quick Generate" };
 
 async function upload(fd: FormData) {
   "use server";
-  const u = await requireWriter();
+  const u = await requireWriter("quick");
   const file = fd.get("file");
   if (!(file instanceof File) || file.size === 0) redirect("/quick?err=" + encodeURIComponent("Choose the filled-in sheet (CSV or Excel)."));
   if (file.size > 15 * 1024 * 1024) redirect("/quick?err=" + encodeURIComponent("The file is larger than 15 MB."));
@@ -30,7 +30,7 @@ async function upload(fd: FormData) {
 
 export default async function Quick({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
-  const u = await requireUser();
+  const u = await requireUser("quick");
   const batches = await listBatches(getDb(), u.tenantId);
   const canWrite = u.role !== "viewer" && u.licence.canWrite;
   return (

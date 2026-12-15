@@ -4,6 +4,7 @@ import { Badge, Flash, one, PageHead, type SP } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { dmy, inr, qs } from "@/lib/format";
+import { featureForResource } from "@/lib/plans";
 import { getResource } from "@/lib/resources";
 import { listRecords, loadRefsFor } from "@/lib/services/records";
 
@@ -12,7 +13,7 @@ export default async function ResourceList({ params, searchParams }: { params: P
   const sp = await searchParams;
   const res = getResource(resource);
   if (!res) notFound();
-  const u = await requireUser();
+  const u = await requireUser(featureForResource(res.key));
   const db = getDb();
   const q = one(sp.q);
   const page = Number(one(sp.page) || 1);

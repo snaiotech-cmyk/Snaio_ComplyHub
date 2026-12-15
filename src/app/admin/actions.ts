@@ -25,7 +25,8 @@ export async function createTenantAction(fd: FormData) {
   const db = getDb();
   const [ex] = await db.select({ id: users.id }).from(users).where(sql`lower(${users.email}) = ${ownerEmail}`);
   if (ex) go("/admin", "err", "That email already has an account.");
-  const { tenant } = await createCompany(db, { companyName, ownerName, ownerEmail, passwordHash: await hashPassword(pw), trialDays: Number(fd.get("trialDays") || process.env.TRIAL_DAYS || 30) });
+  const { tenant } = await createCompany(db, { companyName, ownerName, ownerEmail, passwordHash: await hashPassword(pw), trialDays: Number(fd.get("trialDays") || process.env.TRIAL_DAYS || 30),
+    planCode: String(fd.get("planCode") || "standard"), billingCycle: fd.get("billingCycle") === "monthly" ? "monthly" : "yearly", quantity: Number(fd.get("quantity") || 1) });
   await audit({ id: u.id, tenantId: null }, "tenant-create", "tenants", tenant.id, companyName);
   go(`/admin/tenants/${tenant.id}`, "ok", "Company created with default masters and a free demo.");
 }
@@ -35,7 +36,7 @@ export async function updateTenantAction(id: number, fd: FormData) {
   const status = String(fd.get("status"));
   if (!["trial", "active", "suspended"].includes(status)) go(`/admin/tenants/${id}`, "err", "Bad status.");
   await getDb().update(tenants).set({
-    status, trialEndsAt: date(fd.get("trialEndsAt")), validTill: date(fd.get("validTill")), yearlyPrice: Number(fd.get("yearlyPrice") || 0),
+    status, trialEndsAt: date(fd.get("trialEndsAt")), validTill: date(fd.get("validTill")),
     contactEmail: String(fd.get("contactEmail") ?? "") || null, contactPhone: String(fd.get("contactPhone") ?? "") || null, notes: String(fd.get("notes") ?? "") || null,
   }).where(eq(tenants.id, id));
   await audit({ id: u.id, tenantId: null }, "tenant-update", "tenants", id, `${status} ${fd.get("validTill") ?? ""}`);

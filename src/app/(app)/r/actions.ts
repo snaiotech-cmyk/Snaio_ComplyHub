@@ -3,8 +3,12 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { audit, requireWriter } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import { featureForResource } from "@/lib/plans";
 import { getResource } from "@/lib/resources";
+import { LIMITED_RESOURCES, withinLimits } from "@/lib/services/plans";
 import { deleteRecord, importCsv, parseValues, refsForSubmit, saveRecord } from "@/lib/services/records";
+
+const limitKeys = (key: string) => (LIMITED_RESOURCES[key] ? [LIMITED_RESOURCES[key]] : []);
 
 export type SaveState = { errors?: string[]; values?: Record<string, string> };
 
@@ -13,7 +17,7 @@ export async function saveRecordAction(key: string, id: number | null, _: SaveSt
   for (const [k, v] of fd.entries()) if (typeof v === "string") raw[k] = v;
   let u;
   try {
-    u = await requireWriter();
+    u = await requireWriter(featureForResource(key));
   } catch (e) {
     return { errors: [(e as Error).message], values: raw };
   }
@@ -25,7 +29,7 @@ export async function saveRecordAction(key: string, id: number | null, _: SaveSt
   if (errors.length) return { errors, values: raw };
   let saved;
   try {
-    saved = await saveRecord(db, u.tenantId, res, id, values);
+    saved = await withinLimits(db, u.tenantId, limitKeys(key), (tx) => saveRecord(tx, u.tenantId, res, id, values));
   } catch (e) {
     return { errors: [(e as Error).message], values: raw };
   }
@@ -37,7 +41,7 @@ export async function saveRecordAction(key: string, id: number | null, _: SaveSt
 }
 
 export async function deleteRecordAction(key: string, id: number) {
-  const u = await requireWriter();
+  const u = await requireWriter(featureForResource(key));
   const res = getResource(key);
   if (!res || res.deletable === false) throw new Error("Not allowed.");
   try {
@@ -54,7 +58,7 @@ export type ImportState = { done?: boolean; inserted?: number; updated?: number;
 export async function importAction(key: string, _: ImportState, fd: FormData): Promise<ImportState> {
   let u;
   try {
-    u = await requireWriter();
+    u = await requireWriter(featureForResource(key));
   } catch (e) {
     return { done: true, errors: [{ line: 0, message: (e as Error).message }] };
   }
@@ -63,7 +67,13 @@ export async function importAction(key: string, _: ImportState, fd: FormData): P
   if (!res || !res.importable) return { done: true, errors: [{ line: 0, message: "Import is not available here." }] };
   if (!(file instanceof File) || file.size === 0) return { done: true, errors: [{ line: 0, message: "Choose a CSV file." }] };
   if (file.size > 10 * 1024 * 1024) return { done: true, errors: [{ line: 0, message: "File is larger than 10 MB." }] };
-  const r = await importCsv(getDb(), u.tenantId, res, await file.text());
+  const text = await file.text();
+  let r;
+  try {
+    r = await withinLimits(getDb(), u.tenantId, limitKeys(key), (tx) => importCsv(tx, u.tenantId, res, text));
+  } catch (e) {
+    return { done: true, errors: [{ line: 0, message: (e as Error).message }] };
+  }
   await audit(u, "import", res.key, undefined, `${file.name}: ${r.inserted} added, ${r.updated} updated, ${r.errors.length} errors`);
   revalidatePath(`/r/${key}`);
   return { done: true, ...r };

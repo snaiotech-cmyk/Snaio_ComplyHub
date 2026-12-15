@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Badge, Flash, Kpi, one, type SP } from "@/components/ui";
-import { requireUser } from "@/lib/auth";
+import { redirect } from "next/navigation";
+import { hasFeature, requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { dmy, inr, int, monthLabel } from "@/lib/format";
 import { dashboard } from "@/lib/services/dashboard";
@@ -19,6 +20,8 @@ function HBars({ data }: { data: { k: string; v: number }[] }) {
 export default async function Dashboard({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
   const u = await requireUser();
+  // Basic plan: no stored payroll data, so Quick Generate is the home page
+  if (!hasFeature(u, "masters")) redirect(hasFeature(u, "quick") ? "/quick" : "/settings/licence");
   const db = getDb();
   const d = await dashboard(db, u.tenantId);
   const tasks = await dailyTasks(db, u.tenantId);

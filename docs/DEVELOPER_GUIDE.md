@@ -81,6 +81,13 @@ Approving a month stores a snapshot of each worker's employee, placement and sit
 
 The platform tenant (status `platform`) holds the central minimum wages, statutory rules and form numbers. `services/central.ts` `publishCentral` copies them into every company and skips rows the company has overridden. A dry run returns the counts first.
 
+## Plans and features
+
+Each page, action and API route checks the company's plan: `requireUser("payroll")`, `requireWriter(feature)`,
+`requireOwner(feature)`, and `planDenied(u, ...features)` in API routes. Guards sit in each page, not in the layout,
+because layouts do not run again on client navigation. Limits use `withinLimits` / `assertLimit` from `services/plans.ts`.
+`tests/plan-guards.test.ts` fails when a page or API route has no guard. Details and "adding a feature": [PLANS.md](PLANS.md).
+
 ## Database changes
 
 ```bash

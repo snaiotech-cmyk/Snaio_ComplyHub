@@ -3,6 +3,7 @@ import { SideNav, type NavGroup } from "@/components/nav";
 import { requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { PRODUCT } from "@/lib/format";
+import { featureForPath } from "@/lib/plans";
 import { navBadges } from "@/lib/services/guide";
 import { logoutAction } from "../(auth)/actions";
 
@@ -36,10 +37,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const u = await requireUser();
   const b = await navBadges(getDb(), u.tenantId).catch(() => ({ guide: 0, monthly: 0, joining: 0 }));
   const badge: Record<string, number> = { "/guide": b.guide, "/monthly": b.monthly, "/joining": b.joining };
-  const nav = NAV.map((g) => ({ ...g, items: g.items.map((i) => ({ ...i, badge: badge[i.href] || undefined })) }));
+  const allowed = (href: string) => { const f = featureForPath(href); return !f || u.features.includes(f); };
+  const nav = NAV.map((g) => ({ ...g, items: g.items.filter((i) => allowed(i.href)).map((i) => ({ ...i, badge: badge[i.href] || undefined })) })).filter((g) => g.items.length);
   return (
     <div className="shell">
-      <SideNav groups={nav} product={PRODUCT} company={u.tenantName ?? ""} licence={u.licence.label} />
+      <SideNav groups={nav} product={PRODUCT} company={u.tenantName ?? ""} licence={`${u.planName ? `${u.planName} · ` : ""}${u.licence.label}`} />
       <main className="main">
         <div className="no-print" style={{ display: "flex", justifyContent: "flex-end", gap: 12, alignItems: "center", marginBottom: 6 }}>
           <span className="userbox">{u.name} ({u.role})</span>
