@@ -13,6 +13,8 @@ import { monthLabel } from "../format";
 import { payrollRows } from "../services/outputs";
 import { monthEnd, monthStart } from "../services/rules";
 import { loadLetterhead, musterFor, type PeriodSnapshot, type RecordSnapshot } from "../services/snapshot";
+import { templateRegister, type TemplateDocDef } from "../statutory";
+import { templateDoc, templateVerified } from "../services/statutory";
 import { PERIOD_BUILDERS, type BuildCtx } from "./builders";
 import type { DocModel } from "./model";
 import { PERSON_BUILDERS, type PersonCtx } from "./person";
@@ -194,7 +196,14 @@ async function bonusPct(db: DB, tenantId: number) {
 /** Builds any document from a request (query string of /reports/print/[doc] and /api/docs/[doc]). */
 export async function buildDocument(db: DB, tenantId: number, req: DocRequest): Promise<DocResult> {
   const def = getDocDef(req.doc);
-  if (!def) return { error: "Unknown document." };
+  if (!def) {
+    // a register the company or the Developer Admin made from a template (Statutory > act > document)
+    const tpl = await templateDoc(db, tenantId, req.doc);
+    if (!tpl) return { error: "Unknown document." };
+    const unverifiedTpl = !(await templateVerified(db, tenantId, req.doc));
+    const r = await buildInner(db, tenantId, req, "period", staticResolver, tpl);
+    return "error" in r ? r : { ...r, unverified: unverifiedTpl };
+  }
   const base = await formResolver(db, tenantId);
   let unverified = false;
   const forms: FormResolver = (k, s) => { const f = base(k, s); if (!f.verified) unverified = true; return f; };
@@ -202,7 +211,7 @@ export async function buildDocument(db: DB, tenantId: number, req: DocRequest): 
   return "error" in r ? r : { ...r, unverified };
 }
 
-async function buildInner(db: DB, tenantId: number, req: DocRequest, scope: string, forms: FormResolver): Promise<DocResult> {
+async function buildInner(db: DB, tenantId: number, req: DocRequest, scope: string, forms: FormResolver, tpl?: TemplateDocDef): Promise<DocResult> {
   const def = { scope };
   if (def.scope === "worker" || def.scope === "exit" || def.scope === "joining") return buildPerson(db, tenantId, req, forms);
 
@@ -239,6 +248,7 @@ async function buildInner(db: DB, tenantId: number, req: DocRequest, scope: stri
     ? ((await db.select({ s: periods.snapshot }).from(periods).where(eq(periods.id, ids[0])))[0]?.s as PeriodSnapshot | null)?.company : null;
   const lh = await loadLetterhead(db, tenantId, frozen);
   const ex = await periodExtras(db, tenantId, ids, rows);
+  if (tpl) return { model: templateRegister(tpl, { rows, lh, forms, label, ...ex, ...extra }), periodIds: ids, months };
   const build = PERIOD_BUILDERS[req.doc];
   if (!build) return { error: "This document has no builder." };
   return { model: build({ rows, lh, forms, label, ...ex, ...extra }), periodIds: ids, months };

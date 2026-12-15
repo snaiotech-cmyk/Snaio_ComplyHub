@@ -45,6 +45,8 @@ without changing its plan. Changes apply at the company's next page; no deploy i
 - **Companies**, **Payments** (each company page lists its payments), **Bug reports** (filter, reply, set status; closing tells the company), **Chat** (one conversation per company, with files), **Notices** (to the Super Admins of every company or of the ticked ones, in the app and by email), **Notifications**, **Email outbox** (every mail and whether it was sent), **Team** (more Developer Admin logins), **Activity log**.
 - Renewal reminders go to a company's Super Admins 7 days and 1 day before the free month or licence ends, once each. No GST invoices yet.
 
+**Acts library** (`/admin/acts`): the central acts and documents (Tamil Nadu starting set: 12 acts, 32 documents, all not verified). Add an act and its documents (built-in format, template register, upload file or kept outside), then **Offer** it to every company or chosen ones (their Super Admin chooses Add or Not now) or **Add it for** chosen companies. **Publish changes** updates companies' unchanged copies. The Statutory section is open to every plan; generating a document still needs the plan's document features.
+
 **Central masters** (`/admin/masters`, already there before plans)
 - Minimum wages, PT slabs, PF / ESI / LWF / bonus rules, leave policies, TDS, holidays and form numbers are kept once and **published** to every company. A company's own edits are kept.
 

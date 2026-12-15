@@ -50,7 +50,7 @@ function head(forms: FormResolver, key: string, state?: string): Pick<DocSection
   return { formNo: f.formNo, title: f.title, subtitle: [f.actName, f.ruleRef].filter(Boolean).join(", ") };
 }
 
-function contractorMeta(lh: Letterhead, r: RegRow, period?: string): [string, Cell][] {
+export function contractorMeta(lh: Letterhead, r: RegRow, period?: string): [string, Cell][] {
   return [
     ["Name and address of contractor", `${lh.name}${lh.address ? `, ${lh.address}` : ""}`],
     ["Licence no", [lh.raw.contractorLicenceNo, r.site.licenceNo].filter(Boolean).join(" / ")],
@@ -69,8 +69,8 @@ const doc = (key: string, ctx: BuildCtx, sections: DocSection[], extra: Partial<
   };
 };
 
-const periodLabel = (r: RegRow) => monthLabel(r.year, r.month);
-const bySiteMonth = (rows: RegRow[]) => [...groupBy(rows, (r) => r.periodKey).values()];
+export const periodLabel = (r: RegRow) => monthLabel(r.year, r.month);
+export const bySiteMonth = (rows: RegRow[]) => [...groupBy(rows, (r) => r.periodKey).values()];
 const ageOn = (dob: string, on: string) => (dob ? Math.floor((Date.parse(on) - Date.parse(dob)) / 31557600000) : "");
 
 // ---------------------------------------------------------------- CLRA registers

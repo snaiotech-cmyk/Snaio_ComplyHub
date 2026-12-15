@@ -1,3 +1,5 @@
+import { FILES } from "@/lib/docs";
+import { logGenerated } from "@/lib/services/statutory";
 import { getCurrentUser, planDenied, roleDenied } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import type { Cell, DocColumn, DocModel } from "@/lib/registers/model";
@@ -36,6 +38,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ kind: st
   const ids = sel.map((x) => x.p.id);
   const tag = sel.length === 1 ? `${sel[0].s.siteCode}-${sel[0].p.year}-${String(sel[0].p.month).padStart(2, "0")}` : `${sel[0].p.year}-${String(sel[0].p.month).padStart(2, "0")}-${sel.length}sites`;
   const problemsOnly = url.searchParams.get("problems") === "1";
+  const fileDef = FILES.find((f) => f.key === kind);
+  if (fileDef && !problemsOnly) {
+    const fmt = url.searchParams.get("format") === "csv" ? "csv" : "file";
+    await logGenerated(db, { id: u.id, name: u.name, tenantId: u.tenantId }, { docKey: `file-${kind}`, title: fileDef.name, format: fmt, periodIds: ids, query: { periods: url.searchParams.get("periods") ?? undefined, format: url.searchParams.get("format") ?? undefined } });
+  }
 
   if (kind === "bank" || kind === "ecr" || kind === "esi") {
     const r = kind === "bank" ? await bankFile(db, u.tenantId, ids, Number(url.searchParams.get("layout")) || null)

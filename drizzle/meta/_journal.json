@@ -50,6 +50,13 @@
       "when": 1797350256097,
       "tag": "0006_platform_messages",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797354695988,
+      "tag": "0007_statutory_library",
+      "breakpoints": true
     }
   ]
 }

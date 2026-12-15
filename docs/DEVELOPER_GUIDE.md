@@ -79,6 +79,20 @@ same whether or not the email exists.
   Documents get `scopeSites` from the server, never from the URL. A new screen open to scoped roles must do the same.
 - Users and divisions: `src/lib/services/users.ts`. Tests: `tests/roles-sites.test.ts`.
 
+### Statutory section (acts library)
+
+- `src/lib/statutory.ts` (pure): document kinds (builtin, template, file, reference), the template column catalogue
+  `FIELDS` (keys are stored in templates: never rename one), `templateRegister` (Sl no + columns, per site-month
+  pages with contractor / principal employer meta, totals, "only rows where") and the starting library `TN_LIBRARY`.
+- Tables `acts`, `act_documents` (tenant-scoped with `central_id` / `overridden` like the central masters),
+  `act_choices` (a company's Add / Not now per central act) and `generated_docs` (history).
+- `services/statutory.ts`: the platform tenant holds the central library (`ensureLibrary` seeds it); a company gets
+  the starting set on its first visit (`ensureCompanyActs`); later central acts are offered (`offerAct`, notify) or
+  assigned (`assignAct`); `publishActs` pushes central edits to company copies that were not changed.
+- A template document's code is its document key: `/api/docs/<code>` and `/reports/print/<code>` build it through
+  `buildDocument`, which falls back to `templateDoc` when the key is not a built-in. `logGenerated` is called by
+  `/api/docs`, `/reports/print` and `/api/files`.
+
 ## Payroll rules (src/lib/payroll/engine.ts)
 
 1. Paid days = worked + weekly offs + paid holidays + leave (CL+SL+EL, or Paid_Leave_Days in the old file), capped at days in month.

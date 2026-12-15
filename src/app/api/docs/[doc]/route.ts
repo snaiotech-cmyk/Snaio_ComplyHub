@@ -7,6 +7,7 @@ import { buildDocument, PACK_DOCS, type DocRequest } from "@/lib/registers/load"
 import { safeFile } from "@/lib/registers/model";
 import { renderPdf } from "@/lib/registers/render-pdf";
 import { renderXlsx } from "@/lib/registers/render-xlsx";
+import { logGenerated } from "@/lib/services/statutory";
 import { markTaskForPeriods } from "@/lib/services/tasks";
 
 export const dynamic = "force-dynamic";
@@ -43,6 +44,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ doc: str
       zip.file(`${r.model.fileName}.${format}`, format === "pdf" ? await renderPdf(r.model) : await renderXlsx(r.model));
     }
     await markTaskForPeriods(db, u.tenantId, periodIds, "registers", u.name);
+    await logGenerated(db, { id: u.id, name: u.name, tenantId: u.tenantId }, { docKey: "pack", title: `All registers (${PACK_DOCS.length} documents)`, format: "zip", periodIds, query: { periods: q.periods, format } });
     const body = await zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });
     return send(`${safeFile(`registers-${q.periods?.split(",").length ?? 0}-site-months`)}.zip`, body, TYPES.zip);
   }
@@ -51,5 +53,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ doc: str
   if ("error" in r) return new Response(r.error, { status: r.error === "Unknown document." ? 404 : 400 });
   const body = format === "pdf" ? await renderPdf(r.model) : await renderXlsx(r.model);
   if (r.periodIds.length) await markTaskForPeriods(db, u.tenantId, r.periodIds, "registers", u.name);
+  await logGenerated(db, { id: u.id, name: u.name, tenantId: u.tenantId }, {
+    docKey: doc, title: r.model.title, formNo: r.model.sections[0]?.formNo, format, periodIds: r.periodIds, query: { ...base, scopeSites: undefined } as Record<string, string | undefined>,
+    label: r.periodIds.length ? undefined : r.model.fileName.replace(`${doc}-`, ""),
+  });
   return send(`${r.model.fileName}.${format}`, body, TYPES[format]);
 }

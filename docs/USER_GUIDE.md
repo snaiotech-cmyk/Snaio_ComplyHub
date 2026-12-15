@@ -99,6 +99,29 @@ Your logo (Settings > Company profile) prints on every register, return, wage sl
 
 Need more? Buy another licence of your plan (every limit doubles), add-ons one at a time (a login, a site, or employees in bands of 10), or a package of add-ons at a discount. Standard has no add-ons: buy another Standard licence or move to Professional. Contact us to add them.
 
+## Statutory: acts and documents
+
+*Statutory > Acts and documents* lists every act your company follows, grouped by state. The first time it opens you
+get the Tamil Nadu starting set: 12 acts and 32 documents (CLRA, Minimum Wages, Payment of Wages, EPF, ESI, Bonus,
+Gratuity, Maternity Benefit, Equal Remuneration, TN Shops and Establishments, TN National and Festival Holidays, TN
+Labour Welfare Fund). **Every act and form number starts "not verified"** until your compliance expert checks it.
+
+- Open an act to read what it covers and who it applies to, and see its documents: form number, rule, how often and
+  when it is due.
+- Open a document, tick the site-months and view, print, or download it as PDF or Excel. Half-yearly and yearly
+  returns ask for the period. Documents kept outside the app (nomination forms, portal registrations) say how they
+  are kept.
+- *Generated documents* shows everything viewed, printed or downloaded: what, which months and sites, who and when,
+  with links to make it again. Approved months come out the same, because their details were frozen at approval.
+- The Super Admin and head office HR can add an act, add documents to an act, change them, or switch them off. A new
+  register can be made from a template: tick the columns (employee, attendance, wages, deductions, blank signature
+  column), set their order, and choose one page per site-month and a totals row. Documents with special calculations
+  still need the ComplyHub team.
+- When the ComplyHub team adds an act, your Super Admin gets a notification and email, and chooses **Add** or
+  **Not now** at the top of the Statutory page.
+- Site HR and Division Managers see the acts and documents and generate them for their own sites; their history shows
+  their sites only.
+
 ## Reporting a bug
 
 *Report a bug*: say which screen, the priority (High: work stopped or numbers wrong; Medium: something fails but

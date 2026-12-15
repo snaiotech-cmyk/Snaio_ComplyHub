@@ -15,6 +15,7 @@ import { logoutAction } from "../(auth)/actions";
 
 const NAV: NavGroup[] = [
   { title: "Home", items: [{ href: "/dashboard", label: "Dashboard" }, { href: "/sites", label: "Sites (open one)" },{ href: "/guide", label: "Guide map" }, { href: "/setup", label: "Setup wizard" }, { href: "/quick", label: "Quick Generate" }] },
+  { title: "Statutory", items: [{ href: "/statutory", label: "Acts and documents" }, { href: "/statutory/history", label: "Generated documents" }] },
   { title: "Monthly run", items: [
     { href: "/monthly", label: "Monthly run" }, { href: "/r/monthly-inputs", label: "Monthly inputs" },
     { href: "/r/advances", label: "Advances and fines" }, { href: "/compliance", label: "Compliance calendar" },

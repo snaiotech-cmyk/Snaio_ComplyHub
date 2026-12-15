@@ -871,3 +871,80 @@ export const payments = pgTable("payments", {
   createdBy: integer("created_by"),
   createdAt: created(),
 }, (t) => [index("payments_tenant_idx").on(t.tenantId)]);
+
+// ---------------------------------------------------------------- statutory section (acts library)
+
+/**
+ * Acts in use. Rows of the platform tenant are the Developer Admin's central library; a company has its own copy
+ * of each act it added (central_id links it, overridden = the company changed it) plus acts it made itself.
+ */
+export const acts = pgTable("acts", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  code: text("code").notNull(),
+  name: text("name").notNull(),
+  shortName: text("short_name").notNull().default(""),
+  /** the state whose rules and forms apply, or "Central" */
+  stateName: text("state_name").notNull().default("Central"),
+  /** e.g. "Central Act, Tamil Nadu Rules" */
+  level: text("level").notNull().default(""),
+  covers: text("covers").notNull().default(""),
+  appliesTo: text("applies_to").notNull().default(""),
+  verified: boolean("verified").notNull().default(false),
+  active: boolean("active").notNull().default(true),
+  sortOrder: integer("sort_order").notNull().default(0),
+  ...centralCols(),
+  createdAt: created(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("acts_code_uq").on(t.tenantId, t.code)]);
+
+/** Documents under an act: built-in registers, template registers, upload files and documents kept outside the app. */
+export const actDocuments = pgTable("act_documents", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  actId: integer("act_id").notNull().references(() => acts.id, { onDelete: "cascade" }),
+  code: text("code").notNull(),
+  formNo: text("form_no").notNull().default(""),
+  title: text("title").notNull(),
+  ruleRef: text("rule_ref").notNull().default(""),
+  frequency: varchar("frequency", { length: 30 }).notNull().default("Monthly"),
+  due: text("due").notNull().default(""),
+  kind: varchar("kind", { length: 20 }).notNull().default("template"), // builtin | template | file | reference
+  builderKey: text("builder_key"),
+  fileKey: text("file_key"),
+  template: jsonb("template").$type<import("../statutory").DocTemplate | null>(),
+  howTo: text("how_to").notNull().default(""),
+  verified: boolean("verified").notNull().default(false),
+  active: boolean("active").notNull().default(true),
+  sortOrder: integer("sort_order").notNull().default(0),
+  ...centralCols(),
+  createdAt: created(),
+}, (t) => [uniqueIndex("act_documents_code_uq").on(t.tenantId, t.code), index("act_documents_act_idx").on(t.actId)]);
+
+/** A company's answer to a central act: added or "not now". No row = not decided yet (offered). */
+export const actChoices = pgTable("act_choices", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  centralActId: integer("central_act_id").notNull().references(() => acts.id, { onDelete: "cascade" }),
+  choice: varchar("choice", { length: 10 }).notNull(), // added | declined
+  byUser: integer("by_user"),
+  at: created(),
+}, (t) => [uniqueIndex("act_choices_uq").on(t.tenantId, t.centralActId)]);
+
+/** Every document generated (viewed, printed or downloaded): what, for which sites and months, by whom. */
+export const generatedDocs = pgTable("generated_docs", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  userId: integer("user_id"),
+  userName: text("user_name").notNull().default(""),
+  docKey: text("doc_key").notNull(),
+  title: text("title").notNull(),
+  formNo: text("form_no").notNull().default(""),
+  format: varchar("format", { length: 10 }).notNull(), // view | pdf | xlsx | zip | file | csv
+  label: text("label").notNull().default(""),
+  siteIds: jsonb("site_ids").$type<number[]>().notNull().default([]),
+  periodIds: jsonb("period_ids").$type<number[]>().notNull().default([]),
+  /** the query string that makes the same document again */
+  query: text("query").notNull().default(""),
+  createdAt: created(),
+}, (t) => [index("generated_docs_tenant_idx").on(t.tenantId, t.createdAt)]);
