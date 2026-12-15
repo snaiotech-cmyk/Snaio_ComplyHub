@@ -251,3 +251,14 @@ ul.errors { margin: 6px 0 0 18px; padding: 0; }
 .thread .reply.dev { border-left-color: #10b981; background: #f3fbf7; }
 .note-unread { border-left: 4px solid #4f46e5; }
 .bell { text-decoration: none; font-size: 18px; margin-right: 10px; position: relative; }
+
+/* dashboard tabs and the Site HR month progress */
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 14px; }
+.tabs a { padding: 7px 14px; border-radius: 999px; background: #fff; border: 1px solid var(--line, #e5e7eb); color: inherit; text-decoration: none; font-size: 14px; display: inline-flex; gap: 6px; align-items: center; }
+.tabs a:hover { border-color: #4f46e5; }
+.tabs a.on { background: var(--grad); color: #fff; border-color: transparent; }
+.steps { display: flex; gap: 4px; flex-wrap: wrap; }
+.steps .step { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: #eef0f6; color: #64748b; }
+.steps .step.done { background: #10b981; color: #fff; }
+.steps .step.next { background: #fef3c7; color: #92400e; border: 1px dashed #f59e0b; }
+.lines svg { display: block; }

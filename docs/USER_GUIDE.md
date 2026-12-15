@@ -99,6 +99,22 @@ Your logo (Settings > Company profile) prints on every register, return, wage sl
 
 Need more? Buy another licence of your plan (every limit doubles), add-ons one at a time (a login, a site, or employees in bands of 10), or a package of add-ons at a discount. Standard has no add-ons: buy another Standard licence or move to Professional. Contact us to add them.
 
+## Dashboards
+
+The dashboard depends on your role:
+
+- **Super Admin and head office HR**: tabs for *Overview* (tasks, site-wise headcount, trend), *HRMS strategy*
+  (headcount trend, joiners and leavers, attrition, payroll and employer cost, cost-to-company split, cost per site),
+  *Employees* (by site, state, skill, gender and age; missing UAN / ESI / bank / Aadhaar / PAN; client contracts ending),
+  *Statutory* (the month's PF, ESI, PT, LWF and TDS dues, filings done and pending, documents generated), *Licence*
+  (plan, renewal, limits used against allowed, add-ons) and *Alerts* (overdue filings, minimum wage problems, licences
+  and contracts ending, limits nearly used, missing details, items not verified).
+- **Division Manager**: the same tabs for the division's sites, plus the sites side by side.
+- **Site HR**: one simple page for their sites: workers, the month's progress (opened, attendance, payroll, approved,
+  locked), the month's registers to download, and what needs attention.
+
+The charts show the latest wage month with payroll (last month, or this month if it was run early) and the 11 before it.
+
 ## Statutory: acts and documents
 
 *Statutory > Acts and documents* lists every act your company follows, grouped by state. The first time it opens you

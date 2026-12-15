@@ -79,6 +79,13 @@ same whether or not the email exists.
   Documents get `scopeSites` from the server, never from the URL. A new screen open to scoped roles must do the same.
 - Users and divisions: `src/lib/services/users.ts`. Tests: `tests/roles-sites.test.ts`.
 
+### Dashboards
+
+`src/lib/insights.ts` (pure: wage months, age bands, attrition, `buildAlerts`) and `services/insights.ts`
+(`strategy`, `people`, `statutoryDash`, `licenceDash`, all scoped by site ids). `/dashboard?tab=` picks the panel
+(`app/(app)/dashboard/panels.tsx`); the Site HR always gets `SiteHrHome`. Charts are CSS / SVG in
+`components/charts.tsx` (no chart library).
+
 ### Statutory section (acts library)
 
 - `src/lib/statutory.ts` (pure): document kinds (builtin, template, file, reference), the template column catalogue
