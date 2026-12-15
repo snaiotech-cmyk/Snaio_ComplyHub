@@ -55,9 +55,38 @@ export const PRICE_UNITS: { value: PriceUnit; label: string }[] = [
   { value: "employees", label: "Number of employees" },
 ];
 export interface PriceBand { from: number; to: number | null; monthly: number; yearly: number }
-export interface Limits { users?: number | null; sites?: number | null; employees?: number | null }
+
+/**
+ * What a licence allows. Logins are counted by kind: admin logins (Super Admin, head office HR, viewer),
+ * Site HR logins and Division Manager logins.
+ */
+export interface Limits { users?: number | null; siteHrs?: number | null; divisionManagers?: number | null; sites?: number | null; employees?: number | null }
 export type LimitKey = keyof Limits;
-export const LIMIT_LABELS: Record<LimitKey, string> = { users: "Users", sites: "Sites", employees: "Active employees" };
+export const LIMIT_KEYS: LimitKey[] = ["users", "siteHrs", "divisionManagers", "sites", "employees"];
+export const LIMIT_LABELS: Record<LimitKey, string> = {
+  users: "Admin logins (Super Admin, head office HR, viewer)", siteHrs: "Site HR logins", divisionManagers: "Division Manager logins", sites: "Sites", employees: "Active employees",
+};
+/** The same, for sentences ("allows 3 Site HR logins"). */
+export const LIMIT_WORDS: Record<LimitKey, string> = { users: "admin logins", siteHrs: "Site HR logins", divisionManagers: "Division Manager logins", sites: "sites", employees: "active employees" };
+export const NO_LIMITS: Required<Limits> = { users: null, siteHrs: null, divisionManagers: null, sites: null, employees: null };
+/** The limit a new login of this role counts against. */
+export const limitForRole = (role: string): LimitKey => (role === "sitehr" ? "siteHrs" : role === "division" ? "divisionManagers" : "users");
+
+/** Employees are sold in bands of 10 (1–10, 11–20 …); everything else one at a time. */
+export const EMPLOYEE_BAND = 10;
+export const unitSize = (k: LimitKey) => (k === "employees" ? EMPLOYEE_BAND : 1);
+export const ADDON_LABELS: Record<LimitKey, string> = {
+  users: "Extra admin login", siteHrs: "Extra Site HR login", divisionManagers: "Extra Division Manager login", sites: "Extra site", employees: `Extra ${EMPLOYEE_BAND} employees (one band)`,
+};
+export interface UnitPrice { monthly: number; yearly: number }
+/** Add-ons sold with a plan and the price of one (employees: one band of 10). A missing key = not sold with this plan. */
+export type AddonPrices = Partial<Record<LimitKey, UnitPrice>>;
+/** Extra units: logins, sites, employees (employees as a number of employees, a whole number of bands). */
+export type Units = Partial<Record<LimitKey, number>>;
+
+/** A ready-made bundle of add-ons (for example 5 sites + 50 employees) sold at a discount. */
+export interface AddonPackage { code: string; name: string; description: string; items: Units; discountPct: number; plans: string[]; active: boolean }
+export interface PackageRef { code: string; count: number }
 
 export interface PlanDef {
   code: string;
@@ -67,33 +96,142 @@ export interface PlanDef {
   limits: Limits;
   priceUnit: PriceUnit;
   priceBands: PriceBand[];
+  addonPrices?: AddonPrices;
 }
 
 const BASIC = ["quick", "pdf"];
 const STANDARD = [...BASIC, "excel", "registers", "returns", "clm", "masters", "payroll", "statutory-files", "joining", "exits", "audit-log"];
 const PROFESSIONAL = [...STANDARD, "site-access", "daily-attendance", "shifts", "approvals", "biometric", "report-builder", "whatsapp"];
 const ENTERPRISE = [...PROFESSIONAL, "divisions", "employee-portal", "mobile-checkin", "auditor-portal", "sso", "api"];
+const one = [{ from: 1, to: null, monthly: 0, yearly: 0 }];
+const zero = { monthly: 0, yearly: 0 };
 
-/** Built-in plans. Prices are 0 until the Super Admin sets them on the Plans screen. */
+/**
+ * Built-in plans, per licence. A company can buy more than one licence (limits multiply) and add-ons.
+ * Prices are 0 until the Developer Admin sets them on the Plans screen.
+ */
 export const SYSTEM_PLANS: PlanDef[] = [
   { code: "basic", name: "Basic", description: "Compliance documents as PDF from one uploaded sheet. Nothing is stored.", features: BASIC,
-    limits: { users: 1 }, priceUnit: "licence", priceBands: [{ from: 1, to: null, monthly: 0, yearly: 0 }] },
-  { code: "standard", name: "Standard", description: "Employee data stored in the system, payroll, statutory files and every compliance document.", features: STANDARD,
-    limits: { users: 3 }, priceUnit: "licence", priceBands: [{ from: 1, to: null, monthly: 0, yearly: 0 }] },
-  { code: "professional", name: "Professional", description: "Standard plus site HRs who enter daily data for their sites, with one manager over all sites.", features: PROFESSIONAL,
-    limits: {}, priceUnit: "sites", priceBands: [{ from: 1, to: 5, monthly: 0, yearly: 0 }, { from: 6, to: 10, monthly: 0, yearly: 0 }, { from: 11, to: null, monthly: 0, yearly: 0 }] },
-  { code: "enterprise", name: "Enterprise", description: "Professional plus a portal for every employee: check-in, payslips, leave and self-service.", features: ENTERPRISE,
-    limits: {}, priceUnit: "employees", priceBands: [{ from: 1, to: 10, monthly: 0, yearly: 0 }, { from: 11, to: 20, monthly: 0, yearly: 0 }, { from: 21, to: 30, monthly: 0, yearly: 0 }, { from: 31, to: null, monthly: 0, yearly: 0 }] },
+    limits: { users: 1, siteHrs: 0, divisionManagers: 0 }, priceUnit: "licence", priceBands: one, addonPrices: {} },
+  { code: "standard", name: "Standard", description: "One admin login, up to 3 sites: employee master, monthly template upload, payroll, statutory files and every compliance document.", features: STANDARD,
+    limits: { users: 1, siteHrs: 0, divisionManagers: 0, sites: 3 }, priceUnit: "licence", priceBands: one, addonPrices: {} },
+  { code: "professional", name: "Professional", description: "Standard plus up to 5 sites and 3 Site HR logins who enter daily data for their sites; one button runs the month.", features: PROFESSIONAL,
+    limits: { users: 1, siteHrs: 3, divisionManagers: 0, sites: 5 }, priceUnit: "licence", priceBands: one, addonPrices: { users: zero, siteHrs: zero, sites: zero } },
+  { code: "enterprise", name: "Enterprise", description: "Professional plus 10 sites, 10 Site HR logins, 2 Division Managers and 100 employees with their own portal and check-in.", features: ENTERPRISE,
+    limits: { users: 1, siteHrs: 10, divisionManagers: 2, sites: 10, employees: 100 }, priceUnit: "licence", priceBands: one,
+    addonPrices: { users: zero, siteHrs: zero, divisionManagers: zero, sites: zero, employees: zero } },
+];
+
+/** Built-in package: editable by the Developer Admin. */
+export const SYSTEM_PACKAGES: AddonPackage[] = [
+  { code: "growth-5-50", name: "Growth pack: 5 sites + 50 employees", description: "5 extra sites and 50 extra employees at 10% off the add-on prices.", items: { sites: 5, employees: 50 }, discountPct: 10, plans: ["enterprise"], active: true },
 ];
 
 /** A company's plan settings, as stored on the tenant. */
 export interface TenantPlan {
   planCode: string;
   billingCycle: "monthly" | "yearly";
+  /** Licences bought (licence plans), or sites / employees bought (banded plans). */
   quantity: number;
   featuresOn: string[];
   featuresOff: string[];
   limitsOverride: Limits;
+  addons?: Units;
+  packages?: PackageRef[];
+}
+
+/** Extra units from single add-ons and packages. */
+export function extraUnits(t: Pick<TenantPlan, "addons" | "packages">, pkgs: AddonPackage[]): Record<LimitKey, number> {
+  const out = { users: 0, siteHrs: 0, divisionManagers: 0, sites: 0, employees: 0 };
+  for (const k of LIMIT_KEYS) out[k] += Math.max(0, t.addons?.[k] ?? 0);
+  for (const r of t.packages ?? []) {
+    const p = pkgs.find((x) => x.code === r.code);
+    if (p) for (const k of LIMIT_KEYS) out[k] += (p.items[k] ?? 0) * Math.max(0, r.count);
+  }
+  return out;
+}
+
+/** List price of one package: its add-ons at the plan's prices (null when the plan does not sell one of them). */
+export function packageListPrice(p: Pick<AddonPackage, "items">, plan: Pick<PlanDef, "addonPrices">, cycle: "monthly" | "yearly"): number | null {
+  let sum = 0;
+  for (const k of LIMIT_KEYS) {
+    const n = p.items[k] ?? 0;
+    if (!n) continue;
+    const price = plan.addonPrices?.[k];
+    if (!price) return null;
+    sum += (n / unitSize(k)) * price[cycle];
+  }
+  return sum;
+}
+export const packageNetPrice = (list: number, discountPct: number) => Math.round(list * (1 - discountPct / 100));
+
+/** Why a package cannot be sold with a plan, or null. */
+export function packageProblem(p: AddonPackage, plan: Pick<PlanDef, "code" | "addonPrices">): string | null {
+  if (!p.active) return `${p.name} is no longer sold.`;
+  if (p.plans.length && !p.plans.includes(plan.code)) return `${p.name} is not sold with this plan.`;
+  for (const k of LIMIT_KEYS) if ((p.items[k] ?? 0) > 0 && !plan.addonPrices?.[k]) return `${p.name} has ${ADDON_LABELS[k].toLowerCase()}, which this plan does not sell.`;
+  return null;
+}
+
+export interface QuoteLine { label: string; qty: number; unit: number | null; amount: number | null }
+
+/** The price of one billing cycle, line by line: licences, single add-ons, packages (after their discount). */
+export function quote(plan: PlanDef, t: Pick<TenantPlan, "billingCycle" | "quantity" | "addons" | "packages">, pkgs: AddonPackage[]): { lines: QuoteLine[]; total: number | null } {
+  const cycle = t.billingCycle;
+  const lines: QuoteLine[] = [];
+  const base = priceFor(plan, cycle, t.quantity);
+  if (plan.priceUnit === "licence") {
+    const q = Math.max(1, t.quantity || 1);
+    lines.push({ label: `${plan.name} licence`, qty: q, unit: base.amount, amount: base.amount == null ? null : base.amount * q });
+  } else {
+    lines.push({ label: `${plan.name} (${base.quantity} ${plan.priceUnit})`, qty: 1, unit: base.amount, amount: base.amount });
+  }
+  for (const k of LIMIT_KEYS) {
+    const units = t.addons?.[k] ?? 0;
+    if (units <= 0) continue;
+    const n = units / unitSize(k);
+    const price = plan.addonPrices?.[k];
+    lines.push({ label: ADDON_LABELS[k], qty: n, unit: price ? price[cycle] : null, amount: price ? price[cycle] * n : null });
+  }
+  for (const r of t.packages ?? []) {
+    if (r.count <= 0) continue;
+    const p = pkgs.find((x) => x.code === r.code);
+    const list = p ? packageListPrice(p, plan, cycle) : null;
+    const net = p && list != null ? packageNetPrice(list, p.discountPct) : null;
+    lines.push({ label: p ? `${p.name} (${p.discountPct}% off)` : r.code, qty: r.count, unit: net, amount: net == null ? null : net * r.count });
+  }
+  const total = lines.some((l) => l.amount == null) ? null : lines.reduce((s, l) => s + (l.amount ?? 0), 0);
+  return { lines, total };
+}
+
+/** Checks a company's add-ons: whole numbers, employees in whole bands, only what the plan sells. */
+export function addonProblems(plan: Pick<PlanDef, "name" | "addonPrices">, addons: Units): string[] {
+  const errs: string[] = [];
+  for (const k of LIMIT_KEYS) {
+    const v = addons[k];
+    if (v == null || v === 0) continue;
+    if (!(Number.isInteger(v) && v > 0)) errs.push(`${ADDON_LABELS[k]}: a whole number.`);
+    else if (v % unitSize(k)) errs.push(`Employees are added in bands of ${EMPLOYEE_BAND} (10, 20, 30 …).`);
+    else if (!plan.addonPrices?.[k]) errs.push(`The ${plan.name} plan does not sell ${ADDON_LABELS[k].toLowerCase()}. Move to a bigger plan or buy another licence.`);
+  }
+  return errs;
+}
+
+/** Checks a package before it is saved. */
+export function validatePackage(p: AddonPackage): string[] {
+  const errs: string[] = [];
+  if (!/^[a-z0-9][a-z0-9-]{1,30}$/.test(p.code)) errs.push("Code: 2-31 small letters, digits or dashes.");
+  if (!p.name.trim()) errs.push("Name is required.");
+  if (!(p.discountPct >= 0 && p.discountPct <= 100)) errs.push("Discount must be between 0 and 100%.");
+  let any = false;
+  for (const k of LIMIT_KEYS) {
+    const v = p.items[k] ?? 0;
+    if (!(Number.isInteger(v) && v >= 0)) errs.push(`${LIMIT_LABELS[k]}: a whole number.`);
+    else if (v % unitSize(k)) errs.push(`Employees are added in bands of ${EMPLOYEE_BAND}.`);
+    if (v > 0) any = true;
+  }
+  if (!any) errs.push("Put at least one add-on in the package.");
+  return errs;
 }
 
 /** Features the company can use. */
@@ -104,10 +242,22 @@ export function effectiveFeatures(plan: Pick<PlanDef, "features"> | null, t: Pic
   return FEATURES.map((f) => f.key).filter((k) => set.has(k));
 }
 
-/** Limits that apply: plan limits, then the plan's priced unit capped at the quantity bought, then company overrides. null = no limit. */
-export function effectiveLimits(plan: Pick<PlanDef, "limits" | "priceUnit"> | null, t: Pick<TenantPlan, "quantity" | "limitsOverride">): Required<Limits> {
-  const out: Required<Limits> = { users: null, sites: null, employees: null, ...(plan?.limits ?? {}) } as Required<Limits>;
-  if (plan && plan.priceUnit !== "licence" && t.quantity > 0) out[plan.priceUnit] = t.quantity;
+/**
+ * Limits that apply. null = no limit.
+ * 1. the plan's limits, times the licences bought (licence plans), or the priced unit = the quantity bought (banded plans);
+ * 2. plus single add-ons and packages (only where there is a limit);
+ * 3. then the Developer Admin's overrides for this company.
+ */
+export function effectiveLimits(
+  plan: Pick<PlanDef, "limits" | "priceUnit"> | null, t: Pick<TenantPlan, "quantity" | "limitsOverride" | "addons" | "packages">, pkgs: AddonPackage[] = [],
+): Required<Limits> {
+  const out: Required<Limits> = { ...NO_LIMITS };
+  for (const k of LIMIT_KEYS) { const v = plan?.limits?.[k]; if (v !== undefined) out[k] = v; }
+  const q = Math.max(1, t.quantity || 1);
+  if (plan && plan.priceUnit === "licence") { for (const k of LIMIT_KEYS) if (out[k] != null) out[k] = out[k]! * q; }
+  else if (plan) out[plan.priceUnit as "sites" | "employees"] = q;
+  const extra = extraUnits(t, pkgs);
+  for (const k of LIMIT_KEYS) if (out[k] != null) out[k] = out[k]! + extra[k];
   for (const [k, v] of Object.entries(t.limitsOverride ?? {})) if (k in out && v !== undefined) out[k as LimitKey] = v;
   return out;
 }
@@ -149,6 +299,7 @@ export function validatePlan(p: PlanDef): string[] {
   });
   if (bands.length && bands[0].from !== 1) errs.push("The first band must start at 1.");
   for (const [k, v] of Object.entries(p.limits)) if (v != null && !(Number.isInteger(v) && v >= 0)) errs.push(`Limit ${k} must be a whole number.`);
+  for (const [k, v] of Object.entries(p.addonPrices ?? {})) if (!v || !(v.monthly >= 0 && v.yearly >= 0)) errs.push(`Add-on price for ${k} cannot be negative.`);
   return errs;
 }
 
@@ -164,6 +315,7 @@ export function featureForPath(path: string): string | null {
     [/^\/reports(\/|$)/, "registers"],
     [/^\/settings\/audit(\/|$)/, "audit-log"],
     [/^\/settings\/divisions(\/|$)/, "divisions"],
+    // /settings/licence, /settings/account, /settings/users: always open
     [/^\/(setup|data-health|r|sites)(\/|$)/, "masters"],
   ];
   return rules.find(([re]) => re.test(p))?.[1] ?? null;

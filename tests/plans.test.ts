@@ -1,7 +1,8 @@
 /** Plan rules (pure): features, limits, price bands, licence extension, plan checks, which screen needs what. */
 import { describe, expect, it } from "vitest";
 import {
-  effectiveFeatures, effectiveLimits, extendByCycle, FEATURES, featureForPath, featureForResource, featuresForDoc, priceFor, SYSTEM_PLANS, validatePlan, type PlanDef,
+  addonProblems, effectiveFeatures, effectiveLimits, extendByCycle, FEATURES, featureForPath, featureForResource, featuresForDoc, limitForRole, packageListPrice, packageNetPrice,
+  packageProblem, priceFor, quote, SYSTEM_PACKAGES, SYSTEM_PLANS, validatePackage, validatePlan, type PlanDef,
 } from "@/lib/plans";
 
 const plan = (code: string) => SYSTEM_PLANS.find((p) => p.code === code)!;
@@ -20,9 +21,7 @@ describe("plan catalogue", () => {
     for (const f of ["excel", "masters", "payroll", "registers", "returns", "clm", "statutory-files", "joining"]) expect(plan("standard").features).toContain(f);
     expect(plan("professional").features).toContain("site-access");
     expect(plan("enterprise").features).toContain("employee-portal");
-    expect(plan("professional").priceUnit).toBe("sites");
-    expect(plan("enterprise").priceUnit).toBe("employees");
-    expect(plan("basic").priceUnit).toBe("licence");
+    for (const p of SYSTEM_PLANS) expect(p.priceUnit).toBe("licence");
   });
 });
 
@@ -36,17 +35,29 @@ describe("what a company can use", () => {
     expect(effectiveFeatures(null, { featuresOn: ["quick"], featuresOff: [] })).toEqual(["quick"]);
   });
 
-  it("limits: plan limits, the bought quantity for banded plans, then company overrides", () => {
-    expect(effectiveLimits(plan("standard"), { quantity: 1, limitsOverride: {} })).toEqual({ users: 3, sites: null, employees: null });
-    expect(effectiveLimits(plan("professional"), { quantity: 5, limitsOverride: {} }).sites).toBe(5);
-    expect(effectiveLimits(plan("enterprise"), { quantity: 250, limitsOverride: {} }).employees).toBe(250);
+  it("limits per licence: Standard 1 admin and 3 sites, Professional 5 sites and 3 Site HRs, Enterprise 10/10/2/100", () => {
+    expect(effectiveLimits(plan("standard"), { quantity: 1, limitsOverride: {} })).toEqual({ users: 1, siteHrs: 0, divisionManagers: 0, sites: 3, employees: null });
+    expect(effectiveLimits(plan("professional"), { quantity: 1, limitsOverride: {} })).toEqual({ users: 1, siteHrs: 3, divisionManagers: 0, sites: 5, employees: null });
+    expect(effectiveLimits(plan("enterprise"), { quantity: 1, limitsOverride: {} })).toEqual({ users: 1, siteHrs: 10, divisionManagers: 2, sites: 10, employees: 100 });
+  });
+
+  it("more licences multiply the limits; add-ons and packages add to them; overrides win", () => {
+    expect(effectiveLimits(plan("standard"), { quantity: 2, limitsOverride: {} }).sites).toBe(6);
+    const pkg = { ...SYSTEM_PACKAGES[0] };
+    const l = effectiveLimits(plan("enterprise"), { quantity: 1, limitsOverride: {}, addons: { sites: 2, employees: 30, siteHrs: 1 }, packages: [{ code: pkg.code, count: 2 }] }, [pkg]);
+    expect(l).toEqual({ users: 1, siteHrs: 11, divisionManagers: 2, sites: 10 + 2 + 10, employees: 100 + 30 + 100 });
+    // no limit stays no limit
+    expect(effectiveLimits(plan("professional"), { quantity: 1, limitsOverride: {}, addons: { employees: 10 } }).employees).toBeNull();
     const o = effectiveLimits(plan("standard"), { quantity: 1, limitsOverride: { users: null, employees: 40 } });
-    expect(o).toEqual({ users: null, sites: null, employees: 40 });
+    expect(o).toMatchObject({ users: null, sites: 3, employees: 40 });
+    expect(limitForRole("sitehr")).toBe("siteHrs");
+    expect(limitForRole("division")).toBe("divisionManagers");
+    expect(limitForRole("hr")).toBe("users");
   });
 });
 
 describe("prices", () => {
-  const ent: PlanDef = { ...plan("enterprise"), priceBands: [{ from: 1, to: 10, monthly: 1000, yearly: 10000 }, { from: 11, to: 20, monthly: 1800, yearly: 18000 }, { from: 21, to: null, monthly: 2500, yearly: 25000 }] };
+  const ent: PlanDef = { ...plan("enterprise"), priceUnit: "employees", priceBands: [{ from: 1, to: 10, monthly: 1000, yearly: 10000 }, { from: 11, to: 20, monthly: 1800, yearly: 18000 }, { from: 21, to: null, monthly: 2500, yearly: 25000 }] };
   it("picks the band the quantity falls in", () => {
     expect(priceFor(ent, "monthly", 1).amount).toBe(1000);
     expect(priceFor(ent, "monthly", 10).amount).toBe(1000);
@@ -54,9 +65,36 @@ describe("prices", () => {
     expect(priceFor(ent, "yearly", 5000).amount).toBe(25000);
     expect(priceFor(ent, "monthly", 0).quantity).toBe(1);
   });
-  it("one-licence plans ignore the quantity", () => {
+  it("one-licence plans: the band price is per licence", () => {
     const std: PlanDef = { ...plan("standard"), priceBands: [{ from: 1, to: null, monthly: 2000, yearly: 20000 }] };
     expect(priceFor(std, "yearly", 999)).toMatchObject({ amount: 20000, quantity: 1 });
+    expect(quote(std, { billingCycle: "yearly", quantity: 2 }, []).total).toBe(40000);
+  });
+  it("adds single add-ons (employees per band of 10) and packages less their discount", () => {
+    const ent: PlanDef = {
+      ...plan("enterprise"), priceBands: [{ from: 1, to: null, monthly: 5000, yearly: 50000 }],
+      addonPrices: { users: { monthly: 300, yearly: 3000 }, siteHrs: { monthly: 400, yearly: 4000 }, divisionManagers: { monthly: 600, yearly: 6000 }, sites: { monthly: 500, yearly: 5000 }, employees: { monthly: 200, yearly: 2000 } },
+    };
+    const pkg = SYSTEM_PACKAGES[0]; // 5 sites + 50 employees, 10% off
+    expect(packageListPrice(pkg, ent, "yearly")).toBe(5 * 5000 + 5 * 2000);
+    const q = quote(ent, { billingCycle: "yearly", quantity: 1, addons: { sites: 2, employees: 20 }, packages: [{ code: pkg.code, count: 1 }] }, [pkg]);
+    expect(q.lines.map((l) => [l.qty, l.amount])).toEqual([[1, 50000], [2, 10000], [2, 4000], [1, packageNetPrice(35000, 10)]]);
+    expect(q.total).toBe(50000 + 10000 + 4000 + 31500);
+    // an add-on the plan does not sell has no price: the total is unknown
+    expect(quote({ ...ent, addonPrices: {} }, { billingCycle: "yearly", quantity: 1, addons: { sites: 1 } }, []).total).toBeNull();
+  });
+  it("checks add-ons and packages", () => {
+    expect(addonProblems(plan("enterprise"), { employees: 25 }).join()).toMatch(/bands of 10/);
+    expect(addonProblems(plan("standard"), { sites: 1 }).join()).toMatch(/does not sell/);
+    expect(addonProblems(plan("professional"), { sites: 2, siteHrs: 1 })).toEqual([]);
+    expect(addonProblems(plan("professional"), { divisionManagers: 1 }).join()).toMatch(/does not sell/);
+    expect(packageProblem(SYSTEM_PACKAGES[0], plan("enterprise"))).toBeNull();
+    expect(packageProblem(SYSTEM_PACKAGES[0], plan("professional"))).toMatch(/not sold with this plan/);
+    expect(packageProblem({ ...SYSTEM_PACKAGES[0], plans: [] }, plan("professional"))).toMatch(/does not sell/);
+    expect(validatePackage(SYSTEM_PACKAGES[0])).toEqual([]);
+    expect(validatePackage({ ...SYSTEM_PACKAGES[0], items: {} }).join()).toMatch(/at least one/);
+    expect(validatePackage({ ...SYSTEM_PACKAGES[0], items: { employees: 15 } }).join()).toMatch(/bands of 10/);
+    expect(validatePackage({ ...SYSTEM_PACKAGES[0], discountPct: 120 }).join()).toMatch(/between 0 and 100/);
   });
 });
 

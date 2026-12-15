@@ -12,6 +12,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         <div className="company">Super admin<br />{u.email}</div>
         <Link href="/admin">Companies</Link>
         <Link href="/admin/plans">Plans</Link>
+        <Link href="/admin/packages">Add-on packages</Link>
         <Link href="/admin/masters">Central masters</Link>
         <Link href="/admin/bugs">Bug reports</Link>
         <form action={logoutAction} style={{ padding: "10px" }}><button className="btn secondary small">Sign out</button></form>

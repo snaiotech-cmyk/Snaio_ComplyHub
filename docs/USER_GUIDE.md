@@ -95,7 +95,9 @@ Your logo (Settings > Company profile) prints on every register, return, wage sl
 
 ## Your plan
 
-*Settings > Licence* shows your plan, the free month end, the licence end, the limits (how many users, sites or employees you use and are allowed) and which features your plan has. Pages outside your plan are not in the menu; if you open one, this page tells you which feature is missing. Contact us to add a feature or move to a bigger plan.
+*Settings > Licence* shows your plan, the free month end, the licence end, your licences, add-ons and packages, the price line by line, the limits (how many admin logins, Site HR logins, Division Managers, sites and employees you use and are allowed) and which features your plan has. Pages outside your plan are not in the menu; if you open one, this page tells you which feature is missing.
+
+Need more? Buy another licence of your plan (every limit doubles), add-ons one at a time (a login, a site, or employees in bands of 10), or a package of add-ons at a discount. Standard has no add-ons: buy another Standard licence or move to Professional. Contact us to add them.
 
 ## Reporting a bug
 

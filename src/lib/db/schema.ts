@@ -7,6 +7,7 @@ import { sql } from "drizzle-orm";
 import {
   boolean, date, index, integer, jsonb, numeric, pgTable, serial, text, timestamp, uniqueIndex, varchar,
 } from "drizzle-orm/pg-core";
+import type { AddonPrices, Limits, PackageRef, Units } from "../plans";
 
 const money = (name: string) => numeric(name, { precision: 14, scale: 2, mode: "number" }).notNull().default(0);
 const dec = (name: string) => numeric(name, { precision: 10, scale: 2, mode: "number" }).notNull().default(0);
@@ -34,7 +35,10 @@ export const tenants = pgTable("tenants", {
   quantity: integer("quantity").notNull().default(1),
   featuresOn: jsonb("features_on").$type<string[]>().notNull().default([]),
   featuresOff: jsonb("features_off").$type<string[]>().notNull().default([]),
-  limitsOverride: jsonb("limits_override").$type<{ users?: number | null; sites?: number | null; employees?: number | null }>().notNull().default({}),
+  limitsOverride: jsonb("limits_override").$type<Limits>().notNull().default({}),
+  /** Add-ons bought one at a time (employees as a number of employees, whole bands of 10) and packages bought. */
+  addons: jsonb("addons").$type<Units>().notNull().default({}),
+  packages: jsonb("packages").$type<PackageRef[]>().notNull().default([]),
   /** Price agreed with this company for one billing cycle; null = the plan's band price. */
   agreedPrice: numeric("agreed_price", { precision: 14, scale: 2, mode: "number" }),
   createdAt: created(),
@@ -48,8 +52,10 @@ export const plans = pgTable("plans", {
   description: text("description").notNull().default(""),
   isSystem: boolean("is_system").notNull().default(false),
   features: jsonb("features").$type<string[]>().notNull().default([]),
-  limits: jsonb("limits").$type<{ users?: number | null; sites?: number | null; employees?: number | null }>().notNull().default({}),
+  limits: jsonb("limits").$type<Limits>().notNull().default({}),
   priceUnit: varchar("price_unit", { length: 20 }).notNull().default("licence"), // licence | sites | employees
+  /** Add-ons sold with this plan and the price of one (employees: one band of 10). */
+  addonPrices: jsonb("addon_prices").$type<AddonPrices>().notNull().default({}),
   priceBands: jsonb("price_bands").$type<{ from: number; to: number | null; monthly: number; yearly: number }[]>().notNull().default([]),
   /** Offered at sign-up (custom plans for one customer usually are not). */
   public: boolean("public").notNull().default(true),
@@ -57,6 +63,20 @@ export const plans = pgTable("plans", {
   sortOrder: integer("sort_order").notNull().default(100),
   createdAt: created(),
 }, (t) => [uniqueIndex("plans_code_uq").on(t.code)]);
+
+/** Add-on packages (for example 5 sites + 50 employees at 10% off), kept by the Developer Admin. */
+export const addonPackages = pgTable("addon_packages", {
+  id: serial("id").primaryKey(),
+  code: varchar("code", { length: 40 }).notNull(),
+  name: text("name").notNull(),
+  description: text("description").notNull().default(""),
+  items: jsonb("items").$type<Units>().notNull().default({}),
+  discountPct: numeric("discount_pct", { precision: 5, scale: 2, mode: "number" }).notNull().default(0),
+  /** Plans it is sold with; empty = any plan that sells every add-on in it. */
+  plans: jsonb("plans").$type<string[]>().notNull().default([]),
+  active: boolean("active").notNull().default(true),
+  createdAt: created(),
+}, (t) => [uniqueIndex("addon_packages_code_uq").on(t.code)]);
 
 /** Central master rows copied into companies carry central_id; a company edit sets overridden so publishing skips it. */
 const centralCols = () => ({

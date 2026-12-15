@@ -225,3 +225,7 @@ ul.errors { margin: 6px 0 0 18px; padding: 0; }
 /* tick lists (sites for a Site HR, sites of a division) */
 .checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 16px; margin: 8px 0; }
 .checks .check { padding-top: 0; font-weight: normal; }
+
+/* plan picker preview (Developer Admin) */
+.plan-preview { margin-top: 6px; padding: 8px 10px; background: #f6f8fb; border: 1px solid #e3e8ef; border-radius: 8px; }
+.plan-preview p { margin: 3px 0; }

@@ -8,10 +8,10 @@ import { cache } from "react";
 import { getDb } from "./db";
 import { auditLog, divisionSites, plans, sessions, sites, tenants, userSites, users } from "./db/schema";
 import { licenceState } from "./licence";
-import { effectiveFeatures, effectiveLimits, SYSTEM_PLANS, type Limits } from "./plans";
+import { effectiveFeatures, effectiveLimits, NO_LIMITS, SYSTEM_PLANS, type Limits } from "./plans";
 import { canManageMasters, effectiveSites, isScopedRole, roleAllowsPath, scopedBlock, type CompanyRole } from "./roles";
 import { SITE_COOKIE } from "./site-context";
-import { notInPlan, tenantPlanOf, toPlanDef } from "./services/plans";
+import { listPackages, notInPlan, tenantPlanOf, toPlanDef } from "./services/plans";
 
 const COOKIE = "ch_session";
 const SESSION_DAYS = 7;
@@ -149,7 +149,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     siteIds: effectiveSites(allowed, current),
     planName: plan?.name ?? null,
     features: tp ? effectiveFeatures(plan, tp) : [],
-    limits: tp ? effectiveLimits(plan, tp) : { users: null, sites: null, employees: null },
+    limits: tp ? effectiveLimits(plan, tp, tp.packages?.length ? await listPackages(db, tp.packages.map((p) => p.code)) : []) : NO_LIMITS,
     id: row.u.id,
     tenantId: row.u.tenantId,
     email: row.u.email,

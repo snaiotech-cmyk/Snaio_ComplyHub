@@ -7,6 +7,8 @@ import { getDb } from "@/lib/db";
 import { sites } from "@/lib/db/schema";
 import { creatableRoles, roleLabel } from "@/lib/roles";
 import { addUser, listDivisions, listUsers, setUserScope, toggleUser, type Actor } from "@/lib/services/users";
+import { LIMIT_WORDS, type LimitKey } from "@/lib/plans";
+import { usage } from "@/lib/services/plans";
 
 export const metadata = { title: "Users" };
 const back = (k: "ok" | "err", m: string) => redirect(`/settings/users?${k}=${encodeURIComponent(m)}`);
@@ -67,6 +69,10 @@ export default async function UsersPage({ searchParams }: { searchParams: SP }) 
   const siteList = await db.select({ id: sites.id, code: sites.siteCode, name: sites.siteName }).from(sites)
     .where(and(eq(sites.tenantId, u.tenantId), u.allowedSiteIds ? inArray(sites.id, u.allowedSiteIds.length ? u.allowedSiteIds : [0]) : undefined)).orderBy(sites.siteCode);
   const divs = u.features.includes("divisions") ? await listDivisions(db, u.tenantId) : [];
+  const used = await usage(db, u.tenantId);
+  const loginKeys: LimitKey[] = ["users", "siteHrs", "divisionManagers"];
+  const loginText = loginKeys.filter((k) => u.limits[k] !== 0 || used[k] > 0)
+    .map((k) => `${LIMIT_WORDS[k]}: ${used[k]} of ${u.limits[k] ?? "no limit"}`).join(" · ");
   const siteName = new Map(siteList.map((s) => [s.id, s.code]));
   const scopeText = (x: (typeof list)[number]) =>
     x.role === "sitehr" ? (x.siteIds.map((s) => siteName.get(s) ?? `#${s}`).join(", ") || "No site yet")
@@ -86,6 +92,7 @@ export default async function UsersPage({ searchParams }: { searchParams: SP }) 
     <>
       <PageHead title="Users" sub={sub} />
       <Flash ok={one(sp.ok)} err={one(sp.err)} />
+      {u.role !== "sitehr" ? <p className="small muted">Logins in use: {loginText}. <Link href="/settings/licence">Licence and add-ons</Link></p> : null}
       {u.role === "owner" && u.features.includes("divisions") ? <p><Link href="/settings/divisions">Divisions: group sites under a Division Manager</Link></p> : null}
       <div className="table-wrap"><table className="data">
         <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Sites</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead>

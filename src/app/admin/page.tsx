@@ -4,7 +4,8 @@ import { Badge, Flash, one, PageHead, type SP } from "@/components/ui";
 import { getDb } from "@/lib/db";
 import { dmy, int } from "@/lib/format";
 import { licenceState } from "@/lib/licence";
-import { ensurePlans, listPlans } from "@/lib/services/plans";
+import { ensurePlans, listPlans, toPlanDef } from "@/lib/services/plans";
+import { PlanPicker } from "@/components/plan-picker";
 import { createTenantAction } from "./actions";
 
 export const metadata = { title: "Companies" };
@@ -43,9 +44,9 @@ export default async function AdminHome({ searchParams }: { searchParams: SP }) 
           <div className="field"><label>Owner name</label><input type="text" name="ownerName" required /></div>
           <div className="field"><label>Owner email</label><input type="email" name="ownerEmail" required /></div>
           <div className="field"><label>Starting password</label><input type="password" name="password" required autoComplete="new-password" /></div>
-          <div className="field"><label>Plan</label><select name="planCode" defaultValue="standard">{plans.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}</select></div>
           <div className="field"><label>Billing</label><select name="billingCycle" defaultValue="yearly"><option value="yearly">Yearly</option><option value="monthly">Monthly</option></select></div>
-          <div className="field"><label>Quantity (sites or employees, for banded plans)</label><input type="number" min={1} name="quantity" defaultValue={1} /></div>
+          <div className="field"><label>Licences bought (limits multiply)</label><input type="number" min={1} name="quantity" defaultValue={1} /></div>
+          <PlanPicker plans={plans.map(toPlanDef)} defaultValue="standard" />
           <div className="field"><label>Free demo days</label><input type="number" name="trialDays" defaultValue={Number(process.env.TRIAL_DAYS ?? 30)} /></div>
         </div><div className="btnrow"><button className="btn">Create</button></div></form>
       </div>

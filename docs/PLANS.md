@@ -4,30 +4,38 @@ One application serves every company. Each company is on a **plan**. The Super A
 which features and limits each plan has, and can switch single features on or off for one company
 without changing its plan. Changes apply at the company's next page; no deploy is needed.
 
-## The four built-in plans
+## The four built-in plans (per licence)
 
-| Plan | Price by | Limits (built-in defaults) | Features |
-| --- | --- | --- | --- |
-| Basic | one licence | 1 user | Quick Generate, PDF |
-| Standard | one licence | 3 users | Basic + Excel, registers, returns, CLM file, masters, payroll, statutory files (bank, ECR, ESI), joining, exits, activity log |
-| Professional | number of sites (bands 1–5, 6–10, 11+) | sites = number bought | Standard + site-wise HR access, daily attendance, shifts, approvals, biometric import, report builder, WhatsApp (coming soon) |
-| Enterprise | number of employees (bands 1–10, 11–20, 21–30, 31+) | employees = number bought | Professional + divisions with Division Managers, employee portal, mobile check-in / check-out, auditor portal, single sign-on, API (coming soon) |
+| Plan | Admin logins | Site HR logins | Division Managers | Sites | Employees | Features |
+| --- | --- | --- | --- | --- | --- | --- |
+| Basic | 1 | 0 | 0 | no limit | no limit | Quick Generate, PDF |
+| Standard | 1 | 0 | 0 | 3 | no limit | Basic + Excel, registers, returns, CLM file, masters, monthly template upload and payroll, statutory files (bank, ECR, ESI), joining, exits, activity log |
+| Professional | 1 | 3 | 0 | 5 | no limit | Standard + Site HR logins for their own sites, daily attendance, shifts, approvals, biometric import, report builder, WhatsApp (coming soon) |
+| Enterprise | 1 | 10 | 2 | 10 | 100 | Professional + divisions with Division Managers, employee portal, mobile check-in / check-out, auditor portal, single sign-on, API (coming soon) |
 
-- Every plan has a **monthly** and a **yearly** price per band. All prices start at **0**: set them on *Super Admin > Plans*.
+- *Admin logins* are the Super Admin, head office HR and viewers. Each kind of login has its own limit.
+- A company can buy **more than one licence** of a plan: every limit multiplies (2 Standard licences = 2 admin logins, 6 sites).
+- **Add-ons** on top of the licences, one at a time: an admin login, a Site HR login, a Division Manager login, a site, or **employees in bands of 10** (10, 20, 30 …). Each plan says which add-ons it sells and their monthly and yearly price (built-in: Standard and Basic none, so they buy another licence or move up; Professional admin logins, Site HR logins and sites; Enterprise all five).
+- **Packages**: ready-made bundles of add-ons at a discount, for example *Growth pack: 5 sites + 50 employees at 10% off* (built-in, Enterprise). The price is the add-ons at the plan's prices less the discount. Name, contents, discount and plans are editable.
+- Every price starts at **0**: set them on *Developer Admin > Plans* and *> Add-on packages*. All prices are before tax; no invoices are made yet.
 - Every new company gets **one free month** (`TRIAL_DAYS`, default 30) on the plan it chose at sign-up (Standard if none).
 - Features marked *coming soon* can already be put in a plan, so the plan reads right on the licence page, but they do nothing until they are built.
 - Sign-up offers only plans that are **active** and **shown on sign-up**. `/signup?plan=professional` preselects a plan.
-
+- A custom plan can still be priced by number of sites or employees in bands; then the number bought is that limit.
 ## Super Admin
 
 **Plans** (`/admin/plans`)
 - Lists every plan with how many companies use it.
-- Open a plan to change its name, description, features (tick boxes), limits (users, sites, employees; empty = no limit) and price bands (from, to, monthly price, yearly price; empty *to* = and above).
+- Open a plan to change its name, description, features (tick boxes), limits per licence (admin logins, Site HR logins, Division Managers, sites, employees; empty = no limit), price bands (a licence plan has one band: the price of one licence) and the **add-ons it sells** with the price of one.
 - **New custom plan** copies an existing plan under a new code and name (for example `vendor-gold`). It is hidden from sign-up until you tick *Shown on sign-up*.
 - Built-in plans can be edited but not deleted or switched off. A custom plan can be deleted only when no company uses it.
 
+**Add-on packages** (`/admin/packages`): create, edit, take off sale or delete (only when no company has it) a package, with its price per plan.
+
 **Companies > open a company > Plan**
-- Plan, billing (monthly / yearly), quantity (sites for Professional, employees for Enterprise) and an agreed price (empty = list price from the bands).
+- **Choosing a plan fills everything in at once**, before saving: its features, its limits times the licences plus add-ons, the add-ons and packages it sells, and the price line by line. The company's own switches are cleared when the plan changes.
+- Plan, billing (monthly / yearly), licences bought, add-ons, packages and an agreed price (empty = the list total).
+- Creating a company shows the chosen plan's limits, add-ons and features under the plan list.
 - Each feature: *as plan*, *on* (extra, for example one Enterprise feature for a Professional client) or *off*.
 - Limits: empty = as plan, a number = that limit for this company, `-` = no limit.
 - **Record payment**: amount and reference. The company becomes active and *Valid till* moves on by one month or one year from today or from the current end date, whichever is later. There is no payment gateway yet; payments are recorded by hand.
@@ -40,13 +48,14 @@ without changing its plan. Changes apply at the company's next page; no deploy i
 - The menu shows only what its plan allows.
 - Opening a page outside the plan goes to *Settings > Licence* with the message "… is not included in your … plan".
 - Downloads and files outside the plan answer **403**. Excel and CLM buttons are hidden when not in the plan.
-- *Settings > Licence* shows the plan, status, free month end, valid till, billing, quantity, price, the limits (using / allowed) and the feature list.
-- Going over a limit (adding or importing employees, sites, adding users) is refused with a message and nothing is saved. An import that would cross the limit saves no rows.
+- *Settings > Licence* shows the plan, status, free month end, valid till, billing, licences, add-ons, packages, the price line by line, the limits (using / allowed), what add-ons it can buy and the feature list.
+- *Settings > Users* shows the logins in use of each kind against the limit.
+- Going over a limit (adding or importing employees, sites, adding a login of a kind that is full) is refused with a message and nothing is saved. An import that would cross the limit saves no rows. A company already over a limit (for example after moving to a smaller plan) keeps everything; it only cannot add more.
 - Basic: the dashboard opens Quick Generate.
 
 ## For developers
 
-- Rules (pure, tested): `src/lib/plans.ts`: `FEATURES`, `SYSTEM_PLANS`, `effectiveFeatures`, `effectiveLimits`, `priceFor`, `featureForPath`, `featureForResource`, `featuresForDoc`.
-- Database: `plans` table and the plan columns on `tenants` (`drizzle/0002_plans.sql`). `services/plans.ts` seeds the built-in plans (`ensurePlans`, run by `db:migrate`; existing rows are never overwritten), works out a company's access and checks limits (`assertLimit`, `withinLimits` which rolls the change back if a limit is crossed).
+- Rules (pure, tested): `src/lib/plans.ts`: `FEATURES`, `SYSTEM_PLANS`, `effectiveFeatures`, `effectiveLimits`, `priceFor`, `quote`, `addonProblems`, `packageProblem`, `limitForRole`, `featureForPath`, `featureForResource`, `featuresForDoc`.
+- Database: `plans` table and the plan columns on `tenants` (`drizzle/0002_plans.sql`), add-on prices on `plans`, `addons` and `packages` on `tenants`, and the `addon_packages` table (`drizzle/0005_licences_addons.sql`, which also moves the built-in plans to per-licence limits if they had not been priced yet). `services/plans.ts` seeds the built-in plans (`ensurePlans`, run by `db:migrate`; existing rows are never overwritten), works out a company's access and checks limits (`assertLimit`, `withinLimits` which rolls the change back if a limit is crossed).
 - Pages: `requireUser("payroll")`. Actions: `requireWriter("payroll")` / `requireOwner(...)`. API routes: `const deny = planDenied(u, "statutory-files"); if (deny) return deny;`.
 - **Adding a feature**: add its key to `FEATURES`, put it in plans in `SYSTEM_PLANS` (new installs) and on *Super Admin > Plans* (existing databases), map its pages in `featureForPath`, and guard its pages, actions and API routes. `tests/plan-guards.test.ts` fails if a page under a plan path or an API route has no guard.

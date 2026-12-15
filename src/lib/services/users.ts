@@ -1,6 +1,7 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { DB } from "@/lib/db";
 import { divisions, divisionSites, sessions, sites, users, userSites } from "@/lib/db/schema";
+import { limitForRole } from "@/lib/plans";
 import { canManageUser, creatableRoles, type CompanyRole } from "@/lib/roles";
 import { assertLimit } from "./plans";
 import { UserError } from "./monthly";
@@ -80,7 +81,7 @@ export async function addUser(db: DB, a: Actor, n: NewUser) {
   if (ex) throw new UserError("That email already has an account.");
   const siteIds = n.role === "sitehr" ? await cleanSites(db, a, n.siteIds ?? []) : [];
   const divisionId = n.role === "division" ? await cleanDivision(db, a.tenantId, n.divisionId ?? null) : null;
-  await assertLimit(db, a.tenantId, "users");
+  await assertLimit(db, a.tenantId, limitForRole(n.role));
   return db.transaction(async (tx) => {
     const [row] = await tx.insert(users).values({ tenantId: a.tenantId, email, name, role: n.role, divisionId, passwordHash: n.passwordHash }).returning({ id: users.id });
     if (siteIds.length) await tx.insert(userSites).values(siteIds.map((s) => ({ tenantId: a.tenantId, userId: row.id, siteId: s })));
@@ -101,7 +102,7 @@ async function target(db: DB, a: Actor, id: number) {
 /** Turns a login off (ends its sessions) or back on (counts against the user limit again). */
 export async function toggleUser(db: DB, a: Actor, id: number) {
   const t = await target(db, a, id);
-  if (!t.active) await assertLimit(db, a.tenantId, "users");
+  if (!t.active) await assertLimit(db, a.tenantId, limitForRole(t.role));
   await db.update(users).set({ active: !t.active }).where(eq(users.id, id));
   if (t.active) await db.delete(sessions).where(eq(sessions.userId, id));
   return { email: t.email, active: !t.active };

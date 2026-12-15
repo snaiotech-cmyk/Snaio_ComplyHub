@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { Badge, Flash, one, PageHead, type SP } from "@/components/ui";
 import { getDb } from "@/lib/db";
 import { plans } from "@/lib/db/schema";
-import { FEATURES, LIMIT_LABELS, PRICE_UNITS, type LimitKey } from "@/lib/plans";
+import { ADDON_LABELS, EMPLOYEE_BAND, FEATURES, LIMIT_KEYS, LIMIT_LABELS, PRICE_UNITS } from "@/lib/plans";
 import { ensurePlans } from "@/lib/services/plans";
 import { deletePlanAction, savePlanAction } from "../actions";
 
@@ -37,7 +37,7 @@ export default async function PlanEdit({ params, searchParams }: { params: Promi
           <div className="fields">
             <div className="field"><label>Price is based on</label><select name="priceUnit" defaultValue={p.priceUnit}>{PRICE_UNITS.map((u) => <option key={u.value} value={u.value}>{u.label}</option>)}</select></div>
           </div>
-          <p className="small muted">Bands follow on without gaps: 1–10, 11–20, 21–30… Leave &quot;to&quot; empty on the last band for &quot;and more&quot;. For a one-licence plan use a single band from 1. For sites or employees, the number a company buys is also its limit.</p>
+          <p className="small muted">Bands follow on without gaps: 1–10, 11–20, 21–30… Leave &quot;to&quot; empty on the last band for &quot;and more&quot;. For a licence plan use a single band from 1: the price is per licence. For sites or employees, the number a company buys is also its limit.</p>
           <table className="data"><thead><tr><th>From</th><th>To</th><th>Monthly price (Rs)</th><th>Yearly price (Rs)</th></tr></thead><tbody>
             {bands.map((b, i) => (
               <tr key={i}>
@@ -50,13 +50,30 @@ export default async function PlanEdit({ params, searchParams }: { params: Promi
           </tbody></table>
         </div>
         <div className="card">
-          <h3>Limits</h3>
-          <p className="small muted">Empty = no limit.</p>
+          <h3>Limits per licence</h3>
+          <p className="small muted">Empty = no limit. A company that buys more than one licence gets these limits times the licences, plus its add-ons.</p>
           <div className="fields">
-            {(Object.keys(LIMIT_LABELS) as LimitKey[]).map((k) => (
+            {LIMIT_KEYS.map((k) => (
               <div className="field" key={k}><label>{LIMIT_LABELS[k]}</label><input type="number" min={0} name={`limit_${k}`} defaultValue={p.limits?.[k] ?? ""} /></div>
             ))}
           </div>
+        </div>
+        <div className="card">
+          <h3>Add-ons sold with this plan</h3>
+          <p className="small muted">Tick what a company on this plan can buy on top of its licences, and the price of one. Employees are sold in bands of {EMPLOYEE_BAND}: the price is per band. <Link href="/admin/packages">Packages</Link> use these prices less their discount.</p>
+          <table className="data"><thead><tr><th>Sold</th><th>Add-on</th><th>Monthly price (Rs)</th><th>Yearly price (Rs)</th></tr></thead><tbody>
+            {LIMIT_KEYS.map((k) => {
+              const ap = p.addonPrices?.[k];
+              return (
+                <tr key={k}>
+                  <td><input type="checkbox" name={`addon_sold_${k}`} defaultChecked={!!ap} /></td>
+                  <td>{ADDON_LABELS[k]}</td>
+                  <td><input type="number" min={0} step="1" name={`addon_monthly_${k}`} defaultValue={ap?.monthly ?? 0} /></td>
+                  <td><input type="number" min={0} step="1" name={`addon_yearly_${k}`} defaultValue={ap?.yearly ?? 0} /></td>
+                </tr>
+              );
+            })}
+          </tbody></table>
         </div>
         <div className="card">
           <h3>Features</h3>
