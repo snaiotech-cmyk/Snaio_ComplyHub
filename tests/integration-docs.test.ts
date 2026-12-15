@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Documents, frozen registers, locked months, the bonus ceiling and central masters on a real Postgres.
  * Needs TEST_DATABASE_URL (a throwaway database: the test drops and recreates its tables).
  */
@@ -18,6 +18,11 @@ import { createCompany } from "@/lib/tenant-setup";
 import { dashboard } from "@/lib/services/dashboard";
 import { dailyTasks, monthGuideFor, navBadges, setupState } from "@/lib/services/guide";
 import { markTaskForPeriods } from "@/lib/services/tasks";
+import { QUICK_HEADERS, QUICK_SAMPLE } from "@/lib/quick";
+import { clmSheets } from "@/lib/registers/clm";
+import { loadRegRows } from "@/lib/registers/load";
+import { batchRegRows, buildQuickDocument, createQuickBatch, getBatch, markBatchEvent } from "@/lib/services/quick";
+import { letterheadFrom } from "@/lib/services/snapshot";
 import { decemberCompany, freshDb, periodFor, testUrl } from "./helpers/db";
 
 const d = testUrl ? describe : describe.skip;
@@ -178,6 +183,31 @@ d("documents, frozen months and central masters on Postgres", () => {
     expect(d.sites.find((s) => s.code === "FT-KL-01")!.no_bank).toBe(1);
     const b = await navBadges(db, tenantId, "2027-01-04");
     expect(b.monthly).toBeGreaterThan(0);
+  });
+
+  it("Quick Generate: upload a sheet, calculate with the company's rules, build registers and the CLM file", async () => {
+    const rows = [...QUICK_SAMPLE, ["Coastline Retail", "Kochi Store", "Kerala", "Dec", "2026", "K1", "Kerala Worker", "", "Female", "", "01-01-2026", "", "Cashier", "", "", "40", "0", "0", "0", "0", "0", "12000", "0", "0"]];
+    const csv = [QUICK_HEADERS.join(","), ...rows.map((r) => r.join(","))].join("\n");
+    const r = await createQuickBatch(db, tenantId, { userId: 1, name: "Test batch", fileName: "q.csv", bytes: new TextEncoder().encode(csv) });
+    expect(r.ok).toBe(2);
+    expect(r.batch.rowsFailed).toBe(1);
+    expect(r.errors[0].line).toBe(4);
+    const reg = await batchRegRows(db, tenantId, r.batch.id);
+    // Tamil Nadu unskilled minimum wage in the test pack: 11,000 + 3,500 = 14,500 (lowest TN unskilled row)
+    expect(reg[0].pay.bonusWages).toBeGreaterThan(7000);
+    for (const k of ["wage-register", "form-xxiv", "bonus-form-c", "esi-form-11"]) {
+      const d = await buildQuickDocument(db, tenantId, r.batch.id, k);
+      if ("error" in d) throw new Error(d.error);
+      // the company name at upload (an earlier test renamed it)
+      expect(d.model.letterhead.name).toBe("Renamed Company");
+    }
+    expect("error" in (await buildQuickDocument(db, tenantId + 999, r.batch.id, "wage-register"))).toBe(true);
+    await markBatchEvent(db, tenantId, r.batch.id, "pack");
+    expect((await getBatch(db, tenantId, r.batch.id))!.events.pack).toBeTruthy();
+
+    const tn = await periodFor(db, tenantId, "FT-TN-01");
+    const sheets = clmSheets(await loadRegRows(db, tenantId, [tn.p.id]), letterheadFrom({ companyName: "X" }));
+    expect(sheets.find((s) => s.name === "Wages")!.rows.length).toBe(4);
   });
 
   it("central masters: new companies get a copy, publish updates rows the company did not change", async () => {
