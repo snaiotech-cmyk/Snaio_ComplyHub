@@ -32,7 +32,8 @@ export async function saveRecordAction(key: string, id: number | null, _: SaveSt
   await audit(u, id ? "update" : "create", res.key, saved.id);
   revalidatePath(`/r/${key}`);
   const extra = key === "placements" && typeof saved.minWageCheck === "string" ? ` Minimum wage: ${saved.minWageCheck}.` : "";
-  redirect(`/r/${key}?ok=${encodeURIComponent(`${res.singular} saved.${extra}`)}`);
+  const to = raw._return === "/setup" ? "/setup" : `/r/${key}`;
+  redirect(`${to}?ok=${encodeURIComponent(`${res.singular} saved.${extra}`)}`);
 }
 
 export async function deleteRecordAction(key: string, id: number) {

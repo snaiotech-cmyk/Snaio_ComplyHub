@@ -7,18 +7,21 @@ import { IdPicker } from "./id-picker";
 
 type Value = string | number | boolean | null | undefined;
 
-export function RecordForm({ fields, values, refs, action, readOnly, submitLabel }: {
+export function RecordForm({ fields, values, refs, action, readOnly, submitLabel, returnTo }: {
   fields: FieldDef[];
   values: Record<string, Value>;
   refs: Record<string, RefOption[]>;
   action: (s: SaveState, fd: FormData) => Promise<SaveState>;
   readOnly?: boolean;
   submitLabel?: string;
+  /** "/setup" sends the user back to the setup wizard after saving */
+  returnTo?: string;
 }) {
   const [state, formAction, pending] = useActionState<SaveState, FormData>(action, {});
   const val = (f: FieldDef): Value => (state.values ? state.values[f.name] : values[f.name] ?? f.default);
   return (
     <form action={formAction}>
+      {returnTo ? <input type="hidden" name="_return" value={returnTo} /> : null}
       {state.errors?.length ? (
         <div className="alert err">Please fix:<ul className="errors">{state.errors.map((e) => <li key={e}>{e}</li>)}</ul></div>
       ) : null}

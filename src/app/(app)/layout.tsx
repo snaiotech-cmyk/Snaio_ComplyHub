@@ -1,18 +1,20 @@
 import Link from "next/link";
 import { SideNav, type NavGroup } from "@/components/nav";
 import { requireUser } from "@/lib/auth";
+import { getDb } from "@/lib/db";
 import { PRODUCT } from "@/lib/format";
+import { navBadges } from "@/lib/services/guide";
 import { logoutAction } from "../(auth)/actions";
 
 const NAV: NavGroup[] = [
-  { title: "Home", items: [{ href: "/dashboard", label: "Dashboard" }, { href: "/guide", label: "Getting started" }] },
+  { title: "Home", items: [{ href: "/dashboard", label: "Dashboard" }, { href: "/guide", label: "Guide map" }, { href: "/setup", label: "Setup wizard" }, { href: "/quick", label: "Quick Generate" }] },
   { title: "Monthly run", items: [
     { href: "/monthly", label: "Monthly run" }, { href: "/r/monthly-inputs", label: "Monthly inputs" },
     { href: "/r/advances", label: "Advances and fines" }, { href: "/compliance", label: "Compliance calendar" },
   ] },
   { title: "People", items: [
-    { href: "/r/employees", label: "Employees" }, { href: "/r/placements", label: "Placements" }, { href: "/revisions", label: "Salary revision" },
-    { href: "/exits", label: "Exits and F&F" }, { href: "/r/leave-balances", label: "Leave balances" }, { href: "/r/accidents", label: "Accident reports" },
+    { href: "/joining", label: "New joining" }, { href: "/r/employees", label: "Employees" }, { href: "/r/placements", label: "Placements" }, { href: "/revisions", label: "Salary revision" },
+    { href: "/exits", label: "Exits and F&F" }, { href: "/r/leave-balances", label: "Leave balances" }, { href: "/r/accidents", label: "Accident reports" }, { href: "/r/maternity", label: "Maternity benefit" },
   ] },
   { title: "Reports", items: [{ href: "/reports", label: "Registers and files" }, { href: "/data-health", label: "Data health" }] },
   { title: "Clients and sites", items: [{ href: "/r/clients", label: "Clients" }, { href: "/r/sites", label: "Sites" }] },
@@ -22,7 +24,7 @@ const NAV: NavGroup[] = [
   ] },
   { title: "Statutory rules", items: [
     { href: "/r/statutory", label: "PF, ESI and LWF" }, { href: "/r/pt-slabs", label: "Professional tax" }, { href: "/r/leave-policies", label: "Leave policies" },
-    { href: "/r/tds-settings", label: "TDS settings" }, { href: "/r/tds-slabs", label: "TDS slabs" },
+    { href: "/r/tds-settings", label: "TDS settings" }, { href: "/r/tds-slabs", label: "TDS slabs" }, { href: "/r/form-numbers", label: "Form numbers" },
   ] },
   { title: "Settings", items: [
     { href: "/settings/company", label: "Company profile" }, { href: "/settings/users", label: "Users" }, { href: "/r/bank-layouts", label: "Bank file layouts" },
@@ -32,9 +34,12 @@ const NAV: NavGroup[] = [
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const u = await requireUser();
+  const b = await navBadges(getDb(), u.tenantId).catch(() => ({ guide: 0, monthly: 0, joining: 0 }));
+  const badge: Record<string, number> = { "/guide": b.guide, "/monthly": b.monthly, "/joining": b.joining };
+  const nav = NAV.map((g) => ({ ...g, items: g.items.map((i) => ({ ...i, badge: badge[i.href] || undefined })) }));
   return (
     <div className="shell">
-      <SideNav groups={NAV} product={PRODUCT} company={u.tenantName ?? ""} licence={u.licence.label} />
+      <SideNav groups={nav} product={PRODUCT} company={u.tenantName ?? ""} licence={u.licence.label} />
       <main className="main">
         <div className="no-print" style={{ display: "flex", justifyContent: "flex-end", gap: 12, alignItems: "center", marginBottom: 6 }}>
           <span className="userbox">{u.name} ({u.role})</span>

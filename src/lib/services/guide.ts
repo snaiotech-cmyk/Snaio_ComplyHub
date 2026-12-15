@@ -1,0 +1,96 @@
+/** Loads the facts for the guide map, the setup wizard and the dashboard's tasks and badges. */
+import { and, desc, eq, sql } from "drizzle-orm";
+import type { DB } from "../db";
+import { companyProfile, monthTasks, periods, tenants } from "../db/schema";
+import { monthGuide, setupProgress, setupSteps, summary, type MonthFacts, type SetupFacts, type StepView } from "../guide";
+
+const q = async <T>(db: DB, s: ReturnType<typeof sql>) => (await db.execute(s)) as unknown as T[];
+export const todayIso = () => new Date().toISOString().slice(0, 10);
+
+export async function monthFacts(db: DB, tenantId: number, year: number, month: number, today = todayIso()): Promise<MonthFacts & { periodIds: number[] }> {
+  const [sites] = await q<{ n: number }>(db, sql`select count(*)::int as n from sites where tenant_id = ${tenantId} and status = 'Active'`);
+  const pers = await q<{ id: number; status: string; att: number }>(db, sql`
+    select p.id, p.status, (select count(*) from attendance a where a.period_id = p.id)::int as att
+    from periods p where p.tenant_id = ${tenantId} and p.year = ${year} and p.month = ${month}`);
+  const [t] = await q<{ tds: number; pt: number; lwf: number; pf: number; esi: number }>(db, sql`
+    select coalesce(sum(r.tds),0)::float as tds, coalesce(sum(r.pt),0)::float as pt, coalesce(sum(r.lwf_employee + r.lwf_employer),0)::float as lwf,
+      coalesce(sum(r.epf_employee + r.epf_employer),0)::float as pf, coalesce(sum(r.esi_employee + r.esi_employer),0)::float as esi
+    from payroll_records r join periods p on p.id = r.period_id where r.tenant_id = ${tenantId} and p.year = ${year} and p.month = ${month}`);
+  const tasks = await db.select().from(monthTasks).where(and(eq(monthTasks.tenantId, tenantId), eq(monthTasks.year, year), eq(monthTasks.month, month)));
+  return {
+    year, month, today, activeSites: sites?.n ?? 0, periodIds: pers.map((p) => p.id),
+    periods: pers.map((p) => ({ status: p.status, hasAttendance: p.att > 0 })),
+    tasks: Object.fromEntries(tasks.map((x) => [x.taskKey, { at: x.doneAt.toISOString(), by: x.doneBy, note: x.note }])),
+    totals: t ?? { tds: 0, pt: 0, lwf: 0, pf: 0, esi: 0 },
+  };
+}
+
+/** Wage months to show: the ones with periods (newest first), plus last month when it was not opened yet. */
+export async function guideMonths(db: DB, tenantId: number, today = todayIso(), limit = 6) {
+  const rows = await db.selectDistinct({ year: periods.year, month: periods.month }).from(periods).where(eq(periods.tenantId, tenantId))
+    .orderBy(desc(periods.year), desc(periods.month)).limit(limit);
+  const y = Number(today.slice(0, 4)), m = Number(today.slice(5, 7));
+  const last = m === 1 ? { year: y - 1, month: 12 } : { year: y, month: m - 1 };
+  if (!rows.some((r) => r.year === last.year && r.month === last.month)) rows.unshift(last);
+  return rows.sort((a, b) => b.year * 100 + b.month - (a.year * 100 + a.month)).slice(0, limit);
+}
+
+export async function monthGuideFor(db: DB, tenantId: number, year: number, month: number, today = todayIso()) {
+  const facts = await monthFacts(db, tenantId, year, month, today);
+  const steps = monthGuide(facts);
+  return { facts, steps, summary: summary(steps) };
+}
+
+export interface DailyTask { year: number; month: number; step: StepView }
+
+/** Steps overdue or due in the next 7 days, across the recent wage months. */
+export async function dailyTasks(db: DB, tenantId: number, today = todayIso()): Promise<DailyTask[]> {
+  const soon = new Date(Date.parse(today) + 7 * 86400000).toISOString().slice(0, 10);
+  const out: DailyTask[] = [];
+  for (const mm of await guideMonths(db, tenantId, today, 3)) {
+    const { steps } = await monthGuideFor(db, tenantId, mm.year, mm.month, today);
+    for (const s of steps) {
+      if (s.state === "overdue" || ((s.state === "next" || s.state === "due") && s.due <= soon)) out.push({ ...mm, step: s });
+    }
+  }
+  return out.sort((a, b) => (a.step.state === "overdue" ? 0 : 1) - (b.step.state === "overdue" ? 0 : 1) || a.step.due.localeCompare(b.step.due));
+}
+
+export async function setupFacts(db: DB, tenantId: number): Promise<SetupFacts> {
+  const [c] = await db.select().from(companyProfile).where(eq(companyProfile.tenantId, tenantId));
+  const [t] = await db.select({ p: tenants.setupProgress }).from(tenants).where(eq(tenants.id, tenantId));
+  const [n] = await q<Record<string, number>>(db, sql`select
+    (select count(*) from clients where tenant_id = ${tenantId})::int as clients,
+    (select count(*) from sites where tenant_id = ${tenantId})::int as sites,
+    (select count(*) from employees where tenant_id = ${tenantId})::int as employees,
+    (select count(*) from placements where tenant_id = ${tenantId})::int as placements,
+    (select count(*) from bank_layouts where tenant_id = ${tenantId})::int as bank,
+    (select count(*) from periods where tenant_id = ${tenantId})::int as periods`);
+  const noRules = await q<{ s: string }>(db, sql`select distinct s.state_name as s from sites s where s.tenant_id = ${tenantId}
+    and not exists (select 1 from statutory_configs c where c.tenant_id = ${tenantId} and c.active and c.state_name in (s.state_name, 'All States'))`);
+  const noMw = await q<{ s: string }>(db, sql`select distinct s.state_name as s from sites s where s.tenant_id = ${tenantId}
+    and not exists (select 1 from minimum_wages m where m.tenant_id = ${tenantId} and m.active and m.state_name = s.state_name)`);
+  const progress = (t?.p ?? {}) as { skipped?: string[] };
+  return {
+    company: {
+      name: !!c?.companyName, address: !!c?.companyAddress, pf: !!c?.pfCode, esi: !!c?.esiCode, signatory: !!c?.authorisedSignatory,
+      logo: !!c?.logoId, pan: !!c?.panNo, gstin: !!c?.gstin,
+    },
+    clients: n.clients, sites: n.sites, employees: n.employees, placements: n.placements, bankLayouts: n.bank, periods: n.periods,
+    siteStatesWithoutRules: noRules.map((r) => r.s), siteStatesWithoutMinWage: noMw.map((r) => r.s), skipped: progress.skipped ?? [],
+  };
+}
+
+export async function setupState(db: DB, tenantId: number) {
+  const steps = setupSteps(await setupFacts(db, tenantId));
+  const [t] = await db.select({ done: tenants.setupCompletedAt }).from(tenants).where(eq(tenants.id, tenantId));
+  return { steps, progress: setupProgress(steps), completedAt: t?.done ?? null };
+}
+
+/** Red badges for the side menu: overdue guide steps and months waiting for action. */
+export async function navBadges(db: DB, tenantId: number, today = todayIso()) {
+  const tasks = await dailyTasks(db, tenantId, today);
+  const [p] = await q<{ n: number }>(db, sql`select count(*)::int as n from periods where tenant_id = ${tenantId} and status in ('Open', 'Attendance Validated', 'Payroll Processed')`);
+  const [j] = await q<{ n: number }>(db, sql`select count(*)::int as n from joinings where tenant_id = ${tenantId} and status <> 'Completed'`);
+  return { guide: tasks.filter((t) => t.step.state === "overdue").length, monthly: p?.n ?? 0, joining: j?.n ?? 0 };
+}

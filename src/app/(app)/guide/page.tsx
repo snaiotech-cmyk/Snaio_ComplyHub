@@ -1,38 +1,117 @@
 import Link from "next/link";
-import { PageHead } from "@/components/ui";
+import { Flash, one, PageHead, type SP } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
+import { getDb } from "@/lib/db";
+import { dmy, monthLabel } from "@/lib/format";
+import { canMark, type StepState } from "@/lib/guide";
+import { guideMonths, monthGuideFor, setupState } from "@/lib/services/guide";
+import { markStepAction, unmarkStepAction } from "./actions";
 
-export const metadata = { title: "Getting started" };
+export const metadata = { title: "Guide map" };
 
-const STEPS: [string, string, string][] = [
-  ["Company profile", "/settings/company", "Name, address, PF and ESI codes, CLRA licence. These print on every register."],
-  ["Check the statutory rules", "/r/statutory", "PF, ESI and LWF per state, PT slabs, leave policies and TDS slabs come pre-filled. Ask your expert to verify and tick Verified."],
-  ["Minimum wages", "/r/minimum-wages", "Enter the notified Basic and VDA for each state, zone, schedule and skill you use. Import a CSV for many rows."],
-  ["Pay components and salary templates", "/r/pay-components", "Add allowances or deductions (washing, night shift, canteen...). Build templates per designation; Basic + DA follows the minimum wage."],
-  ["Clients and sites", "/r/clients", "Add each principal employer, then each site with its state, zone, schedule, wage basis and weekly off day."],
-  ["Employees", "/r/employees", "Add workers or import them from CSV (Employee ID, name, UAN, ESI, Aadhaar, bank, TDS regime)."],
-  ["Placements", "/r/placements", "Place each worker at a site with designation, skill and salary. The app checks the minimum wage automatically."],
-  ["Holidays", "/r/holidays", "National holidays are added. Add your state festival holidays so the muster roll shows PH on the right days."],
-  ["Monthly run", "/monthly", "Open the month, download the attendance template, fill day totals, upload, add monthly inputs, run payroll, approve, lock."],
-  ["Registers and files", "/reports", "Print wage register, wage slips, muster roll and other forms. Download bank, PF ECR and ESI files."],
-];
+const STATE: Record<StepState, [string, string]> = {
+  done: ["Done", "ok"], next: ["Do this next", ""], due: ["To do", "grey"], overdue: ["Overdue", "bad"], waiting: ["Waiting for an earlier step", "grey"], na: ["Not needed this month", "grey"],
+};
 
-export default async function Guide() {
-  await requireUser();
+export default async function Guide({ searchParams }: { searchParams: SP }) {
+  const sp = await searchParams;
+  const u = await requireUser();
+  const db = getDb();
+  const months = await guideMonths(db, u.tenantId);
+  const ymRaw = one(sp.ym);
+  const sel = /^\d{4}-\d{2}$/.test(ymRaw) ? { year: Number(ymRaw.slice(0, 4)), month: Number(ymRaw.slice(5, 7)) } : months[0];
+  const ym = `${sel.year}-${String(sel.month).padStart(2, "0")}`;
+  const { facts, steps, summary } = await monthGuideFor(db, u.tenantId, sel.year, sel.month);
+  const setup = await setupState(db, u.tenantId);
+  const periods = facts.periodIds.join(",");
+  const href = (h: string) => h.replace("{periods}", periods).replace("{ym}", ym);
+  const canWrite = u.role !== "viewer" && u.licence.canWrite;
+
   return (
     <>
-      <PageHead title="Getting started" sub="Ten steps from a new account to your first locked payroll month." />
-      <div className="card">
-        <table className="data"><tbody>
-          {STEPS.map(([t, href, d], i) => (
-            <tr key={t}><td style={{ width: 36 }}><b>{i + 1}</b></td><td><Link href={href}><b>{t}</b></Link><div className="small muted">{d}</div></td></tr>
-          ))}
-        </tbody></table>
+      <PageHead title="Guide map" sub="Every step of the monthly compliance run, in order, with due dates. Steps tick themselves when you do them; a few are marked by hand." />
+      <Flash ok={one(sp.ok)} err={one(sp.err)} />
+      {setup.progress.requiredLeft > 0 && !setup.completedAt ? (
+        <div className="alert warn">Setup is not finished: {setup.progress.requiredLeft} step(s) left. <Link href="/setup">Continue the setup wizard</Link></div>
+      ) : null}
+
+      <div className="card no-print">
+        <form className="btnrow" style={{ margin: 0 }}>
+          <label htmlFor="ym">Wage month</label>
+          <select id="ym" name="ym" defaultValue={ym}>
+            {months.map((m) => { const v = `${m.year}-${String(m.month).padStart(2, "0")}`; return <option key={v} value={v}>{monthLabel(m.year, m.month)}</option>; })}
+          </select>
+          <button className="btn secondary small">Show</button>
+        </form>
       </div>
+
+      <div className="grid g3">
+        <div className="card">
+          <h3>Next task</h3>
+          {summary.next ? (
+            <>
+              <p><b>{summary.next.title}</b><br /><span className="small muted">{summary.next.help}</span></p>
+              <p className="small">Due {dmy(summary.next.due)} {summary.next.state === "overdue" ? <span className="badge bad">Overdue</span> : null}</p>
+              <Link className="btn" href={href(summary.next.href)}>Go</Link>
+            </>
+          ) : <p className="muted">All steps for {monthLabel(sel.year, sel.month)} are done.</p>}
+        </div>
+        <div className="card">
+          <h3>Progress</h3>
+          <div className="kpi" style={{ boxShadow: "none", padding: 0 }}><div className="value">{summary.done} / {summary.total}</div><div className="sub">steps done for {monthLabel(sel.year, sel.month)}</div></div>
+          <div className="track" style={{ height: 8, background: "#e2e8f0", borderRadius: 4, marginTop: 8 }}>
+            <div style={{ width: `${summary.total ? (summary.done / summary.total) * 100 : 0}%`, height: 8, background: "var(--brand-2, #16a34a)", borderRadius: 4 }} />
+          </div>
+        </div>
+        <div className="card">
+          <h3>Missed or late</h3>
+          {summary.overdue.length + summary.missed.length === 0 ? <p className="muted small">Nothing missed.</p> : (
+            <ul className="small">
+              {summary.overdue.map((s) => <li key={`o${s.key}`}><span className="badge bad">Overdue</span> {s.title} (due {dmy(s.due)})</li>)}
+              {summary.missed.filter((s) => s.state !== "overdue").map((s) => <li key={`m${s.key}`}><span className="badge warn">Skipped</span> {s.title}: a later step was done before it</li>)}
+            </ul>
+          )}
+        </div>
+      </div>
+
+      <div className="card">
+        <h3>{monthLabel(sel.year, sel.month)}: {facts.periods.length} of {facts.activeSites} sites opened</h3>
+        <ol className="guide-map">
+          {steps.map((s) => {
+            const [label, tone] = STATE[s.state];
+            return (
+              <li key={s.key} className={`step ${s.state}${s.missed ? " missed" : ""}`}>
+                <div className="step-head">
+                  <span className={`badge ${tone}`}>{label}</span> <b>{s.title}</b>
+                  <span className="small muted"> · due {dmy(s.due)}</span>
+                  {s.missed ? <span className="badge warn"> skipped</span> : null}
+                </div>
+                <div className="small muted">{s.help}</div>
+                {s.state === "done" && s.doneAt ? <div className="small">Done {dmy(s.doneAt)}{s.doneBy ? ` by ${s.doneBy}` : ""}{s.note ? `: ${s.note}` : ""}</div> : null}
+                <div className="btnrow" style={{ marginTop: 4 }}>
+                  {s.state !== "done" && s.state !== "na" ? <Link className="btn secondary small" href={href(s.href)}>Open</Link> : null}
+                  {canWrite && canMark(s, u.role) && s.state !== "done" && s.state !== "na" && s.state !== "waiting" ? (
+                    <form action={markStepAction.bind(null, sel.year, sel.month, s.key)} className="btnrow" style={{ margin: 0 }}>
+                      {s.key === "auditor" || s.how === "manual" ? <input type="text" name="note" placeholder={s.key === "auditor" ? "Sent to (name, email or portal)" : "Challan / reference (optional)"} style={{ width: 240 }} required={s.key === "auditor"} /> : null}
+                      <button className="btn small">{s.key === "owner-signoff" ? "Sign off" : s.key === "auditor" ? "Mark submitted" : "Mark done"}</button>
+                    </form>
+                  ) : null}
+                  {canWrite && canMark(s, u.role) && s.state === "done" ? (
+                    <form action={unmarkStepAction.bind(null, sel.year, sel.month, s.key)} style={{ margin: 0 }}><button className="btn secondary small">Undo</button></form>
+                  ) : null}
+                  {s.ownerOnly && u.role !== "owner" && s.state !== "done" ? <span className="small muted">Only the owner can sign off.</span> : null}
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+
       <div className="card">
         <h3>The attendance file</h3>
         <p>One CSV per month for all sites. One row per worker per site with month totals: Site_Code, Wage_Month, Wage_Year, Employee_ID, Days_Worked, Weekly_Offs, Paid_Holidays, CL_Days, SL_Days, EL_Days, Paid_Leave_Days, LOP_Days, Overtime_Hours, Daily_Muster_Codes, Remarks.</p>
         <p>The total of days cannot be more than the days in the month. The old 12-column file (Paid_Leave_Days without the CL/SL/EL split) is also accepted. You never type day codes: the muster roll is built from the totals, the site&apos;s weekly off day and the holiday calendar.</p>
+        <p className="small">No payroll yet? <Link href="/quick">Quick Generate</Link> makes the registers straight from one 24-column sheet.</p>
       </div>
       <div className="card">
         <h3>How pay is calculated</h3>
@@ -42,6 +121,7 @@ export default async function Guide() {
           <li>PF 12% of Basic + DA + components marked for PF, up to the PF wage ceiling of the state rule in force.</li>
           <li>ESI 0.75% / 3.25% when the monthly rate is within the ESI ceiling (Rs 25,000 for disabled workers); no employee share when the average daily wage is Rs 176 or less.</li>
           <li>PT from the state slab (half-yearly states test 6 months&apos; salary); LWF in the state&apos;s LWF months.</li>
+          <li>Bonus wages each month: Basic + DA earned, counted up to the higher of Rs 7,000 or the minimum wage (Payment of Bonus Act; rates to be verified by your expert).</li>
           <li>TDS = yearly projection of the monthly salary on the chosen regime, with standard deduction, rebate and 4% cess, divided by 12.</li>
           <li>Advances and fines are recovered within the 50% total deduction limit; fines are limited to 3% of wages.</li>
         </ul>

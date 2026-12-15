@@ -20,7 +20,7 @@ export default async function NewRecord({ params, searchParams }: { params: Prom
     <>
       <PageHead title={`Add ${res.singular.toLowerCase()}`} sub={res.help} />
       <div className="card">
-        <RecordForm fields={res.fields} values={values} refs={refs} action={saveRecordAction.bind(null, res.key, null)} />
+        <RecordForm fields={res.fields} values={values} refs={refs} action={saveRecordAction.bind(null, res.key, null)} returnTo={one(sp._return) || undefined} />
       </div>
     </>
   );

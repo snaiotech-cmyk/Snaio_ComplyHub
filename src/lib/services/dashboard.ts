@@ -41,6 +41,25 @@ export async function dashboard(db: DB, tenantId: number) {
     where pe.tenant_id = ${tenantId} and pe.status <> 'Locked' order by pe.year, pe.month, s.site_code limit 12`);
   const contracts = await q<{ name: string; end: string }>(sql`
     select client_name as name, contract_end::text as end from clients where tenant_id = ${tenantId} and status = 'Active' and contract_end is not null and contract_end <= (current_date + 60) order by contract_end limit 5`);
+  const lastY = Number(monthStart.slice(5, 7)) === 1 ? Number(monthStart.slice(0, 4)) - 1 : Number(monthStart.slice(0, 4));
+  const lastM = Number(monthStart.slice(5, 7)) === 1 ? 12 : Number(monthStart.slice(5, 7)) - 1;
+  const sites = await q<{ id: number; code: string; name: string; state: string; client: string; heads: number; men: number; women: number; below: number; no_uan: number; no_esi: number; no_bank: number; status: string | null; period_id: number | null }>(sql`
+    select s.id, s.site_code as code, s.site_name as name, s.state_name as state, c.client_name as client,
+      count(p.id)::int as heads,
+      count(p.id) filter (where coalesce(e.gender, '') not like 'F%')::int as men,
+      count(p.id) filter (where e.gender like 'F%')::int as women,
+      count(p.id) filter (where p.min_wage_check like 'BELOW%')::int as below,
+      count(p.id) filter (where coalesce(e.uan, '') = '')::int as no_uan,
+      count(p.id) filter (where coalesce(e.esi_no, '') = '')::int as no_esi,
+      count(p.id) filter (where coalesce(e.account_number, '') = '' or coalesce(e.ifsc, '') = '')::int as no_bank,
+      (select pe.status from periods pe where pe.site_id = s.id and pe.year = ${lastY} and pe.month = ${lastM}) as status,
+      (select pe.id from periods pe where pe.site_id = s.id and pe.year = ${lastY} and pe.month = ${lastM}) as period_id
+    from sites s join clients c on c.id = s.client_id
+    left join placements p on p.site_id = s.id and p.status = 'Active'
+    left join employees e on e.id = p.employee_id
+    where s.tenant_id = ${tenantId} and s.status = 'Active'
+    group by s.id, c.client_name order by count(p.id) desc, s.site_code`);
   const c = Object.fromEntries(Object.entries(counts).map(([k, v]) => [k, n(v)])) as Record<string, number>;
-  return { c, gender, states, skills, statuses, trend: trend.reverse(), pending, contracts };
+  const [lic] = await q<{ till: string | null }>(sql`select licence_valid_till::text as till from company_profile where tenant_id = ${tenantId}`);
+  return { c, gender, states, skills, statuses, trend: trend.reverse(), pending, contracts, sites, lastMonth: { y: lastY, m: lastM }, licenceTill: lic?.till ?? null };
 }

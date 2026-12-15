@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
-export interface NavGroup { title: string; items: { href: string; label: string }[] }
+export interface NavGroup { title: string; items: { href: string; label: string; badge?: number }[] }
 
 export function SideNav({ groups, product, company, licence }: { groups: NavGroup[]; product: string; company: string; licence: string }) {
   const path = usePathname();
@@ -25,7 +25,7 @@ export function SideNav({ groups, product, company, licence }: { groups: NavGrou
           <div key={g.title}>
             <div className="group">{g.title}</div>
             {g.items.map((i) => (
-              <Link key={i.href} href={i.href} className={active(i.href) ? "active" : ""}>{i.label}</Link>
+              <Link key={i.href} href={i.href} className={active(i.href) ? "active" : ""}>{i.label}{i.badge ? <span className="nav-badge">{i.badge}</span> : null}</Link>
             ))}
           </div>
         ))}

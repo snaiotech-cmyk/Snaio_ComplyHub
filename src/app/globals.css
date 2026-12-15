@@ -137,6 +137,20 @@ ul.errors { margin: 6px 0 0 18px; padding: 0; }
 .auth .logo { text-align: center; font-size: 28px; font-weight: 800; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .auth form .field { margin-bottom: 12px; }
 
+/* guide map */
+.guide-map { list-style: none; padding: 0; margin: 0; counter-reset: step; }
+.guide-map .step { position: relative; padding: 8px 10px 8px 40px; border-left: 3px solid #e2e8f0; margin-left: 14px; }
+.guide-map .step::before { counter-increment: step; content: counter(step); position: absolute; left: -15px; top: 8px; width: 26px; height: 26px; border-radius: 50%; background: #e2e8f0; color: #334155; font-weight: 700; font-size: 12px; display: flex; align-items: center; justify-content: center; }
+.guide-map .step.done { border-left-color: #16a34a; }
+.guide-map .step.done::before { background: #16a34a; color: #fff; content: "✓"; }
+.guide-map .step.next { border-left-color: #2563eb; background: #eff6ff; }
+.guide-map .step.next::before { background: #2563eb; color: #fff; }
+.guide-map .step.overdue { border-left-color: #dc2626; background: #fef2f2; }
+.guide-map .step.overdue::before { background: #dc2626; color: #fff; }
+.guide-map .step.na { opacity: 0.55; }
+.guide-map .step.missed { outline: 1px dashed #d97706; }
+.nav-badge { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 6px; border-radius: 9px; background: #dc2626; color: #fff; font-size: 11px; line-height: 18px; text-align: center; font-weight: 700; }
+
 /* Employee ID picker */
 .picker { position: relative; }
 .picker-list { position: absolute; z-index: 30; left: 0; right: 0; margin: 2px 0 0; padding: 0; list-style: none; background: #fff; border: 1px solid #cbd5e1; border-radius: 6px; max-height: 260px; overflow-y: auto; box-shadow: 0 6px 18px rgba(0,0,0,.08); }

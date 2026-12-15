@@ -2,8 +2,9 @@ import Link from "next/link";
 import { Badge, Flash, Kpi, one, type SP } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { inr, int, monthLabel } from "@/lib/format";
+import { dmy, inr, int, monthLabel } from "@/lib/format";
 import { dashboard } from "@/lib/services/dashboard";
+import { dailyTasks, setupState } from "@/lib/services/guide";
 
 export const metadata = { title: "Dashboard" };
 
@@ -18,8 +19,15 @@ function HBars({ data }: { data: { k: string; v: number }[] }) {
 export default async function Dashboard({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
   const u = await requireUser();
-  const d = await dashboard(getDb(), u.tenantId);
+  const db = getDb();
+  const d = await dashboard(db, u.tenantId);
+  const tasks = await dailyTasks(db, u.tenantId);
+  const setup = await setupState(db, u.tenantId);
   const { c } = d;
+  const today = new Date().toISOString().slice(0, 10);
+  const lateDay = Number(today.slice(8, 10)) > 7;
+  const siteIssues = (s: (typeof d.sites)[number]) => s.below + s.no_uan + s.no_esi + s.no_bank + (lateDay && s.heads && !["Approved", "Locked"].includes(s.status ?? "") ? 1 : 0);
+  const licenceSoon = d.licenceTill && d.licenceTill <= new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
   const last = d.trend[d.trend.length - 1];
   const maxGross = Math.max(1, ...d.trend.map((t) => t.gross));
   const setupNeeded = c.sites === 0 || c.employees === 0;
@@ -29,9 +37,51 @@ export default async function Dashboard({ searchParams }: { searchParams: SP }) 
       <div className="hero">
         <h1>Welcome, {u.name.split(" ")[0]}</h1>
         <div>{u.tenantName} · {u.licence.label}</div>
-        {setupNeeded ? <p>New here? Follow <Link href="/guide">Getting started</Link>: company profile, clients, sites, minimum wages, employees and placements, then the monthly run.</p> : null}
+        {setupNeeded ? <p>New here? The <Link href="/setup">setup wizard</Link> takes you through company profile, clients, sites, rules, employees and placements, then the monthly run.</p> : null}
       </div>
       <Flash ok={one(sp.ok)} err={one(sp.err)} />
+      {!setup.completedAt && setup.progress.requiredLeft > 0 ? (
+        <div className="alert warn">Finish setting up: {setup.progress.requiredLeft} step(s) left{setup.progress.next ? `, next: ${setup.progress.next.title}` : ""}. <Link href="/setup">Open the setup wizard</Link></div>
+      ) : null}
+      <div className="grid g2">
+        <div className="card">
+          <h3>Today&apos;s tasks {tasks.filter((t) => t.step.state === "overdue").length ? <span className="nav-badge">{tasks.filter((t) => t.step.state === "overdue").length}</span> : null}</h3>
+          {tasks.length || licenceSoon || c.below_min ? (
+            <table className="data"><tbody>
+              {tasks.slice(0, 10).map((t) => (
+                <tr key={`${t.year}-${t.month}-${t.step.key}`}>
+                  <td><Link href={`/guide?ym=${t.year}-${String(t.month).padStart(2, "0")}`}>{t.step.title}</Link><div className="small muted">{monthLabel(t.year, t.month, true)} wages</div></td>
+                  <td className="nowrap">{t.step.state === "overdue" ? <span className="badge bad">Overdue {dmy(t.step.due)}</span> : <span className="badge warn">Due {dmy(t.step.due)}</span>}</td>
+                </tr>
+              ))}
+              {c.below_min ? <tr><td><Link href="/r/placements">Fix workers paid below minimum wage</Link></td><td><span className="badge bad">{c.below_min}</span></td></tr> : null}
+              {licenceSoon ? <tr><td><Link href="/settings/company">Renew the CLRA contractor licence</Link></td><td><span className="badge bad">Valid till {dmy(d.licenceTill)}</span></td></tr> : null}
+            </tbody></table>
+          ) : <p className="muted small">Nothing due in the next 7 days.</p>}
+          <div className="btnrow"><Link className="btn small" href="/guide">Open the guide map</Link></div>
+        </div>
+        <div className="card">
+          <h3>Site-wise headcount</h3>
+          {d.sites.length ? (
+            <div className="table-wrap" style={{ maxHeight: 320, overflowY: "auto" }}><table className="data">
+              <thead><tr><th>Site</th><th className="num">Workers</th><th className="num">M / F</th><th>{monthLabel(d.lastMonth.y, d.lastMonth.m, true)}</th><th>Issues</th></tr></thead>
+              <tbody>{d.sites.map((s) => {
+                const n = siteIssues(s);
+                const why = [s.below ? `${s.below} below min. wage` : "", s.no_uan ? `${s.no_uan} no UAN` : "", s.no_esi ? `${s.no_esi} no ESI` : "", s.no_bank ? `${s.no_bank} no bank` : "",
+                  lateDay && s.heads && !["Approved", "Locked"].includes(s.status ?? "") ? "last month not approved" : ""].filter(Boolean).join(", ");
+                return (
+                  <tr key={s.id}>
+                    <td><Link href={`/r/placements?f_siteId=${s.id}`}>{s.name}</Link><div className="small muted">{s.code} · {s.state} · {s.client}</div></td>
+                    <td className="num">{int(s.heads)}</td><td className="num">{s.men} / {s.women}</td>
+                    <td>{s.period_id ? <Link href={`/monthly/${s.period_id}`}><Badge>{s.status ?? ""}</Badge></Link> : <span className="small muted">not opened</span>}</td>
+                    <td>{n ? <span className="badge bad" title={why}>{n}</span> : <span className="badge ok">OK</span>}{n ? <div className="small muted">{why}</div> : null}</td>
+                  </tr>
+                );
+              })}</tbody>
+            </table></div>
+          ) : <p className="muted small">Add sites to see headcount per site.</p>}
+        </div>
+      </div>
       <div className="grid g4">
         <Kpi label="Active employees" value={int(c.employees)} sub={`${int(c.joiners)} joined, ${int(c.exits)} left this month`} />
         <Kpi label="Active placements" value={int(c.placements)} sub={`${int(c.sites)} sites, ${int(c.clients)} clients`} />

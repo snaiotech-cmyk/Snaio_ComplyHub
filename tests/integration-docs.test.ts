@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Documents, frozen registers, locked months, the bonus ceiling and central masters on a real Postgres.
  * Needs TEST_DATABASE_URL (a throwaway database: the test drops and recreates its tables).
  */
@@ -15,6 +15,9 @@ import { ensurePlatform, publishCentral } from "@/lib/services/central";
 import { runPayroll, setPeriodStatus } from "@/lib/services/monthly";
 import { deleteRecord, lookupWorkers, parseValues, refsForSubmit, saveRecord } from "@/lib/services/records";
 import { createCompany } from "@/lib/tenant-setup";
+import { dashboard } from "@/lib/services/dashboard";
+import { dailyTasks, monthGuideFor, navBadges, setupState } from "@/lib/services/guide";
+import { markTaskForPeriods } from "@/lib/services/tasks";
 import { decemberCompany, freshDb, periodFor, testUrl } from "./helpers/db";
 
 const d = testUrl ? describe : describe.skip;
@@ -145,6 +148,36 @@ d("documents, frozen months and central masters on Postgres", () => {
 
     await setPeriodStatus(db, tenantId, kl.p.id, "reopen", "test", "Correction from client");
     await saveRecord(db, tenantId, getResource("monthly-inputs")!, input.id as number, { amount: 300 });
+  });
+
+  it("guide map, setup wizard and dashboard read the company's data", async () => {
+    // an earlier test reopened one month: process it again
+    for (const p of await db.select().from(schema.periods).where(eq(schema.periods.tenantId, tenantId))) await runPayroll(db, tenantId, p.id);
+    const g = await monthGuideFor(db, tenantId, 2026, 12, "2027-01-04");
+    const st = Object.fromEntries(g.steps.map((s) => [s.key, s]));
+    expect(st.open.state).toBe("done");
+    expect(st.attendance.state).toBe("done");
+    expect(st.payroll.state).toBe("done");
+    expect(st.approve.state).toBe("next");
+    await markTaskForPeriods(db, tenantId, g.facts.periodIds, "registers", "Tester");
+    const g2 = await monthGuideFor(db, tenantId, 2026, 12, "2027-01-04");
+    const reg = g2.steps.find((s) => s.key === "registers")!;
+    expect(reg.state).toBe("done");
+    expect(reg.doneBy).toBe("Tester");
+    expect(g2.steps.find((s) => s.key === "approve")!.missed).toBe(true);
+    const tasks = await dailyTasks(db, tenantId, "2027-01-04");
+    expect(tasks.some((t) => t.year === 2026 && t.month === 12 && t.step.key === "approve")).toBe(true);
+
+    const setup = await setupState(db, tenantId);
+    const done = Object.fromEntries(setup.steps.map((s) => [s.key, s.done]));
+    expect(done).toMatchObject({ clients: true, sites: true, employees: true, placements: true, "first-month": true });
+
+    const d = await dashboard(db, tenantId);
+    expect(d.sites).toHaveLength(6);
+    expect(d.sites.reduce((n, s) => n + s.heads, 0)).toBe(24);
+    expect(d.sites.find((s) => s.code === "FT-KL-01")!.no_bank).toBe(1);
+    const b = await navBadges(db, tenantId, "2027-01-04");
+    expect(b.monthly).toBeGreaterThan(0);
   });
 
   it("central masters: new companies get a copy, publish updates rows the company did not change", async () => {
