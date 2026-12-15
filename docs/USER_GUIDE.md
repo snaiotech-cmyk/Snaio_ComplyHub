@@ -78,6 +78,12 @@ Nothing is added to your masters.
 
 The *Data health* page lists workers missing UAN, ESI number, Aadhaar, bank details, date of birth or father's name, wrong-looking IFSC codes and minimum wage problems. Fix these before filing: the PF and ESI files leave out workers without UAN or ESI number, and the bank file leaves out workers without bank details (next to each of these files on *Registers and files* there is a *who was left out* list).
 
+## Sites and the top banner
+
+The banner at the top of every screen shows your logo and company name. *Sites (open one)* lists your sites as coloured cards; open one and the banner shows that site's name in its colour. *Overall view (all sites)* goes back to every site together. Each site's colour is set on the site's own page (*Site colour*); empty picks one automatically.
+
+Your logo (Settings > Company profile) prints on every register, return, wage slip and report, in PDF and Excel. Files you upload to a portal (PF ECR, ESI upload, bank salary file) and the CLM file for the client's audit tool stay plain, because those portals and tools reject extra rows or pictures.
+
 ## Your plan
 
 *Settings > Licence* shows your plan, the free month end, the licence end, the limits (how many users, sites or employees you use and are allowed) and which features your plan has. Pages outside your plan are not in the menu; if you open one, this page tells you which feature is missing. Contact us to add a feature or move to a bigger plan.

@@ -162,7 +162,7 @@ export function featureForPath(path: string): string | null {
     [/^\/(exits|revisions)(\/|$)/, "exits"],
     [/^\/reports(\/|$)/, "registers"],
     [/^\/settings\/audit(\/|$)/, "audit-log"],
-    [/^\/(setup|data-health|r)(\/|$)/, "masters"],
+    [/^\/(setup|data-health|r|sites)(\/|$)/, "masters"],
   ];
   return rules.find(([re]) => re.test(p))?.[1] ?? null;
 }

@@ -1,14 +1,17 @@
 import Link from "next/link";
+import { eq } from "drizzle-orm";
 import { SideNav, type NavGroup } from "@/components/nav";
 import { requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import { companyProfile } from "@/lib/db/schema";
+import { currentSite } from "@/lib/site-context";
 import { PRODUCT } from "@/lib/format";
 import { featureForPath } from "@/lib/plans";
 import { navBadges } from "@/lib/services/guide";
 import { logoutAction } from "../(auth)/actions";
 
 const NAV: NavGroup[] = [
-  { title: "Home", items: [{ href: "/dashboard", label: "Dashboard" }, { href: "/guide", label: "Guide map" }, { href: "/setup", label: "Setup wizard" }, { href: "/quick", label: "Quick Generate" }] },
+  { title: "Home", items: [{ href: "/dashboard", label: "Dashboard" }, { href: "/sites", label: "Sites (open one)" },{ href: "/guide", label: "Guide map" }, { href: "/setup", label: "Setup wizard" }, { href: "/quick", label: "Quick Generate" }] },
   { title: "Monthly run", items: [
     { href: "/monthly", label: "Monthly run" }, { href: "/r/monthly-inputs", label: "Monthly inputs" },
     { href: "/r/advances", label: "Advances and fines" }, { href: "/compliance", label: "Compliance calendar" },
@@ -35,7 +38,13 @@ const NAV: NavGroup[] = [
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const u = await requireUser();
-  const b = await navBadges(getDb(), u.tenantId).catch(() => ({ guide: 0, monthly: 0, joining: 0 }));
+  const db = getDb();
+  const b = await navBadges(db, u.tenantId).catch(() => ({ guide: 0, monthly: 0, joining: 0 }));
+  const sitesOn = u.features.includes("masters");
+  const site = sitesOn ? await currentSite(db, u.tenantId) : null;
+  const [cp] = await db.select({ logoId: companyProfile.logoId, companyName: companyProfile.companyName }).from(companyProfile).where(eq(companyProfile.tenantId, u.tenantId));
+  const logoId = cp?.logoId ?? null;
+  const companyName = cp?.companyName || u.tenantName || "";
   const badge: Record<string, number> = { "/guide": b.guide, "/monthly": b.monthly, "/joining": b.joining };
   const allowed = (href: string) => { const f = featureForPath(href); return !f || u.features.includes(f); };
   const nav = NAV.map((g) => ({ ...g, items: g.items.filter((i) => allowed(i.href)).map((i) => ({ ...i, badge: badge[i.href] || undefined })) })).filter((g) => g.items.length);
@@ -43,10 +52,26 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <div className="shell">
       <SideNav groups={nav} product={PRODUCT} company={u.tenantName ?? ""} licence={`${u.planName ? `${u.planName} · ` : ""}${u.licence.label}`} />
       <main className="main">
-        <div className="no-print" style={{ display: "flex", justifyContent: "flex-end", gap: 12, alignItems: "center", marginBottom: 6 }}>
-          <span className="userbox">{u.name} ({u.role})</span>
-          <form action={logoutAction} className="inline"><button className="btn secondary small">Sign out</button></form>
-        </div>
+        <header className="topbar no-print" style={site ? { background: site.colors.bg, borderColor: site.colors.border } : undefined}>
+          <div className="topbar-co">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {logoId ? <img className="topbar-logo" src={`/api/logo?v=${logoId}`} alt="" /> : <span className="topbar-logo none">{(companyName || "?").slice(0, 1)}</span>}
+            <div>
+              <div className="topbar-name">{companyName}</div>
+              {site ? (
+                <div className="topbar-site" style={{ color: site.colors.ink }}>
+                  <span className="dot" style={{ background: site.colors.border }} />
+                  {site.siteName} <span className="muted">({site.siteCode} · {site.stateName})</span>
+                  {sitesOn ? <> · <Link href="/sites">Change site</Link></> : null}
+                </div>
+              ) : sitesOn ? <div className="topbar-site muted">All sites · <Link href="/sites">Open a site</Link></div> : null}
+            </div>
+          </div>
+          <div className="topbar-user">
+            <span className="userbox">{u.name} ({u.role})</span>
+            <form action={logoutAction} className="inline"><button className="btn secondary small">Sign out</button></form>
+          </div>
+        </header>
         {!u.licence.canWrite ? (
           <div className="alert warn no-print">{u.licence.message} <Link href="/settings/licence">Licence details</Link></div>
         ) : u.licence.daysLeft != null && u.licence.daysLeft <= 7 ? (

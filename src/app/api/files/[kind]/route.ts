@@ -1,13 +1,26 @@
 import { getCurrentUser, planDenied } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { plainXlsx } from "@/lib/registers/render-xlsx";
-import { bankFile, ecrFile, ESI_HEADERS, esiFile, payrollRows } from "@/lib/services/outputs";
+import type { Cell, DocColumn, DocModel } from "@/lib/registers/model";
+import { plainXlsx, renderXlsx } from "@/lib/registers/render-xlsx";
+import { bankFile, ecrFile, ESI_HEADERS, esiFile, payrollRows, periodLabel } from "@/lib/services/outputs";
+import { loadLetterhead, type Letterhead } from "@/lib/services/snapshot";
 import { markTaskForPeriods } from "@/lib/services/tasks";
 import { toCsv } from "@/lib/services/records";
 import { selectedPeriods } from "@/lib/services/selection";
 
 function file(name: string, body: string, type = "text/csv; charset=utf-8") {
   return new Response(body, { headers: { "Content-Type": type, "Content-Disposition": `attachment; filename="${name}"`, "Cache-Control": "no-store" } });
+}
+const xlsx = (name: string, body: Buffer) => new Response(new Uint8Array(body), { headers: { "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Content-Disposition": `attachment; filename="${name}"`, "Cache-Control": "no-store" } });
+
+/** A report with the company letterhead and logo (portal upload files stay plain). */
+function reportDoc(key: string, title: string, fileName: string, letterhead: Letterhead, sel: Awaited<ReturnType<typeof selectedPeriods>>, columns: DocColumn[], rows: Cell[][]): DocModel {
+  const months = [...new Set(sel.map((x) => periodLabel(x.p.year, x.p.month)))].join(", ");
+  const siteList = [...new Set(sel.map((x) => `${x.s.siteCode} ${x.s.siteName}`))].join(", ");
+  return {
+    key, title, fileName, orientation: "landscape", letterhead,
+    sections: [{ title, meta: [["Month", months], ["Sites", siteList]], table: { columns, rows } }],
+  };
 }
 
 
@@ -36,16 +49,22 @@ export async function GET(req: Request, { params }: { params: Promise<{ kind: st
     const ext = kind === "ecr" ? "txt" : "csv";
     return file(`${kind}-${tag}.${ext}`, r.text, kind === "ecr" ? "text/plain; charset=utf-8" : undefined);
   }
+  const csv = url.searchParams.get("format") === "csv";
   if (kind === "payroll") {
     const rows = await payrollRows(db, u.tenantId, ids);
     const head = ["Month", "Site", "State", "Employee ID", "Name", "Designation", "UAN", "ESI No", "Paid days", "OT hours", "Contract gross", "Basic", "DA", "HRA", "Conveyance", "Special",
       "OT wages", "Other earnings", "Gross", "PF wages", "ESI wages", "EPF employee", "ESI employee", "PT", "LWF employee", "TDS", "Advance", "Fine", "Other deductions",
       "Total deductions", "Net pay", "EPF employer", "ESI employer", "LWF employer", "CTC", "Components", "Tax regime", "Warnings"];
-    return file(`payroll-${tag}.csv`, toCsv(head, rows.map(({ r, e, p, s, per }) => [
+    const body = rows.map(({ r, e, p, s, per }) => [
       `${per.year}-${String(per.month).padStart(2, "0")}`, s.siteCode, s.stateName, e.employeeCode, e.name, p.designation, e.uan, e.esiNo, r.paidDays, r.otHours, r.contractGross,
       r.basic, r.da, r.hra, r.conveyance, r.special, r.otWages, r.otherEarnings, r.gross, r.pfWages, r.esiWages, r.epfEmployee, r.esiEmployee, r.pt, r.lwfEmployee, r.tds,
       r.advanceDeduction, r.fineDeduction, r.otherDeductions, r.totalDeductions, r.netPay, r.epfEmployer, r.esiEmployer, r.lwfEmployer, r.ctc, r.componentBreakup, r.taxRegime, r.warnings,
-    ])));
+    ]);
+    if (csv) return file(`payroll-${tag}.csv`, toCsv(head, body));
+    // text columns: month .. ESI No, components, regime, warnings
+    const numeric = (i: number) => i >= 8 && i <= 34;
+    return xlsx(`payroll-${tag}.xlsx`, await renderXlsx(reportDoc("payroll", "Payroll export", `payroll-${tag}`, await loadLetterhead(db, u.tenantId), sel,
+      head.map((label, i) => ({ label, num: numeric(i) })), body)));
   }
   if (kind === "pt") {
     const rows = await payrollRows(db, u.tenantId, ids);
@@ -57,8 +76,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ kind: st
       v.n++; v.amt += r.pt;
       m.set(k, v);
     }
-    return file(`pt-summary-${tag}.csv`, toCsv(["Month", "State", "Local body", "PT per worker", "Workers", "Total PT"],
-      [...m.entries()].map(([k, v]) => [...k.split("|"), v.n, v.amt])));
+    const head = ["Month", "State", "Local body", "PT per worker", "Workers", "Total PT"];
+    const body = [...m.entries()].map(([k, v]) => { const [mon, st, lb, per] = k.split("|"); return [mon, st, lb, Number(per), v.n, v.amt]; });
+    if (csv) return file(`pt-summary-${tag}.csv`, toCsv(head, body));
+    return xlsx(`pt-summary-${tag}.xlsx`, await renderXlsx(reportDoc("pt-summary", "Professional tax summary", `pt-summary-${tag}`, await loadLetterhead(db, u.tenantId), sel,
+      head.map((label, i) => ({ label, num: i >= 3, dp: i === 4 ? 0 : undefined })), body)));
   }
   return new Response("Unknown file", { status: 404 });
 }

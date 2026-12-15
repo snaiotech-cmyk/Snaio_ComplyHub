@@ -1,5 +1,6 @@
 /** Excel renderer (exceljs): letterhead rows, logo, bold headers with borders, numbers as numbers. */
 import ExcelJS from "exceljs";
+import { fitInto, imageSize } from "./image-size";
 import { fmtCell, type Cell, type DocModel, type DocTable } from "./model";
 
 const thin = { style: "thin" as const, color: { argb: "FF888888" } };
@@ -74,7 +75,7 @@ export async function renderXlsx(doc: DocModel): Promise<Buffer> {
     if (lh.logo) {
       try {
         const id = wb.addImage({ base64: lh.logo.data, extension: lh.logo.mime.includes("png") ? "png" : "jpeg" });
-        ws.addImage(id, { tl: { col: 0, row: start - 1 }, ext: { width: 110, height: 48 } });
+        ws.addImage(id, { tl: { col: 0, row: start - 1 }, ext: fitInto(imageSize(Buffer.from(lh.logo.data, "base64")), 110, 48) });
         put([""]); put([""]); put([""]);
         r = start;
       } catch { /* logo is optional */ }

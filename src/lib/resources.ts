@@ -5,6 +5,7 @@
 import * as s from "./db/schema";
 import { MONTHS, SCHEDULES, SKILLS, STATES, WAGE_BASES, WEEKDAYS, ZONES } from "./seeds";
 import { DOC_KEYS } from "./docs";
+import { SITE_COLOR_NAMES } from "./site-colors";
 
 export type FieldType = "text" | "textarea" | "number" | "money" | "date" | "select" | "checkbox" | "email" | "ref";
 export type RefKey = "clients" | "sites" | "employees" | "salaryTemplates" | "payComponents" | "placements" | "periods";
@@ -151,6 +152,7 @@ export const RESOURCES: ResourceDef[] = [
       { name: "ptLocalBody", label: "PT local body", type: "text", aliases: ["PT_Local_Body"] },
       { name: "latitude", label: "Latitude (map)", type: "number" },
       { name: "longitude", label: "Longitude (map)", type: "number" },
+      { name: "color", label: "Site colour (banner and cards)", type: "select", options: SITE_COLOR_NAMES, help: "Empty = picked automatically", aliases: ["Site_Colour"] },
       { name: "status", label: "Status", type: "select", options: ["Active", "Closed"], default: "Active", list: yes, aliases: ["Site_Status"] },
     ],
   },

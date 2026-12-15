@@ -83,7 +83,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: SP }
                 {FILES.filter((f) => (f.key === "clm" ? hasFeature(u, "clm") : hasFeature(u, "statutory-files"))).map((f) => (
                   <tr key={f.key}><td>
                     <a href={fileHref(f.key, periodsQs)}>{f.name}</a>
-                    {f.key === "esi" ? <> · <a className="small" href={`/api/files/esi?periods=${periodsQs}&format=csv`}>CSV</a></> : null}
+                    {["esi", "payroll", "pt"].includes(f.key) ? <> · <a className="small" href={`/api/files/${f.key}?periods=${periodsQs}&format=csv`}>CSV</a></> : null}
                     {["bank", "ecr", "esi"].includes(f.key) ? <> · <a className="small" href={`/api/files/${f.key}?periods=${periodsQs}&problems=1`}>who was left out</a></> : null}
                     <div className="small muted">{f.note}</div>
                   </td></tr>

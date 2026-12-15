@@ -167,6 +167,8 @@ export const sites = pgTable("sites", {
   weeklyOffDay: text("weekly_off_day").notNull().default("Sunday"),
   latitude: numeric("latitude", { precision: 9, scale: 6, mode: "number" }),
   longitude: numeric("longitude", { precision: 9, scale: 6, mode: "number" }),
+  /** Light colour name from site-colors.ts; empty = picked from the id. */
+  color: varchar("color", { length: 20 }),
   status: varchar("status", { length: 20 }).notNull().default("Active"),
   createdAt: created(),
 }, (t) => [uniqueIndex("sites_code_uq").on(t.tenantId, t.siteCode)]);

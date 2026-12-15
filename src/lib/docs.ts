@@ -63,7 +63,7 @@ export const FILES = [
   { key: "bank", name: "Bank salary file", note: "Uses your default bank layout (Settings > Bank file layouts)." },
   { key: "ecr", name: "PF ECR text file", note: "Upload on the EPFO unified portal. Workers without UAN are listed separately." },
   { key: "esi", name: "ESI monthly contribution file", note: "Excel file with the ESIC portal columns (CSV also available)." },
-  { key: "payroll", name: "Payroll export (all columns)", note: "Open in Excel." },
-  { key: "pt", name: "Professional tax summary", note: "Per state and slab." },
+  { key: "payroll", name: "Payroll export (all columns)", note: "Excel with your letterhead and logo (CSV also available)." },
+  { key: "pt", name: "Professional tax summary", note: "Per state and slab. Excel with your letterhead and logo (CSV also available)." },
   { key: "clm", name: "CLM auditor export", note: "One Excel workbook for the client's CLM audit app (see docs/CLM_EXPORT.md)." },
 ];

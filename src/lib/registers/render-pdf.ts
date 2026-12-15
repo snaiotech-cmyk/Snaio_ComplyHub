@@ -75,13 +75,14 @@ export async function renderPdf(doc: DocModel): Promise<Uint8Array> {
     if (!lh.name) return;
     const top = y;
     let x = M;
-    if (logo && !compact) {
-      const h = 42, w = (logo.width / logo.height) * h;
-      page.drawImage(logo, { x: M, y: y - h, width: Math.min(w, 120), height: h });
-      x = M + Math.min(w, 120) + 10;
+    if (logo) {
+      // full letterhead: 42 pt high; small blocks such as wage slips: 20 pt
+      const h = compact ? 20 : 42, maxW = compact ? 60 : 120, w = Math.min((logo.width / logo.height) * h, maxW);
+      page.drawImage(logo, { x: M, y: y - h, width: w, height: w === maxW ? (maxW * logo.height) / logo.width : h });
+      x = M + w + (compact ? 6 : 10);
     }
     text(lh.name, x, y - 13, compact ? 10 : 14, bold);
-    y -= compact ? 14 : 18;
+    y -= compact ? (logo ? 24 : 14) : 18;
     if (!compact) {
       for (const ln of wrap(lh.address, font, 8, W - x - M)) { text(ln, x, y - 8, 8); y -= 10; }
       const ids = lh.ids.map(([k, v]) => `${k}: ${v}`).join("   ");

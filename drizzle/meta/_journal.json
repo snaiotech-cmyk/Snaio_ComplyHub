@@ -22,6 +22,13 @@
       "when": 1797328711526,
       "tag": "0002_plans",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797342171146,
+      "tag": "0003_site_colour",
+      "breakpoints": true
     }
   ]
 }

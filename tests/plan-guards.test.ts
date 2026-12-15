@@ -38,7 +38,7 @@ describe("plan checks in the code", () => {
   it("each download checks the plan", () => {
     const routes = walk(path.join(root, "api")).filter((f) => f.endsWith("route.ts") && !f.includes(`${path.sep}health${path.sep}`));
     expect(routes.length).toBeGreaterThan(5);
-    const missing = routes.filter((f) => !fs.readFileSync(f, "utf8").includes("planDenied(")).map(rel);
+    const missing = routes.filter((f) => !/planDenied\(u[,)]/.test(fs.readFileSync(f, "utf8"))).map(rel);
     expect(missing).toEqual([]);
   });
 });
