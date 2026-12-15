@@ -49,6 +49,19 @@ SHA-256 of the token stored in `sessions`, 7-day expiry. 5 wrong passwords lock 
 check the role on every call (`requireWriter`, `requireOwner`, `requireSuperAdmin`); an expired demo or licence makes the
 company read-only. Next.js server actions reject cross-origin posts.
 
+### Roles and site-only data
+
+- Role rules are pure, in `src/lib/roles.ts`: labels, which screens (`roleAllowsPath`) and resources (`roleAllowsResource`) a
+  scoped role (`division`, `sitehr`) may open, who may create and manage whom, `scopedBlock`, `effectiveSites`.
+- `getCurrentUser` loads `allowedSiteIds` (`user_sites` for a Site HR, `division_sites` for a Division Manager; null = all
+  sites) and `siteIds`, the sites this request works on (the site opened from */sites*, cookie `ch_site`, else all allowed).
+- `src/proxy.ts` puts the path in `x-ch-path`; `requireUser` sends a scoped role away from screens it may not open. API
+  routes use `roleDenied(u, allowed)`.
+- Every screen and service a scoped role can reach takes `siteIds` and filters by it (`siteCondition` in
+  `services/records.ts`, `assertPlacementInSites`, `assertPeriodInSites`, `importAttendance`, `dashboard`, `navBadges`).
+  Documents get `scopeSites` from the server, never from the URL. A new screen open to scoped roles must do the same.
+- Users and divisions: `src/lib/services/users.ts`. Tests: `tests/roles-sites.test.ts`.
+
 ## Payroll rules (src/lib/payroll/engine.ts)
 
 1. Paid days = worked + weekly offs + paid holidays + leave (CL+SL+EL, or Paid_Leave_Days in the old file), capped at days in month.

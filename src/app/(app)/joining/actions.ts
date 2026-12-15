@@ -20,7 +20,7 @@ export async function createJoiningAction(_: SaveState, fd: FormData): Promise<S
   let extra = "";
   try {
     const tenantId = u.tenantId;
-    const r = await withinLimits(getDb(), tenantId, ["employees"], (tx) => createJoining(tx, tenantId, raw));
+    const r = await withinLimits(getDb(), tenantId, ["employees"], (tx) => createJoining(tx, tenantId, raw, u.siteIds));
     id = r.joining.id;
     if (typeof r.placement.minWageCheck === "string") extra = ` Minimum wage: ${r.placement.minWageCheck}.`;
     await audit(u, "create", "joinings", id, `${r.employee.employeeCode} ${r.employee.name}`);
@@ -34,7 +34,7 @@ export async function createJoiningAction(_: SaveState, fd: FormData): Promise<S
 export async function checklistAction(id: number, fd: FormData) {
   const u = await requireWriter("joining");
   const checked = fd.getAll("doc").map(String);
-  await updateChecklist(getDb(), u.tenantId, id, checked);
+  await updateChecklist(getDb(), u.tenantId, id, checked, u.siteIds);
   await audit(u, "joining-checklist", "joinings", id, checked.join(","));
   revalidatePath(`/joining/${id}`);
   redirect(`/joining/${id}?ok=${encodeURIComponent("Checklist saved.")}`);
@@ -43,7 +43,7 @@ export async function checklistAction(id: number, fd: FormData) {
 export async function completeAction(id: number) {
   const u = await requireWriter("joining");
   try {
-    await completeJoining(getDb(), u.tenantId, id);
+    await completeJoining(getDb(), u.tenantId, id, u.siteIds);
   } catch (e) {
     redirect(`/joining/${id}?err=${encodeURIComponent((e as Error).message)}`);
   }

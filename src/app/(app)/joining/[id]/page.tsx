@@ -13,7 +13,7 @@ export default async function JoiningFile({ params, searchParams }: { params: Pr
   const { id } = await params;
   const sp = await searchParams;
   const u = await requireUser("joining");
-  const row = await getJoining(getDb(), u.tenantId, Number(id) || -1);
+  const row = await getJoining(getDb(), u.tenantId, Number(id) || -1, u.siteIds);
   if (!row || !row.e) notFound();
   const { j, e, p, s } = row;
   const c = j.checklist ?? {};

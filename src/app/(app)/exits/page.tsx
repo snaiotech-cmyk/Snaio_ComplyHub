@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { Badge, Flash, one, PageHead, type SP } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
@@ -17,7 +17,7 @@ export default async function Exits({ searchParams }: { searchParams: SP }) {
   const db = getDb();
   const list = await db.select({ x: exits, code: employees.employeeCode, name: employees.name, site: sites.siteCode }).from(exits)
     .innerJoin(placements, eq(placements.id, exits.placementId)).innerJoin(employees, eq(employees.id, placements.employeeId)).innerJoin(sites, eq(sites.id, placements.siteId))
-    .where(eq(exits.tenantId, u.tenantId)).orderBy(desc(exits.exitDate)).limit(200);
+    .where(and(eq(exits.tenantId, u.tenantId), u.siteIds ? inArray(placements.siteId, u.siteIds.length ? u.siteIds : [-1]) : undefined)).orderBy(desc(exits.exitDate)).limit(200);
   const canWrite = u.role !== "viewer" && u.licence.canWrite;
   return (
     <>

@@ -16,7 +16,7 @@ export default async function NewRecord({ params, searchParams }: { params: Prom
   const u = await requireUser(featureForResource(res.key));
   const values: Record<string, string> = {};
   for (const [k, v] of Object.entries(sp)) if (k.startsWith("f_")) values[k.slice(2)] = one(v);
-  const refs = await loadRefsFor(getDb(), u.tenantId, res, [values]);
+  const refs = await loadRefsFor(getDb(), u.tenantId, res, [values], u.siteIds);
   return (
     <>
       <PageHead title={`Add ${res.singular.toLowerCase()}`} sub={res.help} />

@@ -1,5 +1,5 @@
 import { and, eq, inArray } from "drizzle-orm";
-import { getCurrentUser, planDenied } from "@/lib/auth";
+import { getCurrentUser, planDenied, roleDenied } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { periods } from "@/lib/db/schema";
 import { clmSheets } from "@/lib/registers/clm";
@@ -18,6 +18,7 @@ export async function GET(req: Request) {
   if (!u?.tenantId) return new Response("Sign in first", { status: 401 });
   { const deny = planDenied(u, "clm"); if (deny) return deny; }
   const url = new URL(req.url);
+  { const deny = roleDenied(u, !url.searchParams.get("batch")); if (deny) return deny; }
   const db = getDb();
   let rows;
   let lh = await loadLetterhead(db, u.tenantId);
@@ -32,7 +33,7 @@ export async function GET(req: Request) {
     await markBatchEvent(db, u.tenantId, batch, "documents");
   } else {
     const raw = (url.searchParams.get("periods") ?? "").split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 500);
-    const ids = raw.length ? (await db.select({ id: periods.id }).from(periods).where(and(eq(periods.tenantId, u.tenantId), inArray(periods.id, raw)))).map((x) => x.id) : [];
+    const ids = raw.length ? (await db.select({ id: periods.id }).from(periods).where(and(eq(periods.tenantId, u.tenantId), inArray(periods.id, raw), u.siteIds ? inArray(periods.siteId, u.siteIds.length ? u.siteIds : [-1]) : undefined))).map((x) => x.id) : [];
     if (!ids.length) return new Response("Choose months first", { status: 400 });
     rows = await loadRegRows(db, u.tenantId, ids);
     name = `clm-${rows[0] ? `${rows[0].year}-${String(rows[0].month).padStart(2, "0")}` : "export"}-${new Set(rows.map((r) => r.site.code)).size}sites`;

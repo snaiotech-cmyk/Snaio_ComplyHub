@@ -43,7 +43,7 @@ function overlaps(p: { dateOfJoining: string; dateOfExit: string | null }, year:
   return p.dateOfJoining <= monthEnd(year, month) && (!p.dateOfExit || p.dateOfExit >= monthStart(year, month));
 }
 
-export async function importAttendance(db: DB, tenantId: number, userId: number, fileName: string, text: string) {
+export async function importAttendance(db: DB, tenantId: number, userId: number, fileName: string, text: string, siteIds?: number[] | null) {
   const siteRows = await db.select().from(sites).where(eq(sites.tenantId, tenantId));
   const siteByCode = new Map(siteRows.map((s) => [s.siteCode.toUpperCase(), s]));
   const empRows = await db.select({ id: employees.id, code: employees.employeeCode }).from(employees).where(eq(employees.tenantId, tenantId));
@@ -75,6 +75,10 @@ export async function importAttendance(db: DB, tenantId: number, userId: number,
   const batch: (typeof attendance.$inferInsert)[] = [];
   for (const r of result.rows) {
     const site = siteByCode.get(r.siteCode.toUpperCase())!;
+    if (siteIds && !siteIds.includes(site.id)) {
+      errors.push({ line: r.line, employeeCode: r.employeeCode, siteCode: r.siteCode, message: "This site is not one of your sites" });
+      continue;
+    }
     const eid = empByCode.get(r.employeeCode.toUpperCase())!;
     const pl = plRows.find((p) => p.employeeId === eid && p.siteId === site.id && overlaps(p, r.year, r.month));
     if (!pl) {
@@ -301,8 +305,17 @@ export async function setPeriodStatus(db: DB, tenantId: number, periodId: number
   });
 }
 
-export async function latestPeriods(db: DB, tenantId: number, limit = 200) {
+export async function latestPeriods(db: DB, tenantId: number, limit = 200, siteIds?: number[] | null) {
+  if (siteIds && !siteIds.length) return [];
   return db.select({ p: periods, siteName: sites.siteName, siteCode: sites.siteCode, state: sites.stateName })
     .from(periods).innerJoin(sites, eq(sites.id, periods.siteId))
-    .where(eq(periods.tenantId, tenantId)).orderBy(desc(periods.year), desc(periods.month), sites.siteCode).limit(limit);
+    .where(and(eq(periods.tenantId, tenantId), siteIds ? inArray(periods.siteId, siteIds) : undefined))
+    .orderBy(desc(periods.year), desc(periods.month), sites.siteCode).limit(limit);
+}
+
+/** Refuses a site-month outside the user's sites (null = every site allowed). */
+export async function assertPeriodInSites(db: DB, tenantId: number, periodId: number, siteIds?: number[] | null) {
+  if (!siteIds) return;
+  const per = await getPeriod(db, tenantId, periodId);
+  if (!siteIds.includes(per.siteId)) throw new UserError("Month not found.");
 }

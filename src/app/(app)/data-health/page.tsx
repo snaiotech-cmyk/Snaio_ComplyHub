@@ -1,6 +1,6 @@
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import Link from "next/link";
-import { and, eq, or, sql } from "drizzle-orm";
+import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { PageHead } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
@@ -13,12 +13,16 @@ const empty = (c: AnyPgColumn) => sql`coalesce(${c}::text, '') = ''`;
 export default async function DataHealth() {
   const u = await requireUser("masters");
   const db = getDb();
-  const rows = await db.select().from(employees).where(and(eq(employees.tenantId, u.tenantId), eq(employees.status, "Active"),
+  const inSites = u.siteIds ? (u.siteIds.length ? inArray(placements.siteId, u.siteIds) : sql`false`) : undefined;
+  const empSites = u.siteIds
+    ? sql`${employees.id} in (select ${placements.employeeId} from ${placements} where ${placements.tenantId} = ${u.tenantId} and ${u.siteIds.length ? inArray(placements.siteId, u.siteIds) : sql`false`})`
+    : undefined;
+  const rows = await db.select().from(employees).where(and(eq(employees.tenantId, u.tenantId), eq(employees.status, "Active"), empSites,
     or(empty(employees.uan), empty(employees.esiNo), empty(employees.aadhaar), empty(employees.accountNumber), empty(employees.ifsc), empty(employees.dateOfBirth), empty(employees.fatherSpouseName))))
     .orderBy(employees.employeeCode).limit(1000);
   const below = await db.select({ id: placements.id, emp: employees.employeeCode, name: employees.name, check: placements.minWageCheck })
     .from(placements).innerJoin(employees, eq(employees.id, placements.employeeId))
-    .where(and(eq(placements.tenantId, u.tenantId), eq(placements.status, "Active"), sql`${placements.minWageCheck} not like 'OK%'`)).limit(500);
+    .where(and(eq(placements.tenantId, u.tenantId), eq(placements.status, "Active"), inSites, sql`${placements.minWageCheck} not like 'OK%'`)).limit(500);
   const ifscBad = rows.filter((e) => e.ifsc && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(e.ifsc));
   const m = (v: unknown) => (v ? "" : "Missing");
   return (

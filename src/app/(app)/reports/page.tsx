@@ -17,8 +17,8 @@ export default async function ReportsPage({ searchParams }: { searchParams: SP }
   const u = await requireUser("registers");
   const db = getDb();
   const periodsQs = one(sp.periods) ?? "";
-  const chosen = await selectedPeriods(db, u.tenantId, periodsQs);
-  const all = await latestPeriods(db, u.tenantId, 300);
+  const chosen = await selectedPeriods(db, u.tenantId, periodsQs, u.siteIds);
+  const all = await latestPeriods(db, u.tenantId, 300, u.siteIds);
   const forms = await formResolver(db, u.tenantId);
   const states = [...new Set(chosen.map((c) => c.s.stateName))];
   const years = [...new Set(all.map((x) => x.p.year))].sort((a, b) => b - a);

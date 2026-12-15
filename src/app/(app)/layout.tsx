@@ -4,7 +4,8 @@ import { SideNav, type NavGroup } from "@/components/nav";
 import { requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { companyProfile } from "@/lib/db/schema";
-import { currentSite } from "@/lib/site-context";
+import { roleAllowsPath, roleLabel } from "@/lib/roles";
+import { siteForBanner } from "@/lib/site-context";
 import { PRODUCT } from "@/lib/format";
 import { featureForPath } from "@/lib/plans";
 import { navBadges } from "@/lib/services/guide";
@@ -31,7 +32,7 @@ const NAV: NavGroup[] = [
     { href: "/r/tds-settings", label: "TDS settings" }, { href: "/r/tds-slabs", label: "TDS slabs" }, { href: "/r/form-numbers", label: "Form numbers" },
   ] },
   { title: "Settings", items: [
-    { href: "/settings/company", label: "Company profile" }, { href: "/settings/users", label: "Users" }, { href: "/r/bank-layouts", label: "Bank file layouts" },
+    { href: "/settings/company", label: "Company profile" }, { href: "/settings/users", label: "Users" }, { href: "/settings/account", label: "My account" }, { href: "/r/bank-layouts", label: "Bank file layouts" },
     { href: "/settings/licence", label: "Licence" }, { href: "/bugs", label: "Report a bug" }, { href: "/settings/audit", label: "Activity log" },
   ] },
 ];
@@ -39,14 +40,16 @@ const NAV: NavGroup[] = [
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const u = await requireUser();
   const db = getDb();
-  const b = await navBadges(db, u.tenantId).catch(() => ({ guide: 0, monthly: 0, joining: 0 }));
+  const b = await navBadges(db, u.tenantId, undefined, u.siteIds).catch(() => ({ guide: 0, monthly: 0, joining: 0 }));
   const sitesOn = u.features.includes("masters");
-  const site = sitesOn ? await currentSite(db, u.tenantId) : null;
+  const site = sitesOn ? await siteForBanner(db, u.tenantId, u.currentSiteId) : null;
+  // a site HR with one site cannot change site
+  const canSwitch = sitesOn && (u.allowedSiteIds == null || u.allowedSiteIds.length > 1);
   const [cp] = await db.select({ logoId: companyProfile.logoId, companyName: companyProfile.companyName }).from(companyProfile).where(eq(companyProfile.tenantId, u.tenantId));
   const logoId = cp?.logoId ?? null;
   const companyName = cp?.companyName || u.tenantName || "";
   const badge: Record<string, number> = { "/guide": b.guide, "/monthly": b.monthly, "/joining": b.joining };
-  const allowed = (href: string) => { const f = featureForPath(href); return !f || u.features.includes(f); };
+  const allowed = (href: string) => { const f = featureForPath(href); return (!f || u.features.includes(f)) && roleAllowsPath(u.role, href); };
   const nav = NAV.map((g) => ({ ...g, items: g.items.filter((i) => allowed(i.href)).map((i) => ({ ...i, badge: badge[i.href] || undefined })) })).filter((g) => g.items.length);
   return (
     <div className="shell">
@@ -62,13 +65,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                 <div className="topbar-site" style={{ color: site.colors.ink }}>
                   <span className="dot" style={{ background: site.colors.border }} />
                   {site.siteName} <span className="muted">({site.siteCode} · {site.stateName})</span>
-                  {sitesOn ? <> · <Link href="/sites">Change site</Link></> : null}
+                  {canSwitch ? <> · <Link href="/sites">Change site</Link></> : null}
                 </div>
-              ) : sitesOn ? <div className="topbar-site muted">All sites · <Link href="/sites">Open a site</Link></div> : null}
+              ) : sitesOn ? <div className="topbar-site muted">{u.allowedSiteIds ? `Your ${u.allowedSiteIds.length} sites` : "All sites"} · <Link href="/sites">Open a site</Link></div> : null}
             </div>
           </div>
           <div className="topbar-user">
-            <span className="userbox">{u.name} ({u.role})</span>
+            <span className="userbox">{u.name} ({roleLabel(u.role)})</span>
             <form action={logoutAction} className="inline"><button className="btn secondary small">Sign out</button></form>
           </div>
         </header>

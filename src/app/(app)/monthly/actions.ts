@@ -3,7 +3,8 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { audit, requireOwner, requireWriter } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { importAttendance, openMonth, runPayroll, setPeriodStatus, UserError } from "@/lib/services/monthly";
+import { canApprove } from "@/lib/roles";
+import { assertPeriodInSites, importAttendance, openMonth, runPayroll, setPeriodStatus, UserError } from "@/lib/services/monthly";
 
 const back = (path: string, kind: "ok" | "err", msg: string) => redirect(`${path}?${kind}=${encodeURIComponent(msg)}`);
 const msg = (e: unknown) => (e instanceof UserError || e instanceof Error ? e.message : String(e));
@@ -13,7 +14,7 @@ export async function openMonthAction(fd: FormData) {
   const ym = String(fd.get("month") ?? "");
   const m = ym.match(/^(\d{4})-(\d{2})$/);
   if (!m) back("/monthly", "err", "Pick a month.");
-  const n = await openMonth(getDb(), u.tenantId, Number(m![1]), Number(m![2]));
+  const n = await openMonth(getDb(), u.tenantId, Number(m![1]), Number(m![2]), u.siteIds ?? undefined);
   await audit(u, "open-month", "periods", undefined, ym);
   revalidatePath("/monthly");
   back("/monthly", "ok", n ? `Opened ${ym} for ${n} site(s).` : `${ym} was already open for every active site.`);
@@ -25,7 +26,7 @@ export async function uploadAttendanceAction(fd: FormData) {
   if (!(file instanceof File) || file.size === 0) back("/monthly", "err", "Choose the attendance CSV file.");
   const f = file as File;
   if (f.size > 10 * 1024 * 1024) back("/monthly", "err", "File is larger than 10 MB.");
-  const r = await importAttendance(getDb(), u.tenantId, u.id, f.name, await f.text());
+  const r = await importAttendance(getDb(), u.tenantId, u.id, f.name, await f.text(), u.siteIds);
   await audit(u, "attendance-upload", "attendance_uploads", r.uploadId, `${f.name}: ${r.saved} saved, ${r.errors.length} errors`);
   revalidatePath("/monthly");
   redirect(`/monthly/uploads/${r.uploadId}`);
@@ -36,6 +37,7 @@ export async function runPayrollAction(periodId: number) {
   const path = `/monthly/${periodId}`;
   let text = "";
   try {
+    await assertPeriodInSites(getDb(), u.tenantId, periodId, u.siteIds);
     const r = await runPayroll(getDb(), u.tenantId, periodId);
     await audit(u, "run-payroll", "periods", periodId, `${r.workers} workers`);
     text = `Payroll done for ${r.workers} workers. Gross Rs ${r.gross.toLocaleString("en-IN")}, net Rs ${r.net.toLocaleString("en-IN")}.`;
@@ -53,6 +55,7 @@ export async function runAllPayrollAction(fd: FormData) {
   const problems: string[] = [];
   for (const id of ids) {
     try {
+      await assertPeriodInSites(getDb(), u.tenantId, id, u.siteIds);
       await runPayroll(getDb(), u.tenantId, id);
       done++;
     } catch (e) {
@@ -68,6 +71,8 @@ export async function periodStatusAction(periodId: number, action: "approve" | "
   const u = action === "reopen" ? await requireOwner("payroll") : await requireWriter("payroll");
   const path = `/monthly/${periodId}`;
   try {
+    if (action !== "reopen" && !canApprove(u.role)) throw new UserError("Your Super Admin or division manager approves and locks the month.");
+    await assertPeriodInSites(getDb(), u.tenantId, periodId, u.siteIds);
     await setPeriodStatus(getDb(), u.tenantId, periodId, action, u.name, String(fd.get("reason") ?? ""));
     await audit(u, action, "periods", periodId, String(fd.get("reason") ?? ""));
   } catch (e) {

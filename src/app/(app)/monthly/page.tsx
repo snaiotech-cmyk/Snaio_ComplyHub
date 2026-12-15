@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { Badge, Flash, one, PageHead, type SP } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
@@ -14,11 +14,11 @@ export default async function MonthlyPage({ searchParams }: { searchParams: SP }
   const sp = await searchParams;
   const u = await requireUser("payroll");
   const db = getDb();
-  const list = await latestPeriods(db, u.tenantId);
+  const list = await latestPeriods(db, u.tenantId, 200, u.siteIds);
   const ids = list.map((x) => x.p.id);
   const attCounts = ids.length ? await db.select({ id: attendance.periodId, n: sql<number>`count(*)::int` }).from(attendance).where(inArray(attendance.periodId, ids)).groupBy(attendance.periodId) : [];
   const pay = ids.length ? await db.select({ id: payrollRecords.periodId, g: sql<number>`sum(gross)::float`, n: sql<number>`sum(net_pay)::float` }).from(payrollRecords).where(inArray(payrollRecords.periodId, ids)).groupBy(payrollRecords.periodId) : [];
-  const uploads = await db.select().from(attendanceUploads).where(eq(attendanceUploads.tenantId, u.tenantId)).orderBy(sql`${attendanceUploads.id} desc`).limit(5);
+  const uploads = await db.select().from(attendanceUploads).where(and(eq(attendanceUploads.tenantId, u.tenantId), u.allowedSiteIds ? eq(attendanceUploads.uploadedBy, u.id) : undefined)).orderBy(sql`${attendanceUploads.id} desc`).limit(5);
   const now = new Date();
   const thisMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   const groups = new Map<string, typeof list>();
@@ -36,14 +36,14 @@ export default async function MonthlyPage({ searchParams }: { searchParams: SP }
         <div className="grid g2">
           <div className="card">
             <h3>1. Open a month</h3>
-            <p className="small muted">Creates the month for every active site.</p>
+            <p className="small muted">{u.siteIds ? "Creates the month for your site(s)." : "Creates the month for every active site."}</p>
             <form action={openMonthAction} className="btnrow">
               <input type="month" name="month" defaultValue={thisMonth} style={{ maxWidth: 200 }} required />
               <button className="btn">Open month</button>
             </form>
           </div>
           <div className="card">
-            <h3>2. Upload attendance (one file, all sites)</h3>
+            <h3>2. Upload attendance ({u.siteIds ? "one file for your site(s)" : "one file, all sites"})</h3>
             <p className="small muted">Monthly totals per worker. <a href={`/api/files/attendance-template?month=${thisMonth}`}>Download the template with your workers</a>.</p>
             <form action={uploadAttendanceAction} className="btnrow">
               <input type="file" name="file" accept=".csv,text/csv" required style={{ maxWidth: 320 }} />

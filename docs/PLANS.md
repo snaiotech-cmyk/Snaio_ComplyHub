@@ -11,7 +11,7 @@ without changing its plan. Changes apply at the company's next page; no deploy i
 | Basic | one licence | 1 user | Quick Generate, PDF |
 | Standard | one licence | 3 users | Basic + Excel, registers, returns, CLM file, masters, payroll, statutory files (bank, ECR, ESI), joining, exits, activity log |
 | Professional | number of sites (bands 1–5, 6–10, 11+) | sites = number bought | Standard + site-wise HR access, daily attendance, shifts, approvals, biometric import, report builder, WhatsApp (coming soon) |
-| Enterprise | number of employees (bands 1–10, 11–20, 21–30, 31+) | employees = number bought | Professional + employee portal, mobile check-in / check-out, auditor portal, single sign-on, API (coming soon) |
+| Enterprise | number of employees (bands 1–10, 11–20, 21–30, 31+) | employees = number bought | Professional + divisions with Division Managers, employee portal, mobile check-in / check-out, auditor portal, single sign-on, API (coming soon) |
 
 - Every plan has a **monthly** and a **yearly** price per band. All prices start at **0**: set them on *Super Admin > Plans*.
 - Every new company gets **one free month** (`TRIAL_DAYS`, default 30) on the plan it chose at sign-up (Standard if none).

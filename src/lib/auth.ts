@@ -2,13 +2,15 @@ import "server-only";
 import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import { and, eq, gt, sql } from "drizzle-orm";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { getDb } from "./db";
-import { auditLog, plans, sessions, tenants, users } from "./db/schema";
+import { auditLog, divisionSites, plans, sessions, sites, tenants, userSites, users } from "./db/schema";
 import { licenceState } from "./licence";
 import { effectiveFeatures, effectiveLimits, SYSTEM_PLANS, type Limits } from "./plans";
+import { canManageMasters, effectiveSites, isScopedRole, roleAllowsPath, scopedBlock, type CompanyRole } from "./roles";
+import { SITE_COOKIE } from "./site-context";
 import { notInPlan, tenantPlanOf, toPlanDef } from "./services/plans";
 
 const COOKIE = "ch_session";
@@ -16,7 +18,7 @@ const SESSION_DAYS = 7;
 const MAX_FAILED = 5;
 const LOCK_MINUTES = 15;
 
-export type Role = "owner" | "hr" | "viewer" | "superadmin";
+export type Role = CompanyRole | "superadmin";
 
 export interface CurrentUser {
   id: number;
@@ -30,6 +32,13 @@ export interface CurrentUser {
   planName: string | null;
   features: string[];
   limits: Required<Limits>;
+  /** Sites this user may see (null = every site): a Site HR's own sites, a Division Manager's division. */
+  allowedSiteIds: number[] | null;
+  divisionId: number | null;
+  /** The site opened from the Sites page (only if allowed); a Site HR with one site is always inside it. */
+  currentSiteId: number | null;
+  /** Sites every list, download and change on this request is limited to (null = all sites). */
+  siteIds: number[] | null;
 }
 
 export const hasFeature = (u: Pick<CurrentUser, "features">, feature: string) => u.features.includes(feature);
@@ -116,7 +125,28 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   if (!row || !row.u.active) return null;
   const plan = row.p ? toPlanDef(row.p) : row.t ? SYSTEM_PLANS.find((p) => p.code === row.t!.planCode) ?? null : null;
   const tp = row.t ? tenantPlanOf(row.t) : null;
+  const role = row.u.role as Role;
+  let allowed: number[] | null = null;
+  if (row.u.tenantId != null && role === "sitehr") {
+    allowed = (await db.select({ s: userSites.siteId }).from(userSites).where(and(eq(userSites.tenantId, row.u.tenantId), eq(userSites.userId, row.u.id)))).map((r) => r.s);
+  } else if (row.u.tenantId != null && role === "division") {
+    allowed = row.u.divisionId == null ? [] : (await db.select({ s: divisionSites.siteId }).from(divisionSites)
+      .where(and(eq(divisionSites.tenantId, row.u.tenantId), eq(divisionSites.divisionId, row.u.divisionId)))).map((r) => r.s);
+  }
+  const rawSite = Number(jar.get(SITE_COOKIE)?.value);
+  let current = Number.isInteger(rawSite) && rawSite > 0 ? rawSite : null;
+  if (current != null && allowed && !allowed.includes(current)) current = null;
+  if (current == null && allowed?.length === 1) current = allowed[0];
+  if (current != null && allowed == null && row.u.tenantId != null) {
+    // a cookie from another company is ignored
+    const [s] = await db.select({ id: sites.id }).from(sites).where(and(eq(sites.tenantId, row.u.tenantId), eq(sites.id, current)));
+    if (!s) current = null;
+  }
   return {
+    allowedSiteIds: allowed,
+    divisionId: row.u.divisionId ?? null,
+    currentSiteId: current,
+    siteIds: effectiveSites(allowed, current),
     planName: plan?.name ?? null,
     features: tp ? effectiveFeatures(plan, tp) : [],
     limits: tp ? effectiveLimits(plan, tp) : { users: null, sites: null, employees: null },
@@ -124,7 +154,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     tenantId: row.u.tenantId,
     email: row.u.email,
     name: row.u.name,
-    role: row.u.role as Role,
+    role,
     tenantName: row.t?.name ?? null,
     licence: licenceState(row.t),
   };
@@ -138,8 +168,28 @@ export async function requireUser(feature?: string): Promise<CurrentUser & { ten
   const u = await getCurrentUser();
   if (!u) redirect("/login");
   if (u.role === "superadmin" || u.tenantId == null) redirect("/admin");
-  if (feature && !hasFeature(u, feature)) redirect(`/settings/licence?need=${encodeURIComponent(feature)}`);
+  const blocked = scopedBlock(u);
+  if (blocked) redirect(`/no-access?why=${blocked}`);
+  if (isScopedRole(u.role)) {
+    const path = (await headers()).get("x-ch-path") ?? "";
+    if (path && !roleAllowsPath(u.role, path)) redirect("/dashboard");
+  }
+  if (feature && !hasFeature(u, feature)) redirect(isScopedRole(u.role) ? "/dashboard" : `/settings/licence?need=${encodeURIComponent(feature)}`);
   return u as CurrentUser & { tenantId: number };
+}
+
+export { scopedBlock };
+
+/** For API routes: 403 when a Site HR or Division Manager asks for something outside their screens. */
+export function roleDenied(u: Pick<CurrentUser, "role" | "features" | "allowedSiteIds">, allowed: boolean): Response | null {
+  if (scopedBlock(u) || !allowed) return new Response("Your role cannot open this.", { status: 403, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+  return null;
+}
+
+/** Throws when a site is outside the user's sites (for changes that name a site). */
+export function assertSiteAllowed(u: Pick<CurrentUser, "siteIds" | "allowedSiteIds">, siteId: number | null | undefined) {
+  if (u.allowedSiteIds == null) return;
+  if (siteId == null || !u.allowedSiteIds.includes(siteId)) throw new Error("This site is not one of your sites.");
 }
 
 /** For changes. Viewers cannot change data, an expired licence is read-only, and the plan must include `feature`. */
@@ -153,7 +203,14 @@ export async function requireWriter(feature?: string): Promise<CurrentUser & { t
 
 export async function requireOwner(feature?: string) {
   const u = await requireWriter(feature);
-  if (u.role !== "owner") throw new Error("Only the company owner can do this.");
+  if (u.role !== "owner") throw new Error("Only the company's Super Admin can do this.");
+  return u;
+}
+
+/** For changes to masters, rules and company settings: the Super Admin and head office HR only. */
+export async function requireMasterWriter(feature?: string) {
+  const u = await requireWriter(feature);
+  if (!canManageMasters(u.role)) throw new Error("Only the company's Super Admin or head office HR can change this.");
   return u;
 }
 

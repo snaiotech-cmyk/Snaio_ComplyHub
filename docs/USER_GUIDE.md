@@ -2,11 +2,20 @@
 
 ## Roles
 
-| Role | Can do |
-| --- | --- |
-| Owner | Everything, including adding users and reopening approved or locked months |
-| HR | Day-to-day work: masters, people, attendance, payroll, approve, lock, registers |
-| Viewer | Look and download only |
+| Role | Sees | Can do |
+| --- | --- | --- |
+| Super Admin (Director / MD) | Every site | Everything: masters (minimum wages, clients, salary templates), users, divisions, site colours, approve, lock and reopen months |
+| Head office HR | Every site | Day-to-day work: masters, people, attendance, payroll, approve, lock, registers. Cannot add users |
+| Division Manager (Enterprise) | The sites of their division | Their sites' people, months, documents; approve and lock months; add, switch off and move Site HRs of their sites; site colours |
+| Site HR (Professional, Enterprise) | Their own sites | Simple screens only: Home, Sites, Monthly, Joining, Exits, Reports, their sites' workers, My account. Runs payroll; the Super Admin or Division Manager approves and locks |
+| Viewer | Every site | Look and download only |
+
+- **Email is the login** and is unique across the whole application.
+- Someone above can switch off anyone below. Nobody can switch themself off.
+- A Site HR who has one site is always inside it. Data from other sites (lists, uploads, months, documents, dashboard) is never shown to them, even if a link asks for it.
+- **Divisions** (*Settings > Users > Divisions*, Enterprise): group sites by state or any mix. A site is in one division at most. Then add the Division Manager on the Users page and pick the division.
+- If the plan goes back below Professional, Site HR and Division Manager logins see a page saying their plan has no site logins; nothing is deleted.
+- Everyone changes their own password on *Settings > My account*.
 
 ## First-time setup (about one hour)
 

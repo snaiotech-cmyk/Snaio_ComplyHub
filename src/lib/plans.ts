@@ -28,8 +28,9 @@ export const FEATURES: Feature[] = [
   { key: "joining", label: "Joining workflow with document checklist", group: "Payroll", status: "live" },
   { key: "exits", label: "Exits, full and final, salary revision", group: "Payroll", status: "live" },
   { key: "audit-log", label: "Activity log", group: "Payroll", status: "live" },
-  // Professional (roadmap)
-  { key: "site-access", label: "Site HR logins limited to their own sites", group: "Multi-site", status: "planned" },
+  // Multi-site
+  { key: "site-access", label: "Site HR logins limited to their own sites", group: "Multi-site", status: "live" },
+  { key: "divisions", label: "Divisions with division managers over a group of sites", group: "Multi-site", status: "live" },
   { key: "daily-attendance", label: "Daily attendance entry by site HRs", group: "Multi-site", status: "planned" },
   { key: "shifts", label: "Shift masters and rosters", group: "Multi-site", status: "planned" },
   { key: "approvals", label: "Maker-checker approvals (site HR enters, manager approves)", group: "Multi-site", status: "planned" },
@@ -71,7 +72,7 @@ export interface PlanDef {
 const BASIC = ["quick", "pdf"];
 const STANDARD = [...BASIC, "excel", "registers", "returns", "clm", "masters", "payroll", "statutory-files", "joining", "exits", "audit-log"];
 const PROFESSIONAL = [...STANDARD, "site-access", "daily-attendance", "shifts", "approvals", "biometric", "report-builder", "whatsapp"];
-const ENTERPRISE = [...PROFESSIONAL, "employee-portal", "mobile-checkin", "auditor-portal", "sso", "api"];
+const ENTERPRISE = [...PROFESSIONAL, "divisions", "employee-portal", "mobile-checkin", "auditor-portal", "sso", "api"];
 
 /** Built-in plans. Prices are 0 until the Super Admin sets them on the Plans screen. */
 export const SYSTEM_PLANS: PlanDef[] = [
@@ -162,6 +163,7 @@ export function featureForPath(path: string): string | null {
     [/^\/(exits|revisions)(\/|$)/, "exits"],
     [/^\/reports(\/|$)/, "registers"],
     [/^\/settings\/audit(\/|$)/, "audit-log"],
+    [/^\/settings\/divisions(\/|$)/, "divisions"],
     [/^\/(setup|data-health|r|sites)(\/|$)/, "masters"],
   ];
   return rules.find(([re]) => re.test(p))?.[1] ?? null;

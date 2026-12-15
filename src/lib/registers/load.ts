@@ -113,6 +113,8 @@ export interface DocRequest {
   /** limit year documents to sites */
   sites?: string;
   employee?: string; exit?: string; joining?: string;
+  /** set by the server, never from the URL: the user's sites (null = all) */
+  scopeSites?: number[] | null;
 }
 
 export type DocResult = { model: DocModel; periodIds: number[]; months: { year: number; month: number }[]; unverified?: boolean } | { error: string };
@@ -222,7 +224,8 @@ async function buildInner(db: DB, tenantId: number, req: DocRequest, scope: stri
     if (def.scope === "year") extra.year = Number(value);
   }
   // own company only
-  ids = (await db.select({ id: periods.id }).from(periods).where(and(eq(periods.tenantId, tenantId), ids.length ? inArray(periods.id, ids) : eq(periods.id, -1)))).map((x) => x.id);
+  ids = (await db.select({ id: periods.id }).from(periods).where(and(eq(periods.tenantId, tenantId), ids.length ? inArray(periods.id, ids) : eq(periods.id, -1),
+    req.scopeSites ? inArray(periods.siteId, req.scopeSites.length ? req.scopeSites : [-1]) : undefined))).map((x) => x.id);
   let rows = await loadRegRows(db, tenantId, ids);
   if (req.doc === "employment-register") rows = [...rows, ...(await employmentRowsWithoutPayroll(db, tenantId, ids, rows))];
   const months = [...new Map(rows.map((r) => [r.year * 100 + r.month, { year: r.year, month: r.month }])).values()];
@@ -266,6 +269,8 @@ async function buildPerson(db: DB, tenantId: number, req: DocRequest, forms: For
       list = (await q.where(and(eq(placements.tenantId, tenantId), eq(placements.employeeId, Number(req.employee) || -1)))).sort((a, b) => b.p.dateOfJoining.localeCompare(a.p.dateOfJoining)).slice(0, 1);
     }
   }
+  // a site HR sees only the placements at their own sites
+  if (req.scopeSites) list = list.filter((x) => req.scopeSites!.includes(x.p.siteId));
   if (!list.length) return { error: "Worker not found." };
   const e = list[0].e;
   const ctx: PersonCtx = {

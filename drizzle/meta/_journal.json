@@ -29,6 +29,13 @@
       "when": 1797342171146,
       "tag": "0003_site_colour",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797342981868,
+      "tag": "0004_roles_sites",
+      "breakpoints": true
     }
   ]
 }

@@ -22,7 +22,7 @@ export default async function PrintDoc({ params, searchParams }: { params: Promi
     periods: one(sp.periods), half: one(sp.half), fy: one(sp.fy), year: one(sp.year), sites: one(sp.sites),
     employee: one(sp.employee), exit: one(sp.exit), joining: one(sp.joining),
   };
-  const r = await buildDocument(db, u.tenantId, { doc, ...q });
+  const r = await buildDocument(db, u.tenantId, { doc, ...q, scopeSites: u.siteIds });
   const backHref = def.scope === "period" ? `/reports${qs({ periods: q.periods })}` : def.scope === "joining" ? "/joining" : def.scope === "exit" ? "/exits" : "/reports";
   const dl = (format: string) => `/api/docs/${doc}${qs({ ...q, format })}`;
   const bar = (

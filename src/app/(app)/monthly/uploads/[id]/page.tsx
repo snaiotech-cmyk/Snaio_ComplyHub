@@ -11,7 +11,7 @@ export default async function UploadResult({ params }: { params: Promise<{ id: s
   const u = await requireUser("payroll");
   if (!/^\d+$/.test(id)) notFound();
   const [up] = await getDb().select().from(attendanceUploads).where(and(eq(attendanceUploads.tenantId, u.tenantId), eq(attendanceUploads.id, Number(id))));
-  if (!up) notFound();
+  if (!up || (u.allowedSiteIds && up.uploadedBy !== u.id)) notFound();
   const errors = up.errors as { line: number; employeeCode: string; siteCode: string; message: string }[];
   return (
     <>

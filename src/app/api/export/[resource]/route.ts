@@ -1,6 +1,7 @@
-import { getCurrentUser, planDenied } from "@/lib/auth";
+import { getCurrentUser, planDenied, roleDenied } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { getResource } from "@/lib/resources";
+import { roleAllowsResource } from "@/lib/roles";
 import { exportCsv, toCsv } from "@/lib/services/records";
 
 export async function GET(req: Request, { params }: { params: Promise<{ resource: string }> }) {
@@ -10,8 +11,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ resource
   const { resource } = await params;
   const res = getResource(resource);
   if (!res) return new Response("Not found", { status: 404 });
+  { const deny = roleDenied(u, roleAllowsResource(u.role, res.key)); if (deny) return deny; }
   const template = new URL(req.url).searchParams.get("template") === "1";
-  const body = template ? toCsv(res.fields.filter((f) => !f.readOnly).map((f) => f.label), []) : await exportCsv(getDb(), u.tenantId, res);
+  const body = template ? toCsv(res.fields.filter((f) => !f.readOnly).map((f) => f.label), []) : await exportCsv(getDb(), u.tenantId, res, u.siteIds);
   return new Response(body, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",

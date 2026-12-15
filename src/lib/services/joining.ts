@@ -2,7 +2,7 @@
  * Joining workflow: one form creates the employee and the placement (minimum wage checked), keeps the
  * nominee and previous-PF details, and tracks the joining documents until the file is complete.
  */
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import type { DB } from "../db";
 import { employees, joinings, placements, sites } from "../db/schema";
 import type { FieldDef } from "../resources";
@@ -57,13 +57,13 @@ export async function nextEmployeeCode(db: DB, tenantId: number) {
   return `${prefix}${String(next).padStart(width, "0")}`;
 }
 
-export async function createJoining(db: DB, tenantId: number, raw: Record<string, string>) {
+export async function createJoining(db: DB, tenantId: number, raw: Record<string, string>, siteIds?: number[] | null) {
   const empRes = getResource("employees")!;
   const plRes = getResource("placements")!;
   const empFields = empRes.fields.filter((f) => !EMP_SKIP.has(f.name));
   const plFields = plRes.fields.filter((f) => !PL_SKIP.has(f.name));
   const e = parseValues({ ...empRes, fields: empFields }, raw, {});
-  const p = parseValues({ ...plRes, fields: plFields }, raw, await refsForSubmit(db, tenantId, plRes, raw));
+  const p = parseValues({ ...plRes, fields: plFields }, raw, await refsForSubmit(db, tenantId, plRes, raw, siteIds));
   const errors = [...e.errors, ...p.errors];
   const doj = p.values.dateOfJoining as string | null;
   const dob = e.values.dateOfBirth as string | null;
@@ -79,35 +79,36 @@ export async function createJoining(db: DB, tenantId: number, raw: Record<string
   return db.transaction(async (tx) => {
     const t = tx as unknown as DB;
     const emp = await saveRecord(t, tenantId, empRes, null, { ...e.values, status: "Active" });
-    const pl = await saveRecord(t, tenantId, plRes, null, { ...p.values, employeeId: emp.id, status: "Active" });
+    const pl = await saveRecord(t, tenantId, plRes, null, { ...p.values, employeeId: emp.id, status: "Active" }, { siteIds });
     const [j] = await t.insert(joinings).values({ tenantId, employeeId: emp.id as number, placementId: pl.id as number, details, checklist: {} }).returning();
     return { joining: j, employee: emp, placement: pl };
   });
 }
 
-export async function getJoining(db: DB, tenantId: number, id: number) {
+export async function getJoining(db: DB, tenantId: number, id: number, siteIds?: number[] | null) {
   const [row] = await db.select({ j: joinings, e: employees, p: placements, s: sites }).from(joinings)
     .leftJoin(employees, eq(employees.id, joinings.employeeId)).leftJoin(placements, eq(placements.id, joinings.placementId)).leftJoin(sites, eq(sites.id, placements.siteId))
-    .where(and(eq(joinings.tenantId, tenantId), eq(joinings.id, id)));
+    .where(and(eq(joinings.tenantId, tenantId), eq(joinings.id, id), siteIds ? inArray(placements.siteId, siteIds.length ? siteIds : [-1]) : undefined));
   return row ?? null;
 }
 
-export async function listJoinings(db: DB, tenantId: number) {
+export async function listJoinings(db: DB, tenantId: number, siteIds?: number[] | null) {
   return db.select({ j: joinings, code: employees.employeeCode, name: employees.name, site: sites.siteCode, doj: placements.dateOfJoining, designation: placements.designation })
     .from(joinings).leftJoin(employees, eq(employees.id, joinings.employeeId)).leftJoin(placements, eq(placements.id, joinings.placementId)).leftJoin(sites, eq(sites.id, placements.siteId))
-    .where(eq(joinings.tenantId, tenantId)).orderBy(sql`case when ${joinings.status} = 'Completed' then 1 else 0 end`, desc(joinings.id)).limit(200);
+    .where(and(eq(joinings.tenantId, tenantId), siteIds ? inArray(placements.siteId, siteIds.length ? siteIds : [-1]) : undefined)).orderBy(sql`case when ${joinings.status} = 'Completed' then 1 else 0 end`, desc(joinings.id)).limit(200);
 }
 
 export const checklistLeft = (c: Record<string, boolean>) => JOINING_CHECKLIST.filter((x) => x.required && !c[x.key]);
 
-export async function updateChecklist(db: DB, tenantId: number, id: number, checked: string[]) {
+export async function updateChecklist(db: DB, tenantId: number, id: number, checked: string[], siteIds?: number[] | null) {
+  if (!(await getJoining(db, tenantId, id, siteIds))) throw new UserError("Joining not found.");
   const c = Object.fromEntries(JOINING_CHECKLIST.map((x) => [x.key, checked.includes(x.key)]));
   await db.update(joinings).set({ checklist: c }).where(and(eq(joinings.tenantId, tenantId), eq(joinings.id, id)));
   return c;
 }
 
-export async function completeJoining(db: DB, tenantId: number, id: number) {
-  const row = await getJoining(db, tenantId, id);
+export async function completeJoining(db: DB, tenantId: number, id: number, siteIds?: number[] | null) {
+  const row = await getJoining(db, tenantId, id, siteIds);
   if (!row) throw new UserError("Joining not found.");
   const left = checklistLeft(row.j.checklist ?? {});
   if (left.length) throw new UserError(`Still missing: ${left.map((x) => x.label).join(", ")}.`);

@@ -5,6 +5,7 @@ import { audit, requireWriter } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { featureForResource } from "@/lib/plans";
 import { getResource } from "@/lib/resources";
+import { roleAllowsResource } from "@/lib/roles";
 import { LIMITED_RESOURCES, withinLimits } from "@/lib/services/plans";
 import { deleteRecord, importCsv, parseValues, refsForSubmit, saveRecord } from "@/lib/services/records";
 
@@ -18,18 +19,19 @@ export async function saveRecordAction(key: string, id: number | null, _: SaveSt
   let u;
   try {
     u = await requireWriter(featureForResource(key));
+    if (!roleAllowsResource(u.role, key)) throw new Error("Your role cannot change this.");
   } catch (e) {
     return { errors: [(e as Error).message], values: raw };
   }
   const res = getResource(key);
   if (!res) return { errors: ["Unknown screen."] };
   const db = getDb();
-  const refs = await refsForSubmit(db, u.tenantId, res, raw);
+  const refs = await refsForSubmit(db, u.tenantId, res, raw, u.siteIds);
   const { values, errors } = parseValues(res, raw, refs);
   if (errors.length) return { errors, values: raw };
   let saved;
   try {
-    saved = await withinLimits(db, u.tenantId, limitKeys(key), (tx) => saveRecord(tx, u.tenantId, res, id, values));
+    saved = await withinLimits(db, u.tenantId, limitKeys(key), (tx) => saveRecord(tx, u.tenantId, res, id, values, { siteIds: u.siteIds }));
   } catch (e) {
     return { errors: [(e as Error).message], values: raw };
   }
@@ -43,9 +45,9 @@ export async function saveRecordAction(key: string, id: number | null, _: SaveSt
 export async function deleteRecordAction(key: string, id: number) {
   const u = await requireWriter(featureForResource(key));
   const res = getResource(key);
-  if (!res || res.deletable === false) throw new Error("Not allowed.");
+  if (!res || res.deletable === false || !roleAllowsResource(u.role, key)) throw new Error("Not allowed.");
   try {
-    await deleteRecord(getDb(), u.tenantId, res, id);
+    await deleteRecord(getDb(), u.tenantId, res, id, u.siteIds);
   } catch (e) {
     redirect(`/r/${key}/${id}?err=${encodeURIComponent((e as Error).message)}`);
   }
@@ -59,6 +61,7 @@ export async function importAction(key: string, _: ImportState, fd: FormData): P
   let u;
   try {
     u = await requireWriter(featureForResource(key));
+    if (!roleAllowsResource(u.role, key)) throw new Error("Your role cannot import this.");
   } catch (e) {
     return { done: true, errors: [{ line: 0, message: (e as Error).message }] };
   }
@@ -70,7 +73,7 @@ export async function importAction(key: string, _: ImportState, fd: FormData): P
   const text = await file.text();
   let r;
   try {
-    r = await withinLimits(getDb(), u.tenantId, limitKeys(key), (tx) => importCsv(tx, u.tenantId, res, text));
+    r = await withinLimits(getDb(), u.tenantId, limitKeys(key), (tx) => importCsv(tx, u.tenantId, res, text, u.siteIds));
   } catch (e) {
     return { done: true, errors: [{ line: 0, message: (e as Error).message }] };
   }

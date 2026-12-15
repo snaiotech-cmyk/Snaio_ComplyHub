@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { Flash, one, PageHead, type SP } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
@@ -15,7 +15,7 @@ export default async function Revisions({ searchParams }: { searchParams: SP }) 
   const db = getDb();
   const list = await db.select({ r: salaryRevisions, code: employees.employeeCode, name: employees.name }).from(salaryRevisions)
     .innerJoin(placements, eq(placements.id, salaryRevisions.placementId)).innerJoin(employees, eq(employees.id, placements.employeeId))
-    .where(eq(salaryRevisions.tenantId, u.tenantId)).orderBy(desc(salaryRevisions.id)).limit(200);
+    .where(and(eq(salaryRevisions.tenantId, u.tenantId), u.siteIds ? (u.siteIds.length ? inArray(placements.siteId, u.siteIds) : sql`false`) : undefined)).orderBy(desc(salaryRevisions.id)).limit(200);
   return (
     <>
       <PageHead title="Salary revision" sub="Changes a worker's rates and keeps the old ones on record. Use it after a minimum wage notification, increment or promotion." />

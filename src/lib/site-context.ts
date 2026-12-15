@@ -1,22 +1,19 @@
 /**
- * The site the user is working in ("inside a site"). Kept in a cookie; checked against the company on every read,
- * so a cookie from another company or a closed site is ignored. Empty = the overall view of all sites.
+ * The site the user is working in ("inside a site"). The id comes from the signed-in user (auth.ts checks the
+ * cookie against the company and the user's own sites); this loads its name and colour for the banner.
  */
 import { and, eq } from "drizzle-orm";
-import { cookies } from "next/headers";
 import type { DB } from "./db";
 import { sites } from "./db/schema";
 import { siteColor } from "./site-colors";
 
 export const SITE_COOKIE = "ch_site";
 
-export async function currentSite(db: DB, tenantId: number) {
-  const raw = (await cookies()).get(SITE_COOKIE)?.value;
-  const id = Number(raw);
-  if (!raw || !Number.isInteger(id) || id <= 0) return null;
+export async function siteForBanner(db: DB, tenantId: number, siteId: number | null) {
+  if (siteId == null) return null;
   const [s] = await db.select({ id: sites.id, siteCode: sites.siteCode, siteName: sites.siteName, stateName: sites.stateName, color: sites.color, status: sites.status })
-    .from(sites).where(and(eq(sites.tenantId, tenantId), eq(sites.id, id)));
+    .from(sites).where(and(eq(sites.tenantId, tenantId), eq(sites.id, siteId)));
   return s ? { ...s, colors: siteColor(s) } : null;
 }
 
-export type CurrentSite = NonNullable<Awaited<ReturnType<typeof currentSite>>>;
+export type CurrentSite = NonNullable<Awaited<ReturnType<typeof siteForBanner>>>;

@@ -6,6 +6,7 @@ import { requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { attendance, employees, periods, placements, sites } from "@/lib/db/schema";
 import { inr, monthLabel } from "@/lib/format";
+import { canApprove } from "@/lib/roles";
 import { PERIOD_FLOW } from "@/lib/services/monthly";
 import { duesSummary, payrollRows } from "@/lib/services/outputs";
 import { periodStatusAction, runPayrollAction } from "../actions";
@@ -18,7 +19,7 @@ export default async function PeriodPage({ params, searchParams }: { params: Pro
   const db = getDb();
   const [row] = await db.select({ p: periods, s: sites }).from(periods).innerJoin(sites, eq(sites.id, periods.siteId))
     .where(and(eq(periods.tenantId, u.tenantId), eq(periods.id, Number(id))));
-  if (!row) notFound();
+  if (!row || (u.siteIds && !u.siteIds.includes(row.p.siteId))) notFound();
   const { p, s } = row;
   const att = await db.select({ a: attendance, code: employees.employeeCode, name: employees.name, des: placements.designation })
     .from(attendance).innerJoin(placements, eq(placements.id, attendance.placementId)).innerJoin(employees, eq(employees.id, placements.employeeId))
@@ -27,6 +28,7 @@ export default async function PeriodPage({ params, searchParams }: { params: Pro
   const dues = duesSummary(pay);
   const stepIdx = PERIOD_FLOW.indexOf(p.status as (typeof PERIOD_FLOW)[number]);
   const canWrite = u.role !== "viewer" && u.licence.canWrite;
+  const mayApprove = canApprove(u.role);
   const warnings = pay.filter((x) => x.r.warnings);
   return (
     <>
@@ -51,13 +53,14 @@ export default async function PeriodPage({ params, searchParams }: { params: Pro
             {["Attendance Validated", "Payroll Processed"].includes(p.status) ? (
               <form action={runPayrollAction.bind(null, p.id)}><button className="btn">{p.status === "Payroll Processed" ? "Run payroll again" : "Run payroll"}</button></form>
             ) : null}
-            {p.status === "Payroll Processed" ? <form action={periodStatusAction.bind(null, p.id, "approve")}><button className="btn ok">Approve payroll</button></form> : null}
-            {p.status === "Approved" ? <form action={periodStatusAction.bind(null, p.id, "lock")}><button className="btn ok">Lock month</button></form> : null}
+            {p.status === "Payroll Processed" && mayApprove ? <form action={periodStatusAction.bind(null, p.id, "approve")}><button className="btn ok">Approve payroll</button></form> : null}
+            {p.status === "Approved" && mayApprove ? <form action={periodStatusAction.bind(null, p.id, "lock")}><button className="btn ok">Lock month</button></form> : null}
+            {p.status === "Payroll Processed" && !mayApprove ? <span className="muted">Payroll is done. Your Super Admin approves and locks the month.</span> : null}
             {p.status === "Open" ? <span className="muted">Upload this month&apos;s attendance from the Monthly run page.</span> : null}
           </div>
           {["Payroll Processed", "Approved", "Locked"].includes(p.status) && u.role === "owner" ? (
             <form action={periodStatusAction.bind(null, p.id, "reopen")} className="btnrow">
-              <input type="text" name="reason" placeholder="Reason to reopen (owner only)" style={{ maxWidth: 360 }} required minLength={5} />
+              <input type="text" name="reason" placeholder="Reason to reopen (Super Admin only)" style={{ maxWidth: 360 }} required minLength={5} />
               <button className="btn danger small">Reopen month</button>
             </form>
           ) : null}

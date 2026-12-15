@@ -6,6 +6,7 @@ import { getDb } from "@/lib/db";
 import { dmy, inr, int, monthLabel } from "@/lib/format";
 import { dashboard } from "@/lib/services/dashboard";
 import { dailyTasks, setupState } from "@/lib/services/guide";
+import { isScopedRole } from "@/lib/roles";
 
 export const metadata = { title: "Dashboard" };
 
@@ -23,9 +24,11 @@ export default async function Dashboard({ searchParams }: { searchParams: SP }) 
   // Basic plan: no stored payroll data, so Quick Generate is the home page
   if (!hasFeature(u, "masters")) redirect(hasFeature(u, "quick") ? "/quick" : "/settings/licence");
   const db = getDb();
-  const d = await dashboard(db, u.tenantId);
-  const tasks = await dailyTasks(db, u.tenantId);
-  const setup = await setupState(db, u.tenantId);
+  const d = await dashboard(db, u.tenantId, u.siteIds);
+  // filing tasks and setup are company-wide: the Super Admin's and head office's
+  const companyView = !isScopedRole(u.role);
+  const tasks = companyView ? await dailyTasks(db, u.tenantId) : [];
+  const setup = companyView ? await setupState(db, u.tenantId) : null;
   const { c } = d;
   const today = new Date().toISOString().slice(0, 10);
   const lateDay = Number(today.slice(8, 10)) > 7;
@@ -33,7 +36,7 @@ export default async function Dashboard({ searchParams }: { searchParams: SP }) 
   const licenceSoon = d.licenceTill && d.licenceTill <= new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
   const last = d.trend[d.trend.length - 1];
   const maxGross = Math.max(1, ...d.trend.map((t) => t.gross));
-  const setupNeeded = c.sites === 0 || c.employees === 0;
+  const setupNeeded = companyView && (c.sites === 0 || c.employees === 0);
   const health = c.no_uan + c.no_esi + c.no_bank + c.no_aadhaar;
   return (
     <>
@@ -43,7 +46,7 @@ export default async function Dashboard({ searchParams }: { searchParams: SP }) 
         {setupNeeded ? <p>New here? The <Link href="/setup">setup wizard</Link> takes you through company profile, clients, sites, rules, employees and placements, then the monthly run.</p> : null}
       </div>
       <Flash ok={one(sp.ok)} err={one(sp.err)} />
-      {!setup.completedAt && setup.progress.requiredLeft > 0 ? (
+      {setup && !setup.completedAt && setup.progress.requiredLeft > 0 ? (
         <div className="alert warn">Finish setting up: {setup.progress.requiredLeft} step(s) left{setup.progress.next ? `, next: ${setup.progress.next.title}` : ""}. <Link href="/setup">Open the setup wizard</Link></div>
       ) : null}
       <div className="grid g2">

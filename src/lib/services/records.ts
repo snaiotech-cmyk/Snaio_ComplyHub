@@ -3,7 +3,7 @@ import { and, asc, desc, eq, ilike, inArray, lte, or, sql, type SQL } from "driz
 import Papa from "papaparse";
 import type { DB } from "../db";
 import {
-  advances, clients, employees, minimumWages, payComponents, periods, placements, salaryTemplates, sites,
+  accidentReports, advances, clients, employees, leaveBalances, maternityRecords, minimumWages, monthlyInputs, payComponents, periods, placements, salaryTemplates, sites,
 } from "../db/schema";
 import { r2 } from "../payroll/round";
 import type { FieldDef, RefKey, ResourceDef } from "../resources";
@@ -15,21 +15,88 @@ import { pickMinimumWage } from "./rules";
 export type Row = Record<string, unknown> & { id: number };
 export interface RefOption { id: number; label: string; code: string }
 
+/** Sites a request is limited to: null = every site, [] = none. */
+export type SiteIds = number[] | null | undefined;
+const scoped = (siteIds: SiteIds): siteIds is number[] => Array.isArray(siteIds);
+const idList = (ids: number[]) => (ids.length ? sql.join(ids.map((i) => sql`${i}`), sql`, `) : sql`null`);
+
+/**
+ * Condition that keeps a resource's rows to the given sites. Masters without a site (minimum wages, rules)
+ * get none: scoped roles cannot open them at all (lib/roles.ts).
+ */
+export function siteCondition(resKey: string, siteIds: SiteIds): SQL | undefined {
+  if (!scoped(siteIds)) return undefined;
+  const ids = idList(siteIds);
+  const placementsAt = sql`(select ${placements.id} from ${placements} where ${placements.siteId} in (${ids}))`;
+  switch (resKey) {
+    case "sites": return sql`${sites.id} in (${ids})`;
+    case "clients": return sql`${clients.id} in (select ${sites.clientId} from ${sites} where ${sites.id} in (${ids}))`;
+    case "placements": return sql`${placements.siteId} in (${ids})`;
+    case "employees": return sql`${employees.id} in (select ${placements.employeeId} from ${placements} where ${placements.siteId} in (${ids}))`;
+    case "monthly-inputs": return sql`${monthlyInputs.periodId} in (select ${periods.id} from ${periods} where ${periods.siteId} in (${ids}))`;
+    case "advances": return sql`${advances.placementId} in ${placementsAt}`;
+    case "accidents": return sql`${accidentReports.placementId} in ${placementsAt}`;
+    case "maternity": return sql`${maternityRecords.placementId} in ${placementsAt}`;
+    case "leave-balances": return sql`${leaveBalances.employeeId} in (select ${placements.employeeId} from ${placements} where ${placements.siteId} in (${ids}))`;
+    default: return sql`false`;
+  }
+}
+
+/** Refuses a worker (placement) outside the user's sites. */
+export async function assertPlacementInSites(db: DB, tenantId: number, placementId: number, siteIds: SiteIds) {
+  if (!scoped(siteIds)) return;
+  const [p] = await db.select({ s: placements.siteId }).from(placements).where(and(eq(placements.tenantId, tenantId), eq(placements.id, placementId)));
+  if (!p || !siteIds.includes(p.s)) throw new UserError("That worker is not at one of your sites.");
+}
+
+/** Refuses a change whose new values point at a site outside the user's sites. */
+async function assertValuesInSites(db: DB, tenantId: number, resKey: string, v: Record<string, unknown>, siteIds: SiteIds, isNew: boolean) {
+  if (!scoped(siteIds)) return;
+  const deny = () => { throw new UserError("That worker, site or month is not one of your sites."); };
+  const placementSite = async (pid: unknown) => {
+    const [p] = await db.select({ s: placements.siteId }).from(placements).where(and(eq(placements.tenantId, tenantId), eq(placements.id, Number(pid))));
+    return p?.s;
+  };
+  switch (resKey) {
+    case "placements": if (!siteIds.includes(Number(v.siteId))) deny(); break;
+    case "monthly-inputs": {
+      const [p] = await db.select({ s: periods.siteId }).from(periods).where(and(eq(periods.tenantId, tenantId), eq(periods.id, Number(v.periodId))));
+      if (!p || !siteIds.includes(p.s)) deny();
+      if (v.placementId != null && !siteIds.includes((await placementSite(v.placementId)) ?? -1)) deny();
+      break;
+    }
+    case "advances": case "accidents": case "maternity":
+      if (!siteIds.includes((await placementSite(v.placementId)) ?? -1)) deny();
+      break;
+    case "leave-balances": {
+      const [hit] = await db.select({ id: placements.id }).from(placements)
+        .where(and(eq(placements.tenantId, tenantId), eq(placements.employeeId, Number(v.employeeId)), inArray(placements.siteId, siteIds.length ? siteIds : [-1]))).limit(1);
+      if (!hit) deny();
+      break;
+    }
+    case "employees":
+      // a site HR adds people through New joining, which places them at the site
+      if (isNew) throw new UserError("Add new people through New joining, so they are placed at your site.");
+      break;
+    default: deny();
+  }
+}
+
 // ---------------------------------------------------------------- lookups
 /** Options for a reference field. Pass ids to fetch only those (list labels, the Employee ID picker). */
-export async function refOptions(db: DB, tenantId: number, ref: RefKey, ids?: number[]): Promise<RefOption[]> {
+export async function refOptions(db: DB, tenantId: number, ref: RefKey, ids?: number[], siteIds?: SiteIds): Promise<RefOption[]> {
   if (ids && !ids.length) return [];
   const only = <T>(c: T) => (ids ? inArray(c as never, ids) : undefined);
   switch (ref) {
     case "clients":
-      return (await db.select().from(clients).where(and(eq(clients.tenantId, tenantId), only(clients.id))).orderBy(clients.clientCode))
+      return (await db.select().from(clients).where(and(eq(clients.tenantId, tenantId), only(clients.id), siteCondition("clients", siteIds))).orderBy(clients.clientCode))
         .map((c) => ({ id: c.id, code: c.clientCode, label: `${c.clientName} (${c.clientCode})` }));
     case "sites":
-      return (await db.select().from(sites).where(and(eq(sites.tenantId, tenantId), only(sites.id))).orderBy(sites.siteCode))
+      return (await db.select().from(sites).where(and(eq(sites.tenantId, tenantId), only(sites.id), siteCondition("sites", siteIds))).orderBy(sites.siteCode))
         .map((s) => ({ id: s.id, code: s.siteCode, label: `${s.siteName} (${s.siteCode})` }));
     case "employees":
       return (await db.select({ id: employees.id, code: employees.employeeCode, name: employees.name }).from(employees)
-        .where(and(eq(employees.tenantId, tenantId), only(employees.id))).orderBy(employees.employeeCode))
+        .where(and(eq(employees.tenantId, tenantId), only(employees.id), siteCondition("employees", siteIds))).orderBy(employees.employeeCode))
         .map((e) => ({ id: e.id, code: e.code, label: `${e.code} - ${e.name}` }));
     case "salaryTemplates":
       return (await db.select().from(salaryTemplates).where(and(eq(salaryTemplates.tenantId, tenantId), only(salaryTemplates.id))).orderBy(salaryTemplates.name))
@@ -40,11 +107,11 @@ export async function refOptions(db: DB, tenantId: number, ref: RefKey, ids?: nu
     case "placements":
       return (await db.select({ id: placements.id, code: employees.employeeCode, name: employees.name, site: sites.siteCode, des: placements.designation, st: placements.status })
         .from(placements).innerJoin(employees, eq(employees.id, placements.employeeId)).innerJoin(sites, eq(sites.id, placements.siteId))
-        .where(and(eq(placements.tenantId, tenantId), only(placements.id))).orderBy(employees.employeeCode))
+        .where(and(eq(placements.tenantId, tenantId), only(placements.id), siteCondition("placements", siteIds))).orderBy(employees.employeeCode))
         .map((p) => ({ id: p.id, code: p.code, label: `${p.name} (${p.code}) | ${p.site} | ${p.des}${p.st === "Active" ? "" : " | ended"}` }));
     case "periods":
       return (await db.select({ id: periods.id, y: periods.year, m: periods.month, site: sites.siteCode, st: periods.status })
-        .from(periods).innerJoin(sites, eq(sites.id, periods.siteId)).where(and(eq(periods.tenantId, tenantId), only(periods.id)))
+        .from(periods).innerJoin(sites, eq(sites.id, periods.siteId)).where(and(eq(periods.tenantId, tenantId), only(periods.id), scoped(siteIds) ? inArray(periods.siteId, siteIds.length ? siteIds : [-1]) : undefined))
         .orderBy(desc(periods.year), desc(periods.month), sites.siteCode).limit(500))
         .map((p) => ({ id: p.id, code: `${p.site}-${p.y}-${p.m}`, label: `${MONTHS[p.m - 1].slice(0, 3)}-${p.y} (${p.site})${p.st === "Locked" || p.st === "Approved" ? ` ${p.st.toLowerCase()}` : ""}` }));
   }
@@ -57,15 +124,15 @@ export const PICKER_REFS: RefKey[] = ["employees", "placements"];
  * Options for forms and list pages. Employees and placements are not loaded in full: only the ids
  * shown (list page) or the current value (form); the form searches the rest by Employee ID.
  */
-export async function loadRefsFor(db: DB, tenantId: number, res: ResourceDef, rows: Record<string, unknown>[]) {
+export async function loadRefsFor(db: DB, tenantId: number, res: ResourceDef, rows: Record<string, unknown>[], siteIds?: SiteIds) {
   const refs: Partial<Record<RefKey, RefOption[]>> = {};
   for (const f of res.fields) {
     if (!f.ref) continue;
     if (PICKER_REFS.includes(f.ref)) {
       const ids = [...new Set(rows.map((r) => Number(r[f.name])).filter((n) => n > 0))];
-      const got = await refOptions(db, tenantId, f.ref, ids);
+      const got = await refOptions(db, tenantId, f.ref, ids, siteIds);
       refs[f.ref] = [...(refs[f.ref] ?? []), ...got.filter((g) => !(refs[f.ref!] ?? []).some((x) => x.id === g.id))];
-    } else if (!refs[f.ref]) refs[f.ref] = await refOptions(db, tenantId, f.ref);
+    } else if (!refs[f.ref]) refs[f.ref] = await refOptions(db, tenantId, f.ref, undefined, siteIds);
   }
   return refs;
 }
@@ -80,13 +147,13 @@ export interface WorkerLookup {
  * Employee ID search for the picker: exact ID first, then IDs starting with the text, then names containing it.
  * ref "placements" returns one line per placement (active first).
  */
-export async function lookupWorkers(db: DB, tenantId: number, ref: "employees" | "placements", q: string, limit = 15): Promise<WorkerLookup[]> {
+export async function lookupWorkers(db: DB, tenantId: number, ref: "employees" | "placements", q: string, limit = 15, siteIds?: SiteIds): Promise<WorkerLookup[]> {
   const v = q.trim().replace(/[%_]/g, "");
   if (!v) return [];
   const match = or(ilike(employees.employeeCode, `${v}%`), ilike(employees.name, `%${v}%`));
   const rank = sql`case when lower(${employees.employeeCode}) = lower(${v}) then 0 when ${employees.employeeCode} ilike ${`${v}%`} then 1 else 2 end`;
   if (ref === "employees") {
-    const rows = await db.select().from(employees).where(and(eq(employees.tenantId, tenantId), match)).orderBy(rank, employees.employeeCode).limit(limit);
+    const rows = await db.select().from(employees).where(and(eq(employees.tenantId, tenantId), match, siteCondition("employees", siteIds))).orderBy(rank, employees.employeeCode).limit(limit);
     return rows.map((e) => ({
       id: e.id, code: e.employeeCode, label: `${e.employeeCode} - ${e.name}`, name: e.name, father: e.fatherSpouseName ?? "", gender: e.gender ?? "",
       dob: e.dateOfBirth ?? "", uan: e.uan ?? "", esiNo: e.esiNo ?? "", status: e.status,
@@ -94,7 +161,7 @@ export async function lookupWorkers(db: DB, tenantId: number, ref: "employees" |
   }
   const rows = await db.select({ p: placements, e: employees, s: sites }).from(placements)
     .innerJoin(employees, eq(employees.id, placements.employeeId)).innerJoin(sites, eq(sites.id, placements.siteId))
-    .where(and(eq(placements.tenantId, tenantId), match))
+    .where(and(eq(placements.tenantId, tenantId), match, siteCondition("placements", siteIds)))
     .orderBy(rank, sql`case when ${placements.status} = 'Active' then 0 else 1 end`, employees.employeeCode, desc(placements.dateOfJoining)).limit(limit);
   return rows.map(({ p, e, s }) => ({
     id: p.id, code: e.employeeCode, label: `${e.name} (${e.employeeCode}) | ${s.siteCode} | ${p.designation}${p.status === "Active" ? "" : " | ended"}`,
@@ -107,17 +174,17 @@ export async function lookupWorkers(db: DB, tenantId: number, ref: "employees" |
  * Reference options needed to read a submitted form: full lists for small masters, and for employees and
  * placements only the submitted ids (or the Employee ID typed, resolved to its active placement).
  */
-export async function refsForSubmit(db: DB, tenantId: number, res: ResourceDef, raw: Record<string, string | undefined>) {
+export async function refsForSubmit(db: DB, tenantId: number, res: ResourceDef, raw: Record<string, string | undefined>, siteIds?: SiteIds) {
   const refs: Partial<Record<RefKey, RefOption[]>> = {};
   for (const f of res.fields) {
     if (!f.ref) continue;
-    if (!PICKER_REFS.includes(f.ref)) { refs[f.ref] ??= await refOptions(db, tenantId, f.ref); continue; }
+    if (!PICKER_REFS.includes(f.ref)) { refs[f.ref] ??= await refOptions(db, tenantId, f.ref, undefined, siteIds); continue; }
     const v = (raw[f.name] ?? "").trim();
     if (!v) continue;
     let got: RefOption[];
-    if (/^\d+$/.test(v)) got = await refOptions(db, tenantId, f.ref, [Number(v)]);
+    if (/^\d+$/.test(v)) got = await refOptions(db, tenantId, f.ref, [Number(v)], siteIds);
     else {
-      const hits = (await lookupWorkers(db, tenantId, f.ref as "employees" | "placements", v.split(/\s[-|(]/)[0], 5)).filter((h) => h.code.toLowerCase() === v.split(/\s[-|(]/)[0].toLowerCase());
+      const hits = (await lookupWorkers(db, tenantId, f.ref as "employees" | "placements", v.split(/\s[-|(]/)[0], 5, siteIds)).filter((h) => h.code.toLowerCase() === v.split(/\s[-|(]/)[0].toLowerCase());
       const best = hits.find((h) => h.status === "Active") ?? hits[0];
       got = best ? [{ id: best.id, code: v, label: best.label }] : [];
     }
@@ -288,10 +355,12 @@ export async function recheckMinimumWages(db: DB, tenantId: number) {
 // ---------------------------------------------------------------- CRUD
 const col = (res: ResourceDef, name: string) => res.table[name];
 
-export async function listRecords(db: DB, tenantId: number, res: ResourceDef, opts: { q?: string; page?: number; pageSize?: number; filter?: Record<string, string> }) {
+export async function listRecords(db: DB, tenantId: number, res: ResourceDef, opts: { q?: string; page?: number; pageSize?: number; filter?: Record<string, string>; siteIds?: SiteIds }) {
   const pageSize = opts.pageSize ?? 50;
   const page = Math.max(1, opts.page ?? 1);
   const conds: SQL[] = [eq(col(res, "tenantId"), tenantId)];
+  const inSites = siteCondition(res.key, opts.siteIds);
+  if (inSites) conds.push(inSites);
   if (opts.q && res.search?.length) {
     const like = `%${opts.q.replace(/[%_]/g, "")}%`;
     conds.push(or(...res.search.map((f) => ilike(col(res, f), like)))!);
@@ -307,14 +376,14 @@ export async function listRecords(db: DB, tenantId: number, res: ResourceDef, op
   return { rows, total: n, page, pageSize };
 }
 
-export async function getRecord(db: DB, tenantId: number, res: ResourceDef, id: number): Promise<Row | null> {
-  const [row] = await db.select().from(res.table).where(and(eq(col(res, "tenantId"), tenantId), eq(col(res, "id"), id)));
+export async function getRecord(db: DB, tenantId: number, res: ResourceDef, id: number, siteIds?: SiteIds): Promise<Row | null> {
+  const [row] = await db.select().from(res.table).where(and(eq(col(res, "tenantId"), tenantId), eq(col(res, "id"), id), siteCondition(res.key, siteIds)));
   return (row as Row) ?? null;
 }
 
-export async function loadRefs(db: DB, tenantId: number, res: ResourceDef) {
+export async function loadRefs(db: DB, tenantId: number, res: ResourceDef, siteIds?: SiteIds) {
   const refs: Partial<Record<RefKey, RefOption[]>> = {};
-  for (const f of res.fields) if (f.ref && !refs[f.ref]) refs[f.ref] = await refOptions(db, tenantId, f.ref);
+  for (const f of res.fields) if (f.ref && !refs[f.ref]) refs[f.ref] = await refOptions(db, tenantId, f.ref, undefined, siteIds);
   return refs;
 }
 
@@ -332,7 +401,12 @@ export function parseValues(res: ResourceDef, raw: Record<string, string | undef
   return { values, errors };
 }
 
-export async function saveRecord(db: DB, tenantId: number, res: ResourceDef, id: number | null, values: Record<string, unknown>, opts: { cache?: HookCache; skipRecheck?: boolean } = {}) {
+export async function saveRecord(db: DB, tenantId: number, res: ResourceDef, id: number | null, values: Record<string, unknown>, opts: { cache?: HookCache; skipRecheck?: boolean; siteIds?: SiteIds } = {}) {
+  if (scoped(opts.siteIds)) {
+    if (id != null && !(await getRecord(db, tenantId, res, id, opts.siteIds))) throw new UserError("Record not found.");
+    const merged = id != null ? { ...(await getRecord(db, tenantId, res, id)), ...values } : values;
+    await assertValuesInSites(db, tenantId, res.key, merged, opts.siteIds, id == null);
+  }
   await beforeSave(db, tenantId, res, values, id, opts.cache);
   try {
     if (id == null) {
@@ -349,7 +423,8 @@ export async function saveRecord(db: DB, tenantId: number, res: ResourceDef, id:
   }
 }
 
-export async function deleteRecord(db: DB, tenantId: number, res: ResourceDef, id: number) {
+export async function deleteRecord(db: DB, tenantId: number, res: ResourceDef, id: number, siteIds?: SiteIds) {
+  if (scoped(siteIds) && !(await getRecord(db, tenantId, res, id, siteIds))) throw new UserError("Record not found.");
   if (res.key === "monthly-inputs") await assertPeriodOpen(db, tenantId, (await getRecord(db, tenantId, res, id))?.periodId as number);
   if (res.key === "advances") await assertAdvanceEditable(db, tenantId, id);
   if (res.key === "maternity" || res.key === "accidents") {
@@ -379,7 +454,7 @@ const UPSERT_KEY: Record<string, string> = {
   employees: "employeeCode", clients: "clientCode", sites: "siteCode", "pay-components": "code", "salary-templates": "name",
 };
 
-export async function importCsv(db: DB, tenantId: number, res: ResourceDef, text: string) {
+export async function importCsv(db: DB, tenantId: number, res: ResourceDef, text: string, siteIds?: SiteIds) {
   const parsed = Papa.parse<Record<string, string>>(text.replace(/^﻿/, ""), { header: true, skipEmptyLines: "greedy" });
   const headerMap = new Map<string, FieldDef>();
   for (const h of parsed.meta.fields ?? []) {
@@ -391,7 +466,7 @@ export async function importCsv(db: DB, tenantId: number, res: ResourceDef, text
   if (missing.length) {
     return { inserted: 0, updated: 0, errors: [{ line: 1, message: `Missing columns: ${missing.map((f) => f.label).join(", ")}` }] };
   }
-  const refs = await loadRefs(db, tenantId, res);
+  const refs = await loadRefs(db, tenantId, res, siteIds);
   const key = UPSERT_KEY[res.key];
   const cache = res.key === "placements" ? await loadHookCache(db, tenantId) : undefined;
   // existing codes looked up once, not per row
@@ -411,7 +486,7 @@ export async function importCsv(db: DB, tenantId: number, res: ResourceDef, text
     if (errs.length) { errors.push({ line, message: errs.join("; ") }); continue; }
     try {
       const existingId = key && values[key] ? existingByKey.get(String(values[key]).toLowerCase()) ?? null : null;
-      const row = await saveRecord(db, tenantId, res, existingId, values, { cache, skipRecheck: true });
+      const row = await saveRecord(db, tenantId, res, existingId, values, { cache, skipRecheck: true, siteIds });
       if (existingId) updated++; else inserted++;
       if (key && values[key]) existingByKey.set(String(values[key]).toLowerCase(), row.id);
       if (res.key === "sites" && cache) cache.sites.set(row.id, row as never);
@@ -435,9 +510,9 @@ export function toCsv(headers: string[], rows: (string | number | boolean | null
   return Papa.unparse({ fields: headers, data: rows.map((r) => r.map((x) => (x == null ? "" : x))) }) + "\n";
 }
 
-export async function exportCsv(db: DB, tenantId: number, res: ResourceDef) {
-  const refs = await loadRefs(db, tenantId, res);
-  const rows = (await db.select().from(res.table).where(eq(col(res, "tenantId"), tenantId)).orderBy(asc(col(res, "id")))) as Row[];
+export async function exportCsv(db: DB, tenantId: number, res: ResourceDef, siteIds?: SiteIds) {
+  const refs = await loadRefs(db, tenantId, res, siteIds);
+  const rows = (await db.select().from(res.table).where(and(eq(col(res, "tenantId"), tenantId), siteCondition(res.key, siteIds))).orderBy(asc(col(res, "id")))) as Row[];
   const fields = res.fields;
   return toCsv(fields.map((f) => f.label), rows.map((r) => fields.map((f) => {
     const v = r[f.name];

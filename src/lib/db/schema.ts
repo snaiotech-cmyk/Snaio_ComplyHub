@@ -70,7 +70,9 @@ export const users = pgTable("users", {
   email: text("email").notNull(),
   name: text("name").notNull(),
   passwordHash: text("password_hash").notNull(),
-  role: varchar("role", { length: 20 }).notNull().default("hr"), // owner | hr | viewer | superadmin
+  role: varchar("role", { length: 20 }).notNull().default("hr"), // owner | hr | viewer | division | sitehr | superadmin (see lib/roles.ts)
+  /** Division Manager: the division whose sites they see. */
+  divisionId: integer("division_id"),
   active: boolean("active").notNull().default(true),
   lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
   failedLogins: integer("failed_logins").notNull().default(0),
@@ -172,6 +174,29 @@ export const sites = pgTable("sites", {
   status: varchar("status", { length: 20 }).notNull().default("Active"),
   createdAt: created(),
 }, (t) => [uniqueIndex("sites_code_uq").on(t.tenantId, t.siteCode)]);
+
+/** Sites a Site HR works on. */
+export const userSites = pgTable("user_sites", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  siteId: integer("site_id").notNull().references(() => sites.id, { onDelete: "cascade" }),
+}, (t) => [uniqueIndex("user_sites_uq").on(t.userId, t.siteId), index("user_sites_tenant_idx").on(t.tenantId)]);
+
+/** A group of sites (by state or any mix) under one Division Manager. */
+export const divisions = pgTable("divisions", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  name: text("name").notNull(),
+  createdAt: created(),
+}, (t) => [uniqueIndex("divisions_name_uq").on(t.tenantId, sql`lower(${t.name})`)]);
+
+export const divisionSites = pgTable("division_sites", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  divisionId: integer("division_id").notNull().references(() => divisions.id, { onDelete: "cascade" }),
+  siteId: integer("site_id").notNull().references(() => sites.id, { onDelete: "cascade" }),
+}, (t) => [uniqueIndex("division_sites_uq").on(t.divisionId, t.siteId)]);
 
 // ---------------------------------------------------------------- people
 export const employees = pgTable("employees", {

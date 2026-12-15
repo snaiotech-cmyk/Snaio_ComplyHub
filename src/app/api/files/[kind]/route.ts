@@ -1,4 +1,4 @@
-import { getCurrentUser, planDenied } from "@/lib/auth";
+import { getCurrentUser, planDenied, roleDenied } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import type { Cell, DocColumn, DocModel } from "@/lib/registers/model";
 import { plainXlsx, renderXlsx } from "@/lib/registers/render-xlsx";
@@ -27,11 +27,11 @@ function reportDoc(key: string, title: string, fileName: string, letterhead: Let
 export async function GET(req: Request, { params }: { params: Promise<{ kind: string }> }) {
   const u = await getCurrentUser();
   if (!u?.tenantId) return new Response("Sign in first", { status: 401 });
-  { const deny = planDenied(u, "statutory-files"); if (deny) return deny; }
+  { const deny = planDenied(u, "statutory-files") ?? roleDenied(u, true); if (deny) return deny; }
   const { kind } = await params;
   const url = new URL(req.url);
   const db = getDb();
-  const sel = await selectedPeriods(db, u.tenantId, url.searchParams.get("periods") ?? "");
+  const sel = await selectedPeriods(db, u.tenantId, url.searchParams.get("periods") ?? "", u.siteIds);
   if (!sel.length) return new Response("Choose months first", { status: 400 });
   const ids = sel.map((x) => x.p.id);
   const tag = sel.length === 1 ? `${sel[0].s.siteCode}-${sel[0].p.year}-${String(sel[0].p.month).padStart(2, "0")}` : `${sel[0].p.year}-${String(sel[0].p.month).padStart(2, "0")}-${sel.length}sites`;

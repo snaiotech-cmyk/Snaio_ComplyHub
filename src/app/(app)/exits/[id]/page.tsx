@@ -19,7 +19,7 @@ export default async function ExitStatement({ params, searchParams }: { params: 
   const [row] = await db.select({ x: exits, p: placements, e: employees, s: sites }).from(exits)
     .innerJoin(placements, eq(placements.id, exits.placementId)).innerJoin(employees, eq(employees.id, placements.employeeId)).innerJoin(sites, eq(sites.id, placements.siteId))
     .where(and(eq(exits.tenantId, u.tenantId), eq(exits.id, Number(id))));
-  if (!row) notFound();
+  if (!row || (u.siteIds && !u.siteIds.includes(row.p.siteId))) notFound();
   const { x, p, e, s } = row;
   const c = await company(db, u.tenantId);
   const lines: [string, number, string][] = [

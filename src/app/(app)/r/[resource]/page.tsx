@@ -19,8 +19,8 @@ export default async function ResourceList({ params, searchParams }: { params: P
   const page = Number(one(sp.page) || 1);
   const filter: Record<string, string> = {};
   for (const [k, v] of Object.entries(sp)) if (k.startsWith("f_")) filter[k.slice(2)] = one(v);
-  const { rows, total, pageSize } = await listRecords(db, u.tenantId, res, { q, page, filter });
-  const refs = await loadRefsFor(db, u.tenantId, res, rows);
+  const { rows, total, pageSize } = await listRecords(db, u.tenantId, res, { q, page, filter, siteIds: u.siteIds });
+  const refs = await loadRefsFor(db, u.tenantId, res, rows, u.siteIds);
   const cols = res.fields.filter((f) => f.list);
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const canWrite = u.role !== "viewer" && u.licence.canWrite;

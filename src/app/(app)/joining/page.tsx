@@ -17,9 +17,9 @@ export default async function Joining({ searchParams }: { searchParams: SP }) {
   const db = getDb();
   const fields = joiningFields();
   const [list, code, refs] = await Promise.all([
-    listJoinings(db, u.tenantId),
+    listJoinings(db, u.tenantId, u.siteIds),
     nextEmployeeCode(db, u.tenantId),
-    loadRefsFor(db, u.tenantId, { ...getResource("placements")!, fields }, []),
+    loadRefsFor(db, u.tenantId, { ...getResource("placements")!, fields }, [], u.siteIds),
   ]);
   const canWrite = u.role !== "viewer" && u.licence.canWrite;
   const today = new Date().toISOString().slice(0, 10);

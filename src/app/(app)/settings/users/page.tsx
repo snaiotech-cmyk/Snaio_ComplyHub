@@ -1,95 +1,125 @@
-import { and, eq, sql } from "drizzle-orm";
+import Link from "next/link";
+import { and, eq, inArray } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { Badge, Flash, one, PageHead, type SP } from "@/components/ui";
-import { audit, hashPassword, passwordProblem, requireOwner, requireUser } from "@/lib/auth";
-import bcrypt from "bcryptjs";
+import { audit, hashPassword, passwordProblem, requireUser, requireWriter } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { sessions, users } from "@/lib/db/schema";
-import { assertLimit } from "@/lib/services/plans";
+import { sites } from "@/lib/db/schema";
+import { creatableRoles, roleLabel } from "@/lib/roles";
+import { addUser, listDivisions, listUsers, setUserScope, toggleUser, type Actor } from "@/lib/services/users";
 
 export const metadata = { title: "Users" };
 const back = (k: "ok" | "err", m: string) => redirect(`/settings/users?${k}=${encodeURIComponent(m)}`);
+const actorOf = (u: Awaited<ReturnType<typeof requireUser>>): Actor => ({ id: u.id, tenantId: u.tenantId, role: u.role, features: u.features, allowedSiteIds: u.allowedSiteIds });
+const ids = (fd: FormData, k: string) => fd.getAll(k).map(Number);
+const errOf = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong.");
 
-async function addUser(fd: FormData) {
+async function addUserAction(fd: FormData) {
   "use server";
-  const u = await requireOwner();
-  const email = String(fd.get("email") ?? "").trim().toLowerCase();
-  const name = String(fd.get("name") ?? "").trim();
-  const role = String(fd.get("role") ?? "hr");
-  const pw = String(fd.get("password") ?? "");
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !name) back("err", "Enter a name and a valid email.");
-  if (!["owner", "hr", "viewer"].includes(role)) back("err", "Pick a role.");
-  const p = passwordProblem(pw);
-  if (p) back("err", p);
-  const db = getDb();
-  const [ex] = await db.select({ id: users.id }).from(users).where(sql`lower(${users.email}) = ${email}`);
-  if (ex) back("err", "That email already has an account.");
-  const over = await assertLimit(db, u.tenantId, "users").then(() => null, (e: Error) => e.message);
-  if (over) back("err", over);
-  await db.insert(users).values({ tenantId: u.tenantId, email, name, role, passwordHash: await hashPassword(pw) });
-  await audit(u, "user-add", "users", undefined, email);
-  back("ok", `User ${email} added. Share the password with them privately; they can change it here after signing in.`);
-}
-
-async function toggleUser(id: number) {
-  "use server";
-  const u = await requireOwner();
-  if (id === u.id) back("err", "You cannot deactivate yourself.");
-  const db = getDb();
-  const [t] = await db.select().from(users).where(and(eq(users.tenantId, u.tenantId), eq(users.id, id)));
-  if (!t) back("err", "User not found.");
-  if (!t!.active) { const over = await assertLimit(db, u.tenantId, "users").then(() => null, (e: Error) => e.message); if (over) back("err", over); }
-  await db.update(users).set({ active: !t!.active }).where(eq(users.id, id));
-  if (t!.active) await db.delete(sessions).where(eq(sessions.userId, id));
-  await audit(u, t!.active ? "user-deactivate" : "user-activate", "users", id);
-  back("ok", `${t!.email} ${t!.active ? "deactivated" : "activated"}.`);
-}
-
-async function changePassword(fd: FormData) {
-  "use server";
-  const u = await requireUser();
-  const db = getDb();
-  const [me] = await db.select().from(users).where(eq(users.id, u.id));
-  if (!(await bcrypt.compare(String(fd.get("current") ?? ""), me.passwordHash))) back("err", "Current password is wrong.");
+  const u = await requireWriter();
   const pw = String(fd.get("password") ?? "");
   const p = passwordProblem(pw);
   if (p) back("err", p);
-  await db.update(users).set({ passwordHash: await hashPassword(pw) }).where(eq(users.id, u.id));
-  await audit(u, "password-change", "users", u.id);
-  back("ok", "Password changed.");
+  let msg: string;
+  try {
+    const email = String(fd.get("email") ?? "").trim().toLowerCase();
+    const id = await addUser(getDb(), actorOf(u), {
+      name: String(fd.get("name") ?? ""), email, role: String(fd.get("role") ?? ""), passwordHash: await hashPassword(pw),
+      siteIds: ids(fd, "site"), divisionId: Number(fd.get("division")) || null,
+    });
+    await audit(u, "user-add", "users", id, email);
+    msg = `User ${email} added. Share the password with them privately; they can change it under My account after signing in.`;
+  } catch (e) { back("err", errOf(e)); return; }
+  back("ok", msg);
+}
+
+async function toggleUserAction(id: number) {
+  "use server";
+  const u = await requireWriter();
+  let msg: string;
+  try {
+    const r = await toggleUser(getDb(), actorOf(u), id);
+    await audit(u, r.active ? "user-activate" : "user-deactivate", "users", id);
+    msg = `${r.email} ${r.active ? "activated" : "deactivated"}.`;
+  } catch (e) { back("err", errOf(e)); return; }
+  back("ok", msg);
+}
+
+async function scopeAction(id: number, fd: FormData) {
+  "use server";
+  const u = await requireWriter();
+  let msg: string;
+  try {
+    const email = await setUserScope(getDb(), actorOf(u), id, { siteIds: ids(fd, "site"), divisionId: Number(fd.get("division")) || null });
+    await audit(u, "user-scope", "users", id, `${email}: ${fd.getAll("site").join(",") || fd.get("division")}`);
+    msg = `${email} updated. They sign in again to see the change.`;
+  } catch (e) { back("err", errOf(e)); return; }
+  back("ok", msg);
 }
 
 export default async function UsersPage({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
   const u = await requireUser();
-  const list = await getDb().select().from(users).where(eq(users.tenantId, u.tenantId)).orderBy(users.name);
+  const db = getDb();
+  const actor = actorOf(u);
+  const list = await listUsers(db, actor);
+  const roles = creatableRoles(u.role, u.features);
+  const siteList = await db.select({ id: sites.id, code: sites.siteCode, name: sites.siteName }).from(sites)
+    .where(and(eq(sites.tenantId, u.tenantId), u.allowedSiteIds ? inArray(sites.id, u.allowedSiteIds.length ? u.allowedSiteIds : [0]) : undefined)).orderBy(sites.siteCode);
+  const divs = u.features.includes("divisions") ? await listDivisions(db, u.tenantId) : [];
+  const siteName = new Map(siteList.map((s) => [s.id, s.code]));
+  const scopeText = (x: (typeof list)[number]) =>
+    x.role === "sitehr" ? (x.siteIds.map((s) => siteName.get(s) ?? `#${s}`).join(", ") || "No site yet")
+      : x.role === "division" ? `${x.divisionName ?? "No division"} (${x.siteIds.length} sites)` : "All sites";
+  const siteBoxes = (checked: number[]) => (
+    <div className="checks">{siteList.map((s) => (
+      <label key={s.id} className="check"><input type="checkbox" name="site" value={s.id} defaultChecked={checked.includes(s.id)} /> {s.code} {s.name}</label>
+    ))}</div>
+  );
+  const divSelect = (v: number | null) => (
+    <select name="division" defaultValue={v ?? ""}><option value="">Pick a division</option>{divs.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>
+  );
+  const sub = u.role === "division"
+    ? "You add and switch off Site HR logins for the sites of your division."
+    : "Super Admin: everything. Head office HR: day-to-day work on every site. Division Manager: the sites of one division. Site HR: their own sites only. Viewer: read only.";
   return (
     <>
-      <PageHead title="Users" sub="Owner: everything, including reopening locked months and managing users. HR: day-to-day work. Viewer: read only." />
+      <PageHead title="Users" sub={sub} />
       <Flash ok={one(sp.ok)} err={one(sp.err)} />
+      {u.role === "owner" && u.features.includes("divisions") ? <p><Link href="/settings/divisions">Divisions: group sites under a Division Manager</Link></p> : null}
       <div className="table-wrap"><table className="data">
-        <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead>
+        <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Sites</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead>
         <tbody>{list.map((x) => (
-          <tr key={x.id}><td>{x.name}</td><td>{x.email}</td><td>{x.role}</td><td><Badge>{x.active ? "Active" : "Inactive"}</Badge></td>
+          <tr key={x.id}><td>{x.name}</td><td>{x.email}</td><td>{roleLabel(x.role)}</td><td>{scopeText(x)}</td><td><Badge>{x.active ? "Active" : "Inactive"}</Badge></td>
             <td>{x.lastLoginAt ? x.lastLoginAt.toISOString().slice(0, 16).replace("T", " ") : ""}</td>
-            <td>{u.role === "owner" && x.id !== u.id ? <form action={toggleUser.bind(null, x.id)}><button className="btn secondary small">{x.active ? "Deactivate" : "Activate"}</button></form> : null}</td></tr>
+            <td>{x.manageable ? (
+              <div className="btnrow">
+                <form action={toggleUserAction.bind(null, x.id)}><button className="btn secondary small">{x.active ? "Switch off" : "Switch on"}</button></form>
+                {x.role === "sitehr" || (x.role === "division" && u.role === "owner") ? (
+                  <details><summary className="btn secondary small">{x.role === "sitehr" ? "Change sites" : "Change division"}</summary>
+                    <form action={scopeAction.bind(null, x.id)}>{x.role === "sitehr" ? siteBoxes(x.siteIds) : divSelect(x.divisionId)}
+                      <div className="btnrow"><button className="btn small">Save</button></div></form>
+                  </details>
+                ) : null}
+              </div>
+            ) : null}</td></tr>
         ))}</tbody>
       </table></div>
       <div className="grid g2" style={{ marginTop: 16 }}>
-        {u.role === "owner" ? (
+        {roles.length ? (
           <div className="card"><h3>Add a user</h3>
-            <form action={addUser}><div className="fields">
+            <form action={addUserAction}><div className="fields">
               <div className="field"><label>Name</label><input type="text" name="name" required /></div>
-              <div className="field"><label>Email</label><input type="email" name="email" required /></div>
-              <div className="field"><label>Role</label><select name="role" defaultValue="hr"><option value="hr">HR</option><option value="viewer">Viewer</option><option value="owner">Owner</option></select></div>
+              <div className="field"><label>Email (this is their login)</label><input type="email" name="email" required /></div>
+              <div className="field"><label>Role</label><select name="role" defaultValue={roles.includes("sitehr") ? "sitehr" : "hr"}>
+                {roles.map((r) => <option key={r} value={r}>{roleLabel(r)}</option>)}</select></div>
               <div className="field"><label>Starting password</label><input type="password" name="password" required autoComplete="new-password" /></div>
-            </div><div className="btnrow"><button className="btn">Add user</button></div></form></div>
+            </div>
+              {roles.includes("sitehr") ? <><p className="muted">For a Site HR, tick their sites:</p>{siteBoxes([])}</> : null}
+              {roles.includes("division") ? <div className="field"><label>For a Division Manager, their division</label>{divSelect(null)}</div> : null}
+              <div className="btnrow"><button className="btn">Add user</button></div></form></div>
         ) : null}
-        <div className="card"><h3>Change my password</h3>
-          <form action={changePassword}><div className="fields">
-            <div className="field"><label>Current password</label><input type="password" name="current" required autoComplete="current-password" /></div>
-            <div className="field"><label>New password</label><input type="password" name="password" required autoComplete="new-password" /></div>
-          </div><div className="btnrow"><button className="btn">Change password</button></div></form></div>
+        <div className="card"><h3>My password</h3><p><Link href="/settings/account">Change my password</Link></p></div>
       </div>
     </>
   );
