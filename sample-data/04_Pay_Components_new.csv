@@ -1,0 +1,3 @@
+Component_Code,Component_Name,Component_Type,Calculation,Default_Value,Prorate_By_Paid_Days,In_PF_Wages,In_ESI_Wages,In_Bonus_Wages,Taxable,Sort_Order,Is_Active
+FA,Food Allowance,Earning,Fixed per month,400,true,false,true,false,true,11,true
+SHO,Safety Shoe Deduction,Deduction,Monthly input,0,false,false,true,false,true,12,true

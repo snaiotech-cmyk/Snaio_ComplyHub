@@ -12,3 +12,5 @@ backups/
 .DS_Store
 coverage/
 dist-scripts/
+.local-db/
+AGENTS.md

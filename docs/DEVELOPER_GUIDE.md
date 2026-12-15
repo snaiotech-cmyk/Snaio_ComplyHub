@@ -75,7 +75,7 @@ Running payroll again replaces that month's rows and recoveries, so advance bala
 
 ## Locked months and snapshots
 
-Approving a month stores a snapshot of each worker's employee, placement and site details and the company letterhead (`services/snapshot.ts`). `loadRegRows` uses the snapshot for any approved or locked period, so later edits do not change those registers. `services/records.ts` refuses edits and deletes to masters a locked month depends on. Reopening (owner only, with a reason) drops the snapshot.
+Approving a month stores a snapshot of each worker's employee, placement and site details and the company letterhead (`services/snapshot.ts`). `loadRegRows` uses the snapshot for any approved or locked period, so later edits do not change those registers. `services/records.ts` refuses adding, changing or deleting monthly inputs, advances with recoveries, and accident or maternity entries that fall in an approved or locked month; `services/monthly.ts` refuses attendance and payroll for those months. Reopening (owner only, with a reason) drops the snapshot.
 
 ## Central masters
 

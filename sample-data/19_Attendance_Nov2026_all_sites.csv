@@ -1,0 +1,24 @@
+Site_Code,Wage_Month,Wage_Year,Employee_ID,Days_Worked,Weekly_Offs,Paid_Holidays,CL_Days,SL_Days,EL_Days,Paid_Leave_Days,LOP_Days,Overtime_Hours,Daily_Muster_Codes,Remarks
+FT-TN-01,November,2026,FT-E001,24,5,0,1,0,0,,0,6,,November sample
+FT-TN-01,November,2026,FT-E002,21,5,0,0,0,0,,4,0,,November sample
+FT-TN-01,November,2026,FT-E003,25,5,0,0,0,0,,0,10,,November sample
+FT-TN-01,November,2026,FT-E004,23,5,0,0,0,2,,0,0,,November sample
+FT-KA-01,November,2026,FT-E005,23,5,1,0,1,0,,0,0,,November sample
+FT-KA-01,November,2026,FT-E006,21,5,1,0,0,0,,3,0,,November sample
+FT-KA-01,November,2026,FT-E007,24,5,1,0,0,0,,0,0,,November sample
+FT-KA-01,November,2026,FT-E008,22,5,1,0,0,0,,2,4,,November sample
+FT-MH-01,November,2026,FT-E009,24,5,0,1,0,0,,0,0,,November sample
+FT-MH-01,November,2026,FT-E010,25,5,0,0,0,0,,0,0,,November sample
+FT-MH-01,November,2026,FT-E011,23,5,0,0,0,0,,2,0,,November sample
+FT-MH-01,November,2026,FT-E012,25,5,0,0,0,0,,0,0,,November sample
+FT-MH-01,November,2026,FT-E013,25,5,0,0,0,0,,0,0,,November sample
+FT-TS-01,November,2026,FT-E014,24,5,0,0,0,1,,0,0,,November sample
+FT-TS-01,November,2026,FT-E015,25,5,0,0,0,0,,0,0,,November sample
+FT-TS-01,November,2026,FT-E016,23,5,0,0,1,0,,1,0,,November sample
+FT-TS-01,November,2026,FT-E017,25,5,0,0,0,0,,0,2,,November sample
+FT-TS-01,November,2026,FT-E018,25,5,0,0,0,0,,0,0,,November sample
+FT-AP-01,November,2026,FT-E019,25,5,0,0,0,0,,0,0,,November sample
+FT-AP-01,November,2026,FT-E020,24,5,0,1,0,0,,0,0,,November sample
+FT-AP-01,November,2026,FT-E021,25,5,0,0,0,0,,0,0,,November sample
+FT-KL-01,November,2026,FT-E022,25,5,0,0,0,0,,0,0,,November sample
+FT-KL-01,November,2026,FT-E023,24,5,0,0,1,0,,0,0,,November sample

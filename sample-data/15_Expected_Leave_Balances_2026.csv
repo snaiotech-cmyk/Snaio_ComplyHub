@@ -1,0 +1,73 @@
+Employee,Name,State,Leave type,Accrued,Taken,Closing
+FT-E001,Arun Kumar,Tamil Nadu,CL,12.0,1,11.0
+FT-E001,Arun Kumar,Tamil Nadu,SL,12.0,0,12.0
+FT-E001,Arun Kumar,Tamil Nadu,EL,1.3,0,1.3
+FT-E002,Bhavani R,Tamil Nadu,CL,12.0,0,12.0
+FT-E002,Bhavani R,Tamil Nadu,SL,12.0,0,12.0
+FT-E002,Bhavani R,Tamil Nadu,EL,1.1,0,1.1
+FT-E003,Chandran M,Tamil Nadu,CL,12.0,0,12.0
+FT-E003,Chandran M,Tamil Nadu,SL,12.0,0,12.0
+FT-E003,Chandran M,Tamil Nadu,EL,1.3,0,1.3
+FT-E004,Divya S,Tamil Nadu,CL,12.0,0,12.0
+FT-E004,Divya S,Tamil Nadu,SL,12.0,0,12.0
+FT-E004,Divya S,Tamil Nadu,EL,1.2,2,-0.8
+FT-E005,Elango P,Karnataka,CL,12.0,0,12.0
+FT-E005,Elango P,Karnataka,SL,12.0,1,11.0
+FT-E005,Elango P,Karnataka,EL,1.3,0,1.3
+FT-E006,Farida B,Karnataka,CL,12.0,0,12.0
+FT-E006,Farida B,Karnataka,SL,12.0,0,12.0
+FT-E006,Farida B,Karnataka,EL,1.2,0,1.2
+FT-E007,Ganesh H,Karnataka,CL,12.0,0,12.0
+FT-E007,Ganesh H,Karnataka,SL,12.0,0,12.0
+FT-E007,Ganesh H,Karnataka,EL,1.3,0,1.3
+FT-E008,Harini K,Karnataka,CL,12.0,0,12.0
+FT-E008,Harini K,Karnataka,SL,12.0,0,12.0
+FT-E008,Harini K,Karnataka,EL,1.2,0,1.2
+FT-E009,Imran S,Maharashtra,CL,8.0,1,7.0
+FT-E009,Imran S,Maharashtra,SL,7.0,0,7.0
+FT-E009,Imran S,Maharashtra,EL,1.3,0,1.3
+FT-E010,Jaya L,Maharashtra,CL,8.0,0,8.0
+FT-E010,Jaya L,Maharashtra,SL,7.0,0,7.0
+FT-E010,Jaya L,Maharashtra,EL,1.3,0,1.3
+FT-E011,Kiran D,Maharashtra,CL,8.0,0,8.0
+FT-E011,Kiran D,Maharashtra,SL,7.0,0,7.0
+FT-E011,Kiran D,Maharashtra,EL,1.2,0,1.2
+FT-E012,Lakshmi N,Maharashtra,CL,8.0,0,8.0
+FT-E012,Lakshmi N,Maharashtra,SL,7.0,0,7.0
+FT-E012,Lakshmi N,Maharashtra,EL,1.3,0,1.3
+FT-E013,Mohan V,Maharashtra,CL,8.0,0,8.0
+FT-E013,Mohan V,Maharashtra,SL,7.0,0,7.0
+FT-E013,Mohan V,Maharashtra,EL,1.3,0,1.3
+FT-E014,Nisha T,Telangana,CL,12.0,0,12.0
+FT-E014,Nisha T,Telangana,SL,12.0,0,12.0
+FT-E014,Nisha T,Telangana,EL,1.3,1,0.3
+FT-E015,Om Prakash,Telangana,CL,12.0,0,12.0
+FT-E015,Om Prakash,Telangana,SL,12.0,0,12.0
+FT-E015,Om Prakash,Telangana,EL,1.3,0,1.3
+FT-E016,Pooja G,Telangana,CL,12.0,0,12.0
+FT-E016,Pooja G,Telangana,SL,12.0,1,11.0
+FT-E016,Pooja G,Telangana,EL,1.2,0,1.2
+FT-E017,Quadir A,Telangana,CL,12.0,0,12.0
+FT-E017,Quadir A,Telangana,SL,12.0,0,12.0
+FT-E017,Quadir A,Telangana,EL,1.3,0,1.3
+FT-E018,Revathi C,Telangana,CL,12.0,0,12.0
+FT-E018,Revathi C,Telangana,SL,12.0,0,12.0
+FT-E018,Revathi C,Telangana,EL,1.3,0,1.3
+FT-E019,Suresh B,Andhra Pradesh,CL,12.0,0,12.0
+FT-E019,Suresh B,Andhra Pradesh,SL,12.0,0,12.0
+FT-E019,Suresh B,Andhra Pradesh,EL,1.3,0,1.3
+FT-E020,Tara J,Andhra Pradesh,CL,12.0,1,11.0
+FT-E020,Tara J,Andhra Pradesh,SL,12.0,0,12.0
+FT-E020,Tara J,Andhra Pradesh,EL,1.3,0,1.3
+FT-E021,Usha M,Andhra Pradesh,CL,12.0,0,12.0
+FT-E021,Usha M,Andhra Pradesh,SL,12.0,0,12.0
+FT-E021,Usha M,Andhra Pradesh,EL,1.3,0,1.3
+FT-E022,Vinod R,Kerala,CL,12.0,0,12.0
+FT-E022,Vinod R,Kerala,SL,12.0,0,12.0
+FT-E022,Vinod R,Kerala,EL,1.3,0,1.3
+FT-E023,Waseem K,Kerala,CL,12.0,0,12.0
+FT-E023,Waseem K,Kerala,SL,12.0,1,11.0
+FT-E023,Waseem K,Kerala,EL,1.3,0,1.3
+FT-E024,Yamini P,Kerala,CL,12.0,0,12.0
+FT-E024,Yamini P,Kerala,SL,12.0,0,12.0
+FT-E024,Yamini P,Kerala,EL,0.8,0,0.8

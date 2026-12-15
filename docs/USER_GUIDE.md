@@ -34,7 +34,7 @@ The **Setup wizard** (left menu) shows these steps, ticks each one that is done 
 8. **Registers and files**: open the registers, or download them as PDF or Excel: wage register, wage slips, muster roll, deductions register, overtime register, employment register. Download the bank file, PF ECR, ESI file and statutory dues, or everything for the selected months as one ZIP pack.
 9. **Guide map**: lists every step of the month with its due date: bank file, TDS, registers, PF, ESI, LWF, PT, lock, owner sign-off and sent to auditor. Steps done on their own screen tick themselves; mark the others done on the guide map. Overdue and missed steps are red, and the dashboard lists today's tasks.
 
-An approved or locked month keeps its registers exactly as they were. Later changes to a worker, a site or the company letterhead do not change them. Masters used in a locked month cannot be edited until the owner reopens the month.
+An approved or locked month keeps its registers exactly as they were. Later changes to a worker, a site or the company letterhead do not change them. Attendance, payroll, monthly inputs, advances, and accident or maternity entries for that month are refused until the owner reopens the month.
 
 ## Year and half-year returns
 

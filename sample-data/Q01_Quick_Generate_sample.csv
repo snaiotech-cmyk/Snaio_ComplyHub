@@ -1,0 +1,21 @@
+Client_Name,Site_Name,State,Wage_Month,Wage_Year,Employee_ID,Employee_Name,Father_Spouse_Name,Gender,Date_of_Birth,Date_of_Joining,Date_of_Exit,Designation,UAN,ESI_No,Days_Worked,Weekly_Offs,Paid_Holidays,Paid_Leave,LOP_Days,OT_Hours,Basic_DA_Rate,Other_Allowance_Rate,Other_Deductions
+Metro Hospitals Ltd,Metro Hospital Chennai,Tamil Nadu,11,2026,Q-101,Lakshmi P,Prakash,Female,12-06-1992,01-02-2025,,Housekeeper,101300000101,3302000101,24,5,0,1,0,6,14500,1500,0
+Metro Hospitals Ltd,Metro Hospital Chennai,Tamil Nadu,11,2026,Q-102,Murugan K,Kannan,Male,03-01-1988,15-06-2024,,Security Guard,101300000102,3302000102,23,5,0,0,2,0,15500,2000,0
+Metro Hospitals Ltd,Metro Hospital Chennai,Tamil Nadu,11,2026,Q-103,Selvi R,Raja,Female,21-09-1996,01-11-2026,,Ward Assistant,,,25,5,0,0,0,0,14500,1000,200
+Metro Hospitals Ltd,Metro Hospital Chennai,Tamil Nadu,11,2026,Q-104,Dinesh V,Venkat,Male,30-04-1985,10-01-2023,,Electrician,101300000104,3302000104,24,5,0,1,0,0,17800,2500,0
+Techpark Services Pvt Ltd,Techpark Bengaluru,Karnataka,11,2026,Q-201,Manjunath S,Shivappa,Male,05-05-1990,01-03-2024,,Security Guard,101300000201,5302000201,24,5,1,0,0,0,16200,1800,0
+Techpark Services Pvt Ltd,Techpark Bengaluru,Karnataka,11,2026,Q-202,Shwetha N,Nagaraj,Female,18-12-1994,01-08-2025,,Receptionist,101300000202,5302000202,22,5,1,0,2,6,18500,2500,0
+Techpark Services Pvt Ltd,Techpark Bengaluru,Karnataka,11,2026,Q-203,Ravi Gowda,Hanumanthe Gowda,Male,09-07-1982,01-04-2022,,Supervisor,101300000203,,23,5,1,1,0,0,26000,4000,0
+Harbour Logistics Ltd,Harbour Warehouse Pune,Maharashtra,11,2026,Q-301,Sanjay Patil,Dattatray Patil,Male,14-02-1987,01-01-2024,,Loader,101300000301,3402000301,25,5,0,0,0,0,14800,1200,0
+Harbour Logistics Ltd,Harbour Warehouse Pune,Maharashtra,11,2026,Q-302,Pooja Jadhav,Santosh Jadhav,Female,27-10-1997,01-05-2025,,Data Entry Operator,101300000302,3402000302,25,5,0,0,0,0,16000,1500,0
+Harbour Logistics Ltd,Harbour Warehouse Pune,Maharashtra,11,2026,Q-303,Amol Shinde,Vitthal Shinde,Male,11-11-1993,01-07-2025,,Forklift Operator,101300000303,3402000303,22,5,0,1,2,0,18200,2200,0
+Metro Hospitals Ltd,Metro Hospital Chennai,Tamil Nadu,12,2026,Q-101,Lakshmi P,Prakash,Female,12-06-1992,01-02-2025,,Housekeeper,101300000101,3302000101,25,4,1,1,0,6,14500,1500,0
+Metro Hospitals Ltd,Metro Hospital Chennai,Tamil Nadu,12,2026,Q-102,Murugan K,Kannan,Male,03-01-1988,15-06-2024,,Security Guard,101300000102,3302000102,24,4,1,0,2,0,15500,2000,0
+Metro Hospitals Ltd,Metro Hospital Chennai,Tamil Nadu,12,2026,Q-103,Selvi R,Raja,Female,21-09-1996,01-11-2026,,Ward Assistant,,,26,4,1,0,0,0,14500,1000,200
+Metro Hospitals Ltd,Metro Hospital Chennai,Tamil Nadu,12,2026,Q-104,Dinesh V,Venkat,Male,30-04-1985,10-01-2023,,Electrician,101300000104,3302000104,25,4,1,1,0,0,17800,2500,0
+Techpark Services Pvt Ltd,Techpark Bengaluru,Karnataka,12,2026,Q-201,Manjunath S,Shivappa,Male,05-05-1990,01-03-2024,,Security Guard,101300000201,5302000201,26,4,1,0,0,0,16200,1800,0
+Techpark Services Pvt Ltd,Techpark Bengaluru,Karnataka,12,2026,Q-202,Shwetha N,Nagaraj,Female,18-12-1994,01-08-2025,,Receptionist,101300000202,5302000202,24,4,1,0,2,6,18500,2500,0
+Techpark Services Pvt Ltd,Techpark Bengaluru,Karnataka,12,2026,Q-203,Ravi Gowda,Hanumanthe Gowda,Male,09-07-1982,01-04-2022,,Supervisor,101300000203,,25,4,1,1,0,0,26000,4000,0
+Harbour Logistics Ltd,Harbour Warehouse Pune,Maharashtra,12,2026,Q-301,Sanjay Patil,Dattatray Patil,Male,14-02-1987,01-01-2024,,Loader,101300000301,3402000301,26,4,1,0,0,0,14800,1200,0
+Harbour Logistics Ltd,Harbour Warehouse Pune,Maharashtra,12,2026,Q-302,Pooja Jadhav,Santosh Jadhav,Female,27-10-1997,01-05-2025,,Data Entry Operator,101300000302,3402000302,26,4,1,0,0,0,16000,1500,0
+Harbour Logistics Ltd,Harbour Warehouse Pune,Maharashtra,12,2026,Q-303,Amol Shinde,Vitthal Shinde,Male,11-11-1993,01-07-2025,20-12-2026,Forklift Operator,101300000303,3402000303,15,3,1,1,2,0,18200,2200,0

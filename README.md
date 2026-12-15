@@ -17,7 +17,7 @@ tested against the v19 test pack: the expected payroll for 24 workers in 6 state
 | Payroll | Pro-rata on calendar / 26 / 30 day basis, daily-wage workers, overtime at 2x, PF with ceiling, ESI with ceiling, disability ceiling and low-wage exemption, PT, LWF, TDS projection, 50% deduction cap, 3% fine cap |
 | Registers | Form XXVII/XVII wage register, XXVIII/XIX wage slips, XVI muster roll (day-wise, built from totals), XXVI/XIII employment register, XXIX deductions/fines/advances, XXIII overtime, XIV employment card, XV service certificate, statutory dues summary, client audit (CLM) pack. Print or save as PDF |
 | Returns | Form XXIV half-yearly return, ESI Form 11 accident register, Equal Remuneration Form D, Bonus Forms C and D, Maternity Benefit Form A, LWF Form D. Every register and return downloads as PDF and Excel, one by one or as a ZIP pack; form numbers per state come from the form-number master (marked "not verified" until checked) |
-| Locked months | Registers of an approved or locked month keep that month's worker, site and letterhead details (snapshot); masters that feed a locked month cannot be edited or deleted |
+| Locked months | An approved or locked month refuses attendance uploads, payroll runs (single and bulk), monthly inputs, advance changes and accident / maternity entries dated in it. Its registers keep that month's worker, site and letterhead details (snapshot), so later master edits do not change them |
 | Quick Generate | Registers, returns and the CLM file straight from one 24-column sheet, without masters or a monthly run |
 | CLM export | One Excel workbook in a fixed layout for client CLM / audit tools ([docs/CLM_EXPORT.md](docs/CLM_EXPORT.md)) |
 | Guidance | Setup wizard, monthly guide map (next task, overdue and missed steps, owner sign-off, sent to auditor), joining workflow with document checklist, Employee ID search-and-fill in every form |
@@ -33,11 +33,14 @@ plain CSS gradient theme · Vitest · Docker Compose with Caddy (HTTPS) and nigh
 
 ## Run it on your computer
 
-Needs Node 22 and PostgreSQL 16.
+Needs Node 22 or newer. No PostgreSQL or Docker install is needed: `npm run db:local` runs a local
+PostgreSQL 16 (keep that window open). The full walkthrough with sample data is
+**[docs/STEP_BY_STEP_CHECK.md](docs/STEP_BY_STEP_CHECK.md)**.
 
 ```bash
 npm install
-cp .env.example .env            # set DATABASE_URL=postgres://user:pass@localhost:5432/complyhub
+npm run db:local                 # window 1: local database on port 54329
+cp .env.example .env            # window 2: set DATABASE_URL=postgres://complyhub:complyhub@localhost:54329/complyhub
 npm run db:migrate
 npm run superadmin -- admin@example.com "Admin" 'a-long-password'
 npm run db:seed-demo -- demo@example.com 'DemoPassword2026'   # optional demo company
@@ -63,6 +66,7 @@ backups, updates, restore.
 - [docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md): code layout, payroll rules, adding a screen or a state
 - [docs/TESTING.md](docs/TESTING.md): automated tests and the manual test checklist (3 gates)
 - [docs/CLM_EXPORT.md](docs/CLM_EXPORT.md): sheets and columns of the CLM export file
+- [docs/STEP_BY_STEP_CHECK.md](docs/STEP_BY_STEP_CHECK.md): run it locally and check all 18 requirements with [sample-data/](sample-data/README.md)
 
 ## Open decisions (placeholders in `.env`)
 

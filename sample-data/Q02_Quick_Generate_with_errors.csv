@@ -1,0 +1,7 @@
+Client_Name,Site_Name,State,Wage_Month,Wage_Year,Employee_ID,Employee_Name,Father_Spouse_Name,Gender,Date_of_Birth,Date_of_Joining,Date_of_Exit,Designation,UAN,ESI_No,Days_Worked,Weekly_Offs,Paid_Holidays,Paid_Leave,LOP_Days,OT_Hours,Basic_DA_Rate,Other_Allowance_Rate,Other_Deductions
+Metro Hospitals Ltd,Metro Hospital Chennai,Tamil Nadu,11,2026,Q-101,Lakshmi P,Prakash,Female,12-06-1992,01-02-2025,,Housekeeper,101300000101,3302000101,24,5,0,1,0,6,14500,1500,0
+Metro Hospitals Ltd,Metro Hospital Chennai,Tamil Nadu,11,2026,Q-901,,x,Male,,01-01-2025,,Helper,,,26,4,0,0,0,0,14000,0,0
+Metro Hospitals Ltd,Metro Hospital Chennai,Tamil Nadu,11,2026,Q-902,Too Many Days,,Male,,01-01-2025,,Helper,,,29,5,0,0,0,0,14000,0,0
+Metro Hospitals Ltd,Metro Hospital Chennai,Tamil Nadu,11,2026,Q-101,Lakshmi P,Prakash,Female,12-06-1992,01-02-2025,,Housekeeper,101300000101,3302000101,24,5,0,1,0,6,14500,1500,0
+Metro Hospitals Ltd,Metro Hospital Chennai,Tamil Nadu,13,2026,Q-903,Bad Month,,Female,,01-01-2025,,Helper,,,20,4,0,0,0,0,14000,0,0
+Metro Hospitals Ltd,Metro Hospital Chennai,Tamil Nadu,11,2026,Q-904,No Rate,,Female,,01-01-2025,,Helper,,,20,4,0,0,0,0,,0,0

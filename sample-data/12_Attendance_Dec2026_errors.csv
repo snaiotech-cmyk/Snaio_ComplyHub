@@ -1,0 +1,7 @@
+Site_Code,Wage_Month,Wage_Year,Employee_ID,Days_Worked,Weekly_Offs,Paid_Holidays,CL_Days,SL_Days,EL_Days,Paid_Leave_Days,LOP_Days,Overtime_Hours,Daily_Muster_Codes,Remarks
+FT-TN-01,December,2026,FT-E999,26,4,1,0,0,0,,0,0,,ERR-1 unknown employee
+FT-TN-01,December,2026,FT-E001,28,4,1,0,0,0,,0,0,,ERR-2 33 days in a 31 day month
+FT-TN-01,December,2026,FT-E002,-2,4,1,0,0,0,,0,0,,ERR-3 negative days
+FT-XX-99,December,2026,FT-E003,26,4,1,0,0,0,,0,0,,ERR-4 unknown site
+FT-KA-01,December,2026,FT-E001,26,4,1,0,0,0,,0,0,,ERR-5 worker not placed at this site
+FT-TN-01,,2026,FT-E004,26,4,1,0,0,0,,0,0,,ERR-6 month missing
