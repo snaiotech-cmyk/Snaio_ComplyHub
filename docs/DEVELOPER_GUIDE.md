@@ -10,9 +10,12 @@ src/
       r/[resource]/    generic list / add / edit / import screens driven by src/lib/resources.ts
       monthly/         monthly run: open month, attendance upload, payroll, approve, lock, reopen
       reports/         registers (print/[doc]) and file downloads
-      exits/ revisions/ bugs/ settings/ dashboard/ data-health/ compliance/ guide/
-    admin/             super admin: companies, licences, bug reports
-    api/               CSV export, statutory files, attendance template, health check
+      guide/ setup/    monthly guide map and setup wizard (pure rules in lib/guide.ts)
+      quick/           Quick Generate batches (lib/quick.ts + services/quick.ts)
+      joining/         joining workflow (services/joining.ts)
+      exits/ revisions/ bugs/ settings/ dashboard/ data-health/ compliance/
+    admin/             super admin: companies, licences, bug reports, central masters (admin/masters)
+    api/               docs/[doc] (PDF, Excel, ZIP pack), clm, quick/*, lookup (Employee ID search), statutory files, health check
   components/          small shared UI (forms, nav, badges)
   lib/
     payroll/engine.ts  THE payroll calculation (pure function, no database)
@@ -22,7 +25,10 @@ src/
     seeds.ts           default statutory masters copied into each new company
     resources.ts       field definitions for 19 screens
     db/schema.ts       PostgreSQL tables (Drizzle)
-    services/          database work: monthly run, records/CSV, outputs, dashboard, people
+    registers/         document engine: types (RegRow), builders.ts and person.ts (pure DocModel builders),
+                       load.ts (database -> RegRow, form numbers, snapshots), render-pdf.ts, render-xlsx.ts, clm.ts
+    services/          database work: monthly run, records/CSV, outputs, dashboard, people, snapshot, central,
+                       guide, tasks, quick, joining, logo
     auth.ts licence.ts tenant-setup.ts
 drizzle/               SQL migrations (generated)
 scripts/               migrate, create-superadmin, seed-demo (bundled to dist-scripts/*.cjs for Docker)
@@ -64,7 +70,16 @@ Running payroll again replaces that month's rows and recoveries, so advance bala
 - **A field on an existing screen**: add the column in `db/schema.ts`, run `npm run db:generate -- --name <change>`, add the field to `resources.ts`. The list, form, CSV import and export pick it up.
 - **A new master screen**: add a table with `tenant_id`, add a `ResourceDef` in `resources.ts`, add a link in `app/(app)/layout.tsx`.
 - **A new state**: add it to `STATES` and `STATE_CODES` in `seeds.ts`, with PT, LWF and leave seeds. Existing companies get the new rows by adding them on the rules screens (or a one-off script calling the same inserts).
-- **A new register**: add an entry to `lib/docs.ts` and a branch in `app/(app)/reports/print/[doc]/page.tsx` using `payrollRows()`.
+- **A new register or return**: add an entry to `lib/docs.ts` (key, act, scope, default form number and per-state form numbers). Then add a pure builder `(ctx: BuildCtx) => DocModel` to `PERIOD_BUILDERS` in `registers/builders.ts`, or `(ctx: PersonCtx) => DocModel` to `PERSON_BUILDERS` in `registers/person.ts`. The HTML view, PDF, Excel, ZIP pack and Quick Generate all pick it up. Add a row to the central form-number master with `verified = false`.
+- **A new monthly guide step**: add it to `MONTH_STEPS` in `lib/guide.ts`. If its own screen completes it, call `markTask` / `markTaskForPeriods` there.
+
+## Locked months and snapshots
+
+Approving a month stores a snapshot of each worker's employee, placement and site details and the company letterhead (`services/snapshot.ts`). `loadRegRows` uses the snapshot for any approved or locked period, so later edits do not change those registers. `services/records.ts` refuses edits and deletes to masters a locked month depends on. Reopening (owner only, with a reason) drops the snapshot.
+
+## Central masters
+
+The platform tenant (status `platform`) holds the central minimum wages, statutory rules and form numbers. `services/central.ts` `publishCentral` copies them into every company and skips rows the company has overridden. A dry run returns the counts first.
 
 ## Database changes
 
@@ -81,3 +96,4 @@ Commit the SQL file. Production applies it automatically when the container star
 `npm run test:db` also runs `tests/integration.test.ts` on a real database: it imports the v19 test pack through the
 same CSV importers the screens use, uploads attendance, runs payroll twice, and checks payroll, leave balances, bank / ECR / ESI
 files, lock and reopen, and company isolation. CI (`.github/workflows/ci.yml`) runs both plus a production build.
+The database tests also include `integration-docs`, `joining` and `performance` (3,000 workers through a whole month). See `docs/TESTING.md`.

@@ -10,7 +10,9 @@
 
 ## First-time setup (about one hour)
 
-1. **Settings > Company profile**: name, address, PF and ESI codes, CLRA licence and validity, PAN, TAN, GSTIN, signatory. These print on every register.
+The **Setup wizard** (left menu) shows these steps, ticks each one that is done and links to the screen for the next one. Each screen brings you back to the wizard after you save.
+
+1. **Settings > Company profile**: name, address, PF and ESI codes, CLRA licence and validity, PAN, TAN, GSTIN, PT and LWF registrations, signatory, and the company logo (PNG or JPEG, up to 500 KB). These print on every register's letterhead, and the preview on the same page shows how.
 2. **Statutory rules**: PF, ESI and LWF per state, professional tax slabs, leave policies and TDS slabs are filled in for TN, AP, KA, KL, TS and MH. Ask your compliance expert to check each row and tick *Verified*. When a rate changes, add a new row with a new *Effective from* date instead of editing the old row, so earlier months stay correct.
 3. **Masters > Minimum wages**: one row per state, zone, schedule of employment and skill, with Basic and VDA per month. Use *Import CSV* for many rows. When a new notification comes, add rows with the new effective date: every active placement is re-checked automatically.
 4. **Masters > Pay components**: arrears, bonus, incentive, night shift, washing, canteen and so on come ready. Add your own: choose Earning or Deduction, how it is calculated, and whether it counts for PF, ESI and TDS.
@@ -29,10 +31,45 @@
 5. **Advances and fines**: enter a salary advance, loan, fine or damage with its monthly instalment. Payroll recovers it within the 50% deduction limit; fines are limited to 3% of wages.
 6. **Run payroll** for each site or for all sites of the month at once. Check the warnings and totals. You can run it again as often as needed.
 7. **Approve payroll**, then **Lock month**. A locked month cannot be changed; the owner can reopen it with a reason, which is kept in the log.
-8. **Registers and files**: print or save as PDF the wage register, wage slips, muster roll, deductions and overtime registers, employment register; download the bank file, PF ECR, ESI file and statutory dues.
+8. **Registers and files**: open the registers, or download them as PDF or Excel: wage register, wage slips, muster roll, deductions register, overtime register, employment register. Download the bank file, PF ECR, ESI file and statutory dues, or everything for the selected months as one ZIP pack.
+9. **Guide map**: lists every step of the month with its due date: bank file, TDS, registers, PF, ESI, LWF, PT, lock, owner sign-off and sent to auditor. Steps done on their own screen tick themselves; mark the others done on the guide map. Overdue and missed steps are red, and the dashboard lists today's tasks.
+
+An approved or locked month keeps its registers exactly as they were. Later changes to a worker, a site or the company letterhead do not change them. Masters used in a locked month cannot be edited until the owner reopens the month.
+
+## Year and half-year returns
+
+On **Registers and files**, the *Returns* card makes these returns:
+- Form XXIV (half-yearly return)
+- Bonus Forms C and D (financial year)
+- Equal Remuneration Form D
+- LWF Form D
+- Maternity Benefit Form A
+- ESI Form 11 (accident register)
+
+Bonus is 8.33% of the higher of Rs 7,000 or the minimum wage. Enter accidents under *Accident reports* and maternity cases under *Maternity benefit* first. Form numbers the compliance expert has not checked yet carry a *not verified* badge.
+
+## Quick Generate
+
+Use this for a client where you only need the registers:
+1. Open **Quick Generate** and download the template: 24 columns, one row per worker per site per month.
+2. Fill it in and upload it. Rows with problems are listed with their line number.
+3. Download any register, the ZIP pack or the CLM file.
+
+Nothing is added to your masters.
+
+## CLM export
+
+**Registers and files > CLM export** gives one Excel file in a fixed layout for the client's CLM or audit software. A Quick Generate batch has the same button. The layout is described in `docs/CLM_EXPORT.md`.
 
 ## People events
 
+- **New joining**: one form adds both the worker and the placement.
+  - The Employee ID is filled with the next number in your series.
+  - It refuses workers under 18 and checks the minimum wage.
+  - The joining shows a checklist of documents: Aadhaar, bank details, photos, age proof, EPF Form 11 and Form 2, appointment letter, employment card.
+  - It has print links for the appointment letter, EPF Form 11 and the employment card.
+  - Mark it complete when every required document is in. Open joinings show as a badge in the menu.
+- **Employee ID search**: wherever a form asks for a worker, type part of the Employee ID or the name and pick from the list.
 - **Salary revision**: pick the worker, the date and the new rates. The old rates are kept and the minimum wage is re-checked.
 - **Exits and F&F**: pick the worker, last working day and reason. ComplyHub calculates leave encashment (EL balance x Basic+DA / 26), gratuity (15/26 x Basic+DA x completed years, from 5 years of service), pro-rata bonus (8.33% of up to Rs 7,000 per month this financial year, for wages up to Rs 21,000), less pending advances and notice-pay recovery. The placement is closed and Form XV is ready to print. Pay the last month's salary through the normal monthly payroll.
 - **Employment card (Form XIV)**: open the employee and click *Employment card*.
