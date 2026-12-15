@@ -5,7 +5,7 @@ import { Flash, one, PageHead, type SP } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { getResource } from "@/lib/resources";
-import { getRecord, loadRefs } from "@/lib/services/records";
+import { getRecord, loadRefsFor } from "@/lib/services/records";
 import { deleteRecordAction, saveRecordAction } from "../../actions";
 
 export default async function EditRecord({ params, searchParams }: { params: Promise<{ resource: string; id: string }>; searchParams: SP }) {
@@ -17,7 +17,7 @@ export default async function EditRecord({ params, searchParams }: { params: Pro
   const db = getDb();
   const row = await getRecord(db, u.tenantId, res, Number(id));
   if (!row) notFound();
-  const refs = await loadRefs(db, u.tenantId, res);
+  const refs = await loadRefsFor(db, u.tenantId, res, [row]);
   const canWrite = u.role !== "viewer" && u.licence.canWrite;
   const values = Object.fromEntries(Object.entries(row).map(([k, v]) => [k, v instanceof Date ? v.toISOString() : v])) as Record<string, string | number | boolean | null>;
   return (

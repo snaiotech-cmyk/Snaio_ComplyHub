@@ -6,7 +6,7 @@ import { getDb } from "@/lib/db";
 import { employees, exits, placements, sites } from "@/lib/db/schema";
 import { dmy, inr } from "@/lib/format";
 import { EXIT_REASONS } from "@/lib/services/people";
-import { refOptions } from "@/lib/services/records";
+import { IdPicker } from "@/components/id-picker";
 import { exitAction } from "./actions";
 
 export const metadata = { title: "Exits and full and final" };
@@ -15,7 +15,6 @@ export default async function Exits({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
   const u = await requireUser();
   const db = getDb();
-  const opts = (await refOptions(db, u.tenantId, "placements")).filter((o) => !o.label.endsWith("| ended"));
   const list = await db.select({ x: exits, code: employees.employeeCode, name: employees.name, site: sites.siteCode }).from(exits)
     .innerJoin(placements, eq(placements.id, exits.placementId)).innerJoin(employees, eq(employees.id, placements.employeeId)).innerJoin(sites, eq(sites.id, placements.siteId))
     .where(eq(exits.tenantId, u.tenantId)).orderBy(desc(exits.exitDate)).limit(200);
@@ -29,7 +28,7 @@ export default async function Exits({ searchParams }: { searchParams: SP }) {
           <h3>Record an exit</h3>
           <form action={exitAction}>
             <div className="fields">
-              <div className="field"><label>Worker *</label><select name="placementId" required><option value="">Choose...</option>{opts.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</select></div>
+              <div className="field"><label>Worker *</label><IdPicker name="placementId" refKind="placements" required /></div>
               <div className="field"><label>Last working date *</label><input type="date" name="exitDate" required /></div>
               <div className="field"><label>Reason *</label><select name="exitReason" required>{EXIT_REASONS.map((r) => <option key={r}>{r}</option>)}</select></div>
               <div className="field"><label>Notice days short (recovered)</label><input type="number" name="noticeDaysShort" defaultValue={0} min={0} step="any" /></div>

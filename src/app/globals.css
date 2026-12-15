@@ -137,6 +137,13 @@ ul.errors { margin: 6px 0 0 18px; padding: 0; }
 .auth .logo { text-align: center; font-size: 28px; font-weight: 800; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .auth form .field { margin-bottom: 12px; }
 
+/* Employee ID picker */
+.picker { position: relative; }
+.picker-list { position: absolute; z-index: 30; left: 0; right: 0; margin: 2px 0 0; padding: 0; list-style: none; background: #fff; border: 1px solid #cbd5e1; border-radius: 6px; max-height: 260px; overflow-y: auto; box-shadow: 0 6px 18px rgba(0,0,0,.08); }
+.picker-list button { display: block; width: 100%; text-align: left; padding: 6px 10px; border: 0; background: none; cursor: pointer; font-size: 13px; }
+.picker-list button:hover { background: #f1f5f9; }
+.picker-card { margin-top: 6px; padding: 6px 8px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; font-size: 12px; }
+
 /* print documents */
 .doc { background: #fff; padding: 18px; }
 .doc h1 { text-align: center; font-size: 16px; }

@@ -3,6 +3,7 @@ import { useActionState } from "react";
 import type { FieldDef } from "@/lib/resources";
 import type { RefOption } from "@/lib/services/records";
 import type { SaveState } from "@/app/(app)/r/actions";
+import { IdPicker } from "./id-picker";
 
 type Value = string | number | boolean | null | undefined;
 
@@ -45,6 +46,9 @@ export function RecordForm({ fields, values, refs, action, readOnly, submitLabel
                 {f.options?.map((o) => <option key={o} value={o}>{o}</option>)}
               </select>
             );
+          } else if (f.type === "ref" && (f.ref === "employees" || f.ref === "placements")) {
+            const cur = v == null || v === "" ? null : (refs[f.ref] ?? []).find((o) => String(o.id) === String(v));
+            input = <IdPicker id={id} name={f.name} refKind={f.ref} initial={cur ? { id: cur.id, label: cur.label } : null} required={f.required} disabled={readOnly || f.readOnly} />;
           } else if (f.type === "ref") {
             input = (
               <select id={id} name={f.name} defaultValue={v == null ? "" : String(v)} disabled={readOnly || f.readOnly} required={f.required}>

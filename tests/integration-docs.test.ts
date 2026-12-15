@@ -13,7 +13,7 @@ import { renderPdf } from "@/lib/registers/render-pdf";
 import { getResource } from "@/lib/resources";
 import { ensurePlatform, publishCentral } from "@/lib/services/central";
 import { runPayroll, setPeriodStatus } from "@/lib/services/monthly";
-import { deleteRecord, saveRecord } from "@/lib/services/records";
+import { deleteRecord, lookupWorkers, parseValues, refsForSubmit, saveRecord } from "@/lib/services/records";
 import { createCompany } from "@/lib/tenant-setup";
 import { decemberCompany, freshDb, periodFor, testUrl } from "./helpers/db";
 
@@ -40,6 +40,23 @@ d("documents, frozen months and central masters on Postgres", () => {
     const earnedBD = r.basic + r.da;
     expect(r.bonusWages).toBeCloseTo((earnedBD * 14500) / 15500, 1);
     expect(r.bonusWages).toBeGreaterThan(7000);
+  });
+
+  it("Employee ID lookup fills in the worker and resolves a typed ID on save", async () => {
+    const exact = await lookupWorkers(db, tenantId, "employees", "ft-e001");
+    expect(exact[0]).toMatchObject({ code: "FT-E001", name: "Arun Kumar", uan: "101200000001" });
+    const pls = await lookupWorkers(db, tenantId, "placements", "FT-E00");
+    expect(pls.length).toBeGreaterThan(5);
+    expect(pls[0]).toMatchObject({ site: "FT-TN-01", state: "Tamil Nadu", designation: "Security Guard" });
+    expect(await lookupWorkers(db, tenantId, "employees", "Bhavani")).toHaveLength(1);
+    expect(await lookupWorkers(db, tenantId, "employees", "")).toEqual([]);
+    const refs = await refsForSubmit(db, tenantId, getResource("advances")!, { placementId: "FT-E003" });
+    expect(refs.placements).toHaveLength(1);
+    const { values, errors } = parseValues(getResource("advances")!, { placementId: "FT-E003", kind: "Salary Advance", entryDate: "2026-11-02", totalAmount: "100", installment: "100" }, refs);
+    expect(errors).toEqual([]);
+    expect(values.placementId).toBe(refs.placements![0].id);
+    // another company's worker is not found
+    expect((await refsForSubmit(db, tenantId + 999, getResource("advances")!, { placementId: String(refs.placements![0].id) })).placements).toEqual([]);
   });
 
   it("builds every month-wise document for December with the state's form number", async () => {

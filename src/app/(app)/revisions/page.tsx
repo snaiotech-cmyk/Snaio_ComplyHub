@@ -4,7 +4,7 @@ import { requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { employees, placements, salaryRevisions } from "@/lib/db/schema";
 import { dmy, inr } from "@/lib/format";
-import { refOptions } from "@/lib/services/records";
+import { IdPicker } from "@/components/id-picker";
 import { revisionAction } from "../exits/actions";
 
 export const metadata = { title: "Salary revision" };
@@ -13,7 +13,6 @@ export default async function Revisions({ searchParams }: { searchParams: SP }) 
   const sp = await searchParams;
   const u = await requireUser();
   const db = getDb();
-  const opts = (await refOptions(db, u.tenantId, "placements")).filter((o) => !o.label.endsWith("| ended"));
   const list = await db.select({ r: salaryRevisions, code: employees.employeeCode, name: employees.name }).from(salaryRevisions)
     .innerJoin(placements, eq(placements.id, salaryRevisions.placementId)).innerJoin(employees, eq(employees.id, placements.employeeId))
     .where(eq(salaryRevisions.tenantId, u.tenantId)).orderBy(desc(salaryRevisions.id)).limit(200);
@@ -25,7 +24,7 @@ export default async function Revisions({ searchParams }: { searchParams: SP }) 
         <div className="card">
           <form action={revisionAction}>
             <div className="fields">
-              <div className="field" style={{ gridColumn: "1 / -1" }}><label>Worker *</label><select name="placementId" required><option value="">Choose...</option>{opts.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</select></div>
+              <div className="field" style={{ gridColumn: "1 / -1" }}><label>Worker *</label><IdPicker name="placementId" refKind="placements" required /></div>
               <div className="field"><label>Effective from *</label><input type="date" name="effectiveFrom" required /></div>
               <div className="field"><label>Reason *</label><select name="reason">{["Minimum wage revision", "Increment", "Promotion", "Correction"].map((r) => <option key={r}>{r}</option>)}</select></div>
               <div className="field"><label>New Basic (monthly)</label><input type="number" step="any" name="basic" /></div>

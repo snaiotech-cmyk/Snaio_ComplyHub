@@ -14,7 +14,7 @@ export default async function AdminHome({ searchParams }: { searchParams: SP }) 
     select t.*, (select count(*) from employees e where e.tenant_id = t.id and e.status = 'Active')::int as employees,
       (select count(*) from users u where u.tenant_id = t.id)::int as users,
       (select max(u.last_login_at) from users u where u.tenant_id = t.id) as last_login
-    from tenants t order by t.id desc`)) as unknown as {
+    from tenants t where t.status <> 'platform' order by t.id desc`)) as unknown as {
       id: number; name: string; status: string; trial_ends_at: string | null; valid_till: string | null; employees: number; users: number; last_login: Date | null; contact_email: string | null;
     }[];
   return (

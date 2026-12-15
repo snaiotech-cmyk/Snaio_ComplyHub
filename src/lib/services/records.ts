@@ -70,6 +70,62 @@ export async function loadRefsFor(db: DB, tenantId: number, res: ResourceDef, ro
   return refs;
 }
 
+export interface WorkerLookup {
+  id: number; code: string; label: string;
+  name: string; father: string; gender: string; dob: string; uan: string; esiNo: string; status: string;
+  site?: string; siteName?: string; state?: string; designation?: string; doj?: string; doe?: string;
+}
+
+/**
+ * Employee ID search for the picker: exact ID first, then IDs starting with the text, then names containing it.
+ * ref "placements" returns one line per placement (active first).
+ */
+export async function lookupWorkers(db: DB, tenantId: number, ref: "employees" | "placements", q: string, limit = 15): Promise<WorkerLookup[]> {
+  const v = q.trim().replace(/[%_]/g, "");
+  if (!v) return [];
+  const match = or(ilike(employees.employeeCode, `${v}%`), ilike(employees.name, `%${v}%`));
+  const rank = sql`case when lower(${employees.employeeCode}) = lower(${v}) then 0 when ${employees.employeeCode} ilike ${`${v}%`} then 1 else 2 end`;
+  if (ref === "employees") {
+    const rows = await db.select().from(employees).where(and(eq(employees.tenantId, tenantId), match)).orderBy(rank, employees.employeeCode).limit(limit);
+    return rows.map((e) => ({
+      id: e.id, code: e.employeeCode, label: `${e.employeeCode} - ${e.name}`, name: e.name, father: e.fatherSpouseName ?? "", gender: e.gender ?? "",
+      dob: e.dateOfBirth ?? "", uan: e.uan ?? "", esiNo: e.esiNo ?? "", status: e.status,
+    }));
+  }
+  const rows = await db.select({ p: placements, e: employees, s: sites }).from(placements)
+    .innerJoin(employees, eq(employees.id, placements.employeeId)).innerJoin(sites, eq(sites.id, placements.siteId))
+    .where(and(eq(placements.tenantId, tenantId), match))
+    .orderBy(rank, sql`case when ${placements.status} = 'Active' then 0 else 1 end`, employees.employeeCode, desc(placements.dateOfJoining)).limit(limit);
+  return rows.map(({ p, e, s }) => ({
+    id: p.id, code: e.employeeCode, label: `${e.name} (${e.employeeCode}) | ${s.siteCode} | ${p.designation}${p.status === "Active" ? "" : " | ended"}`,
+    name: e.name, father: e.fatherSpouseName ?? "", gender: e.gender ?? "", dob: e.dateOfBirth ?? "", uan: e.uan ?? "", esiNo: e.esiNo ?? "", status: p.status,
+    site: s.siteCode, siteName: s.siteName, state: s.stateName, designation: p.designation, doj: p.dateOfJoining, doe: p.dateOfExit ?? "",
+  }));
+}
+
+/**
+ * Reference options needed to read a submitted form: full lists for small masters, and for employees and
+ * placements only the submitted ids (or the Employee ID typed, resolved to its active placement).
+ */
+export async function refsForSubmit(db: DB, tenantId: number, res: ResourceDef, raw: Record<string, string | undefined>) {
+  const refs: Partial<Record<RefKey, RefOption[]>> = {};
+  for (const f of res.fields) {
+    if (!f.ref) continue;
+    if (!PICKER_REFS.includes(f.ref)) { refs[f.ref] ??= await refOptions(db, tenantId, f.ref); continue; }
+    const v = (raw[f.name] ?? "").trim();
+    if (!v) continue;
+    let got: RefOption[];
+    if (/^\d+$/.test(v)) got = await refOptions(db, tenantId, f.ref, [Number(v)]);
+    else {
+      const hits = (await lookupWorkers(db, tenantId, f.ref as "employees" | "placements", v.split(/\s[-|(]/)[0], 5)).filter((h) => h.code.toLowerCase() === v.split(/\s[-|(]/)[0].toLowerCase());
+      const best = hits.find((h) => h.status === "Active") ?? hits[0];
+      got = best ? [{ id: best.id, code: v, label: best.label }] : [];
+    }
+    refs[f.ref] = [...(refs[f.ref] ?? []), ...got];
+  }
+  return refs;
+}
+
 function resolveRef(options: RefOption[], raw: string): number | null {
   const v = raw.trim().toLowerCase();
   if (!v) return null;

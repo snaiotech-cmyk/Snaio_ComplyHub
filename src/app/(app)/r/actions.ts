@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { audit, requireWriter } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { getResource } from "@/lib/resources";
-import { deleteRecord, importCsv, loadRefs, parseValues, saveRecord } from "@/lib/services/records";
+import { deleteRecord, importCsv, parseValues, refsForSubmit, saveRecord } from "@/lib/services/records";
 
 export type SaveState = { errors?: string[]; values?: Record<string, string> };
 
@@ -20,7 +20,7 @@ export async function saveRecordAction(key: string, id: number | null, _: SaveSt
   const res = getResource(key);
   if (!res) return { errors: ["Unknown screen."] };
   const db = getDb();
-  const refs = await loadRefs(db, u.tenantId, res);
+  const refs = await refsForSubmit(db, u.tenantId, res, raw);
   const { values, errors } = parseValues(res, raw, refs);
   if (errors.length) return { errors, values: raw };
   let saved;

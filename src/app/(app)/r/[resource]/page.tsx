@@ -5,7 +5,7 @@ import { requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { dmy, inr, qs } from "@/lib/format";
 import { getResource } from "@/lib/resources";
-import { listRecords, loadRefs } from "@/lib/services/records";
+import { listRecords, loadRefsFor } from "@/lib/services/records";
 
 export default async function ResourceList({ params, searchParams }: { params: Promise<{ resource: string }>; searchParams: SP }) {
   const { resource } = await params;
@@ -19,7 +19,7 @@ export default async function ResourceList({ params, searchParams }: { params: P
   const filter: Record<string, string> = {};
   for (const [k, v] of Object.entries(sp)) if (k.startsWith("f_")) filter[k.slice(2)] = one(v);
   const { rows, total, pageSize } = await listRecords(db, u.tenantId, res, { q, page, filter });
-  const refs = await loadRefs(db, u.tenantId, res);
+  const refs = await loadRefsFor(db, u.tenantId, res, rows);
   const cols = res.fields.filter((f) => f.list);
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const canWrite = u.role !== "viewer" && u.licence.canWrite;
