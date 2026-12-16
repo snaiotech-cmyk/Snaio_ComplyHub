@@ -11,7 +11,9 @@ export const metadata = { title: "Confirm your email" };
 const mask = (e: string) => e.replace(/^(.)(.*)(@.*)$/, (_, a: string, b: string, c: string) => a + "*".repeat(Math.min(6, b.length)) + c);
 
 export default async function VerifyPage() {
-  const who = await ticketUser(getDb(), await otpTicket(), "verify");
+  // read the cookie first: it makes the page per-request, so the build never opens the database here
+  const ticket = await otpTicket();
+  const who = await ticketUser(getDb(), ticket, "verify");
   return (
     <div className="auth"><div className="box">
       <div className="logo">{PRODUCT}</div>
