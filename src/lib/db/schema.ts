@@ -90,9 +90,11 @@ export const users = pgTable("users", {
   email: text("email").notNull(),
   name: text("name").notNull(),
   passwordHash: text("password_hash").notNull(),
-  role: varchar("role", { length: 20 }).notNull().default("hr"), // owner | hr | viewer | division | sitehr | superadmin (see lib/roles.ts)
+  role: varchar("role", { length: 20 }).notNull().default("hr"), // owner | hr | viewer | division | sitehr | employee | superadmin (see lib/roles.ts)
   /** Division Manager: the division whose sites they see. */
   divisionId: integer("division_id"),
+  /** Employee portal login: the worker this login belongs to. */
+  employeeId: integer("employee_id"),
   active: boolean("active").notNull().default(true),
   lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
   failedLogins: integer("failed_logins").notNull().default(0),
@@ -948,3 +950,54 @@ export const generatedDocs = pgTable("generated_docs", {
   query: text("query").notNull().default(""),
   createdAt: created(),
 }, (t) => [index("generated_docs_tenant_idx").on(t.tenantId, t.createdAt)]);
+
+// ---------------------------------------------------------------- daily attendance, transfers, employee check-in
+
+/**
+ * Day-by-day attendance marked by a Site HR (Professional and up) or from an employee's check-in.
+ * At month end the days are added up into the month's attendance row (see services/daily.ts).
+ */
+export const dailyAttendance = pgTable("daily_attendance", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  placementId: integer("placement_id").notNull().references(() => placements.id, { onDelete: "cascade" }),
+  day: date("day", { mode: "string" }).notNull(),
+  code: varchar("code", { length: 4 }).notNull(), // P | A | WO | PH | CL | SL | EL | HD (half day)
+  otHours: dec("ot_hours"),
+  /** manual (marked by HR) or checkin (from the employee's check-in) */
+  source: varchar("source", { length: 10 }).notNull().default("manual"),
+  markedBy: integer("marked_by"),
+  updatedAt: updated(),
+}, (t) => [uniqueIndex("daily_att_uq").on(t.placementId, t.day), index("daily_att_tenant_day_idx").on(t.tenantId, t.day)]);
+
+/** A worker moved from one site to another. Asked for by HR or Site HR, approved by the Super Admin, head office HR or Division Manager. */
+export const transfers = pgTable("transfers", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  placementId: integer("placement_id").notNull().references(() => placements.id),
+  fromSiteId: integer("from_site_id").notNull().references(() => sites.id),
+  toSiteId: integer("to_site_id").notNull().references(() => sites.id),
+  effectiveDate: date("effective_date", { mode: "string" }).notNull(),
+  designation: text("designation"),
+  reason: text("reason").notNull(),
+  status: varchar("status", { length: 20 }).notNull().default("Pending"), // Pending | Approved | Rejected
+  requestedBy: integer("requested_by"),
+  decidedBy: integer("decided_by"),
+  decidedAt: timestamp("decided_at", { withTimezone: true }),
+  decisionNote: text("decision_note"),
+  /** The placement made at the new site when approved. */
+  newPlacementId: integer("new_placement_id"),
+  createdAt: created(),
+}, (t) => [index("transfers_tenant_idx").on(t.tenantId, t.status)]);
+
+/** Employee check-in and check-out from the portal (Enterprise), with the phone's location when given. */
+export const checkins = pgTable("checkins", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  employeeId: integer("employee_id").notNull().references(() => employees.id, { onDelete: "cascade" }),
+  placementId: integer("placement_id").references(() => placements.id),
+  kind: varchar("kind", { length: 3 }).notNull(), // in | out
+  at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  latitude: numeric("latitude", { precision: 9, scale: 6, mode: "number" }),
+  longitude: numeric("longitude", { precision: 9, scale: 6, mode: "number" }),
+}, (t) => [index("checkins_emp_idx").on(t.tenantId, t.employeeId, t.at)]);

@@ -10,8 +10,8 @@ without changing its plan. Changes apply at the company's next page; no deploy i
 | --- | --- | --- | --- | --- | --- | --- |
 | Basic | 1 | 0 | 0 | no limit | no limit | Quick Generate, PDF |
 | Standard | 1 | 0 | 0 | 3 | no limit | Basic + Excel, registers, returns, CLM file, masters, monthly template upload and payroll, statutory files (bank, ECR, ESI), joining, exits, activity log |
-| Professional | 1 | 3 | 0 | 5 | no limit | Standard + Site HR logins for their own sites, daily attendance, shifts, approvals, biometric import, report builder, WhatsApp (coming soon) |
-| Enterprise | 1 | 10 | 2 | 10 | 100 | Professional + divisions with Division Managers, employee portal, mobile check-in / check-out, auditor portal, single sign-on, API (coming soon) |
+| Professional | 1 | 3 | 0 | 5 | no limit | Standard + Site HR logins for their own sites, daily attendance with one-button month run; coming soon: shifts, approvals, biometric import, report builder, WhatsApp |
+| Enterprise | 1 | 10 | 2 | 10 | 100 | Professional + divisions with Division Managers, employee portal, mobile check-in / check-out; coming soon: auditor portal, single sign-on, API |
 
 - *Admin logins* are the Super Admin, head office HR and viewers. Each kind of login has its own limit.
 - A company can buy **more than one licence** of a plan: every limit multiplies (2 Standard licences = 2 admin logins, 6 sites).

@@ -79,6 +79,20 @@ same whether or not the email exists.
   Documents get `scopeSites` from the server, never from the URL. A new screen open to scoped roles must do the same.
 - Users and divisions: `src/lib/services/users.ts`. Tests: `tests/roles-sites.test.ts`.
 
+### Daily attendance, transfers and the employee portal
+
+- `daily_attendance` (one row per placement per day; `source` manual or checkin), `transfers`, `checkins`, and
+  `users.employee_id` (migration `0008_daily_transfers_portal`).
+- `services/daily.ts`: `saveDay`, `dayRoster`, `monthGrid`, `rollUpMonth` (writes the month's `attendance` row from the days,
+  keeps the codes as `muster_codes`, sets the period to Attendance Validated, posts leave) and `runMonth` (roll up and run
+  payroll per site). Unmarked past days count as absent; days still to come (`~`) are not counted. `localToday()` is India time.
+- `services/transfers.ts`: request (from the user's own sites), `mayDecide` (owner / hr / a division over both sites),
+  approve (ends the old placement the day before, saves a new one through `saveRecord` so the minimum wage is re-checked).
+- Employee portal: role `employee` (`lib/roles.ts`), `requireEmployee()` in `lib/auth.ts`, pages under `src/app/me`, data in
+  `services/portal.ts` (every query is limited to the login's `employeeId`). `requireUser` sends an employee to `/me`;
+  `homeFor(role)` picks the landing page. Employee logins are not counted in `usage().users`.
+- Site HR menu: `SITE_HR_NAV` in `src/app/(app)/layout.tsx`. Tests: `tests/daily-transfers-portal.test.ts`.
+
 ### Dashboards
 
 `src/lib/insights.ts` (pure: wage months, age bands, attrition, `buildAlerts`) and `services/insights.ts`

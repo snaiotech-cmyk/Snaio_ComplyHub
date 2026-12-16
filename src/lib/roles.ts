@@ -6,11 +6,12 @@
  *   viewer   Read-only, every site.
  *   division Division Manager (Enterprise): the sites of their division only.
  *   sitehr   Site HR / site supervisor (Professional and Enterprise): their own sites only, simple screens.
+ *   employee A worker's own portal login (Enterprise): profile, payslips, leave, check-in. Never sees the company app.
  *
  * The platform's own Super Admin (role "superadmin", no company) is the Developer Admin.
  */
 
-export type CompanyRole = "owner" | "hr" | "viewer" | "division" | "sitehr";
+export type CompanyRole = "owner" | "hr" | "viewer" | "division" | "sitehr" | "employee";
 
 export const ROLE_LABELS: Record<CompanyRole | "superadmin", string> = {
   owner: "Super Admin",
@@ -18,9 +19,13 @@ export const ROLE_LABELS: Record<CompanyRole | "superadmin", string> = {
   viewer: "Viewer",
   division: "Division Manager",
   sitehr: "Site HR",
+  employee: "Employee (portal)",
   superadmin: "Developer Admin",
 };
 export const roleLabel = (r: string) => ROLE_LABELS[r as CompanyRole] ?? r;
+
+/** Where a user lands after signing in. */
+export const homeFor = (role: string | undefined) => (role === "superadmin" ? "/admin" : role === "employee" ? "/me" : "/dashboard");
 
 /** Roles that see only some sites. */
 export const isScopedRole = (r: string) => r === "division" || r === "sitehr";
@@ -32,11 +37,13 @@ export const isScopedRole = (r: string) => r === "division" || r === "sitehr";
 const SCOPED_PATHS: Record<"division" | "sitehr", RegExp[]> = {
   sitehr: [
     /^\/dashboard$/, /^\/sites$/, /^\/monthly(\/|$)/, /^\/joining(\/|$)/, /^\/exits(\/|$)/, /^\/reports(\/|$)/, /^\/statutory(\/|$)/,
+    /^\/(attendance|run-month|documents|transfers)(\/|$)/,
     /^\/r\/(employees|placements|monthly-inputs|advances|leave-balances|accidents|maternity)(\/|$)/,
     /^\/settings\/account$/,
   ],
   division: [
     /^\/dashboard$/, /^\/sites$/, /^\/monthly(\/|$)/, /^\/joining(\/|$)/, /^\/exits(\/|$)/, /^\/revisions(\/|$)/, /^\/reports(\/|$)/, /^\/statutory(\/|$)/, /^\/data-health$/,
+    /^\/(attendance|run-month|documents|transfers)(\/|$)/,
     /^\/r\/(employees|placements|monthly-inputs|advances|leave-balances|accidents|maternity)(\/|$)/,
     /^\/settings\/(users|account)$/,
   ],
@@ -57,6 +64,8 @@ export const roleAllowsResource = (role: string, key: string) => !isScopedRole(r
 export const canManageMasters = (role: string) => role === "owner" || role === "hr";
 /** Who may approve and lock a month (reopening stays with the Super Admin). */
 export const canApprove = (role: string) => role === "owner" || role === "hr" || role === "division";
+/** Who may approve a transfer between sites (a Division Manager only inside their own sites). */
+export const canApproveTransfer = (role: string) => role === "owner" || role === "hr" || role === "division";
 /** Who may set site colours. */
 export const canColourSites = (role: string) => role === "owner" || role === "division";
 
@@ -67,6 +76,7 @@ export function creatableRoles(byRole: string, features: string[]): CompanyRole[
     const out: CompanyRole[] = ["owner", "hr", "viewer"];
     if (f.has("site-access")) out.push("sitehr");
     if (f.has("divisions")) out.push("division");
+    if (f.has("employee-portal")) out.push("employee");
     return out;
   }
   if (byRole === "division" && f.has("site-access")) return ["sitehr"];

@@ -1,0 +1,38 @@
+"use server";
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { audit, requireEmployee } from "@/lib/auth";
+import { getDb } from "@/lib/db";
+import { checkInOut, saveDeclaration } from "@/lib/services/portal";
+
+const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** Check in or out; the phone's location is sent by the browser when the worker allows it. */
+export async function checkAction(kind: "in" | "out", fd: FormData) {
+  const u = await requireEmployee();
+  const loc = { lat: Number(fd.get("lat")) || null, lng: Number(fd.get("lng")) || null };
+  let text = "";
+  try {
+    const r = await checkInOut(getDb(), u.tenantId, u.employeeId, kind, loc);
+    await audit(u, kind === "in" ? "check-in" : "check-out", "checkins", r.id);
+    text = kind === "in" ? "Checked in. Have a good day!" : "Checked out. See you tomorrow.";
+  } catch (e) {
+    redirect(`/me?err=${encodeURIComponent(msg(e))}`);
+  }
+  revalidatePath("/me");
+  redirect(`/me?ok=${encodeURIComponent(text)}`);
+}
+
+export async function declarationAction(fd: FormData) {
+  const u = await requireEmployee();
+  try {
+    await saveDeclaration(getDb(), u.tenantId, u.employeeId, {
+      taxRegime: String(fd.get("taxRegime") ?? ""), declared80C: Number(fd.get("declared80C") ?? 0), otherDeclarations: Number(fd.get("otherDeclarations") ?? 0),
+    });
+    await audit(u, "tax-declaration", "employees", u.employeeId);
+  } catch (e) {
+    redirect(`/me/profile?err=${encodeURIComponent(msg(e))}`);
+  }
+  revalidatePath("/me/profile");
+  redirect(`/me/profile?ok=${encodeURIComponent("Saved. Payroll uses it for tax from the next month's run.")}`);
+}

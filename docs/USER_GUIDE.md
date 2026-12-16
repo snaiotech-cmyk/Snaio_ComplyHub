@@ -7,8 +7,9 @@
 | Super Admin (Director / MD) | Every site | Everything: masters (minimum wages, clients, salary templates), users, divisions, site colours, approve, lock and reopen months |
 | Head office HR | Every site | Day-to-day work: masters, people, attendance, payroll, approve, lock, registers. Cannot add users |
 | Division Manager (Enterprise) | The sites of their division | Their sites' people, months, documents; approve and lock months; add, switch off and move Site HRs of their sites; site colours |
-| Site HR (Professional, Enterprise) | Their own sites | Simple screens only: Home, Sites, Monthly, Joining, Exits, Reports, their sites' workers, My account. Runs payroll; the Super Admin or Division Manager approves and locks |
+| Site HR (Professional, Enterprise) | Their own sites | Five big buttons: **Home, Employees, Attendance, Run month, Documents**, plus Transfers, New joining and My account. Marks daily attendance and runs the month; the Super Admin or Division Manager approves and locks |
 | Viewer | Every site | Look and download only |
+| Employee (Enterprise, portal) | Only themself | Their own portal at */me*: check in and out, this month's attendance, payslips of approved months, leave balance, their details and tax declaration. Never sees the company app |
 
 - **Email is the login** and is unique across the whole application.
 - Someone above can switch off anyone below. Nobody can switch themself off.
@@ -69,6 +70,25 @@ Nothing is added to your masters.
 ## CLM export
 
 **Registers and files > CLM export** gives one Excel file in a fixed layout for the client's CLM or audit software. A Quick Generate batch has the same button. The layout is described in `docs/CLM_EXPORT.md`.
+
+## Daily attendance and Run month (Professional and up)
+
+- **Attendance** (*Monthly run > Daily attendance*, or the Site HR's 📅 button): pick the site and the day, set each worker to Present, Absent, Weekly off, Paid holiday, CL, SL, EL or Half day, add overtime hours, and **Save**. *Mark the rest present and save* fills every blank with Present. A future date, another person's site and an approved or locked month are refused.
+- **Whole month** shows the month as a grid with each worker's totals. Past days left blank count as absent when the month is run; days still to come are not counted.
+- An employee's **check-in** on the portal marks them present for the day, unless HR already marked it.
+- **Run month** (▶️): one button for every site you work on. It opens the month, adds the daily marks up into the month's attendance (days worked, offs, holidays, CL/SL/EL, loss of pay, overtime, and the day-wise muster codes for Form XVI), and runs payroll. Each site gets a plain result, for example "No attendance yet". Workers with no daily marks keep their uploaded attendance. Then the Super Admin, head office HR or Division Manager approves and locks.
+- **Documents** (📄): the month's wage slips, wage register, attendance register, overtime, deductions and worker registers as view, PDF or Excel, with earlier months one click away.
+- On the **Standard** plan, *Attendance* shows the monthly template (already listing your workers) and the upload instead.
+
+## Transfers
+
+- *People > Transfers*: pick the worker, the new site, the first day there, an optional new designation and the reason, then **Ask for approval**. A Site HR can only move workers from their own sites.
+- The Super Admin, head office HR, or a Division Manager who looks after **both** sites approves or rejects it. Approving ends the old placement the day before and starts a new one at the new site with the same pay; the minimum wage is checked again. If the old site's last day is in an approved or locked month, it is refused until that month is reopened.
+
+## Employee portal (Enterprise)
+
+- The Super Admin adds a login on *Settings > Users* with role **Employee (portal)** and the worker's Employee ID. One login per worker; it does not count as an admin login. A worker who leaves (Exits) has the login switched off.
+- The worker signs in at the same address and lands on **My portal**: check in / check out (with the phone's location if they allow it), this month's attendance, leave left, last net pay, payslips (only approved or locked months), their details (Aadhaar, PAN and bank shown as the last four digits) and the income tax declaration (regime, 80C, other deductions), which payroll uses from the next run.
 
 ## People events
 

@@ -31,15 +31,15 @@ export const FEATURES: Feature[] = [
   // Multi-site
   { key: "site-access", label: "Site HR logins limited to their own sites", group: "Multi-site", status: "live" },
   { key: "divisions", label: "Divisions with division managers over a group of sites", group: "Multi-site", status: "live" },
-  { key: "daily-attendance", label: "Daily attendance entry by site HRs", group: "Multi-site", status: "planned" },
+  { key: "daily-attendance", label: "Daily attendance entry by site HRs, added up into the month", group: "Multi-site", status: "live" },
   { key: "shifts", label: "Shift masters and rosters", group: "Multi-site", status: "planned" },
   { key: "approvals", label: "Maker-checker approvals (site HR enters, manager approves)", group: "Multi-site", status: "planned" },
   { key: "biometric", label: "Biometric device connection", group: "Multi-site", status: "planned" },
   { key: "report-builder", label: "Custom report builder", group: "Multi-site", status: "planned" },
   { key: "whatsapp", label: "Payslips and alerts on WhatsApp", group: "Multi-site", status: "planned" },
   // Enterprise (roadmap)
-  { key: "employee-portal", label: "Employee portal: profile, payslips, leave, tax declarations", group: "Employee self-service", status: "planned" },
-  { key: "mobile-checkin", label: "Check-in and check-out on the phone (location and selfie)", group: "Employee self-service", status: "planned" },
+  { key: "employee-portal", label: "Employee portal: profile, payslips, leave, tax declarations", group: "Employee self-service", status: "live" },
+  { key: "mobile-checkin", label: "Check-in and check-out on the phone (with location)", group: "Employee self-service", status: "live" },
   { key: "auditor-portal", label: "Read-only portal for auditors and principal employers", group: "Employee self-service", status: "planned" },
   { key: "sso", label: "Sign in with Google or Microsoft", group: "Employee self-service", status: "planned" },
   { key: "api", label: "API for other software", group: "Employee self-service", status: "planned" },
@@ -71,6 +71,8 @@ export const LIMIT_WORDS: Record<LimitKey, string> = { users: "admin logins", si
 export const NO_LIMITS: Required<Limits> = { users: null, siteHrs: null, divisionManagers: null, sites: null, employees: null };
 /** The limit a new login of this role counts against. */
 export const limitForRole = (role: string): LimitKey => (role === "sitehr" ? "siteHrs" : role === "division" ? "divisionManagers" : "users");
+/** Portal logins of employees count against active employees (each belongs to one), not against admin logins. */
+export const countsAsLogin = (role: string) => role !== "employee";
 
 /** Employees are sold in bands of 10 (1–10, 11–20 …); everything else one at a time. */
 export const EMPLOYEE_BAND = 10;
@@ -317,6 +319,8 @@ export function featureForPath(path: string): string | null {
     [/^\/settings\/divisions(\/|$)/, "divisions"],
     // /settings/licence, /settings/account, /settings/users: always open
     [/^\/(setup|data-health|r|sites)(\/|$)/, "masters"],
+    [/^\/(attendance|run-month|documents)(\/|$)/, "payroll"],
+    [/^\/transfers(\/|$)/, "exits"],
   ];
   return rules.find(([re]) => re.test(p))?.[1] ?? null;
 }

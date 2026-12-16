@@ -17,12 +17,12 @@ const NAV: NavGroup[] = [
   { title: "Home", items: [{ href: "/dashboard", label: "Dashboard" }, { href: "/sites", label: "Sites (open one)" },{ href: "/guide", label: "Guide map" }, { href: "/setup", label: "Setup wizard" }, { href: "/quick", label: "Quick Generate" }] },
   { title: "Statutory", items: [{ href: "/statutory", label: "Acts and documents" }, { href: "/statutory/history", label: "Generated documents" }] },
   { title: "Monthly run", items: [
-    { href: "/monthly", label: "Monthly run" }, { href: "/r/monthly-inputs", label: "Monthly inputs" },
+    { href: "/monthly", label: "Monthly run" }, { href: "/attendance", label: "Daily attendance" }, { href: "/run-month", label: "Run month (one button)" }, { href: "/r/monthly-inputs", label: "Monthly inputs" },
     { href: "/r/advances", label: "Advances and fines" }, { href: "/compliance", label: "Compliance calendar" },
   ] },
   { title: "People", items: [
     { href: "/joining", label: "New joining" }, { href: "/r/employees", label: "Employees" }, { href: "/r/placements", label: "Placements" }, { href: "/revisions", label: "Salary revision" },
-    { href: "/exits", label: "Exits and F&F" }, { href: "/r/leave-balances", label: "Leave balances" }, { href: "/r/accidents", label: "Accident reports" }, { href: "/r/maternity", label: "Maternity benefit" },
+    { href: "/transfers", label: "Transfers" }, { href: "/exits", label: "Exits and F&F" }, { href: "/r/leave-balances", label: "Leave balances" }, { href: "/r/accidents", label: "Accident reports" }, { href: "/r/maternity", label: "Maternity benefit" },
   ] },
   { title: "Reports", items: [{ href: "/reports", label: "Registers and files" }, { href: "/data-health", label: "Data health" }] },
   { title: "Clients and sites", items: [{ href: "/r/clients", label: "Clients" }, { href: "/r/sites", label: "Sites" }] },
@@ -38,6 +38,15 @@ const NAV: NavGroup[] = [
     { href: "/settings/company", label: "Company profile" }, { href: "/settings/users", label: "Users" }, { href: "/settings/account", label: "My account" }, { href: "/r/bank-layouts", label: "Bank file layouts" },
     { href: "/settings/licence", label: "Licence" }, { href: "/bugs", label: "Report a bug" }, { href: "/notifications", label: "Notifications" }, { href: "/chat", label: "Chat with us" }, { href: "/settings/audit", label: "Activity log" },
   ] },
+];
+
+/** Site HR is not an HR professional: five big, plain screens for their own sites, nothing else. */
+const SITE_HR_NAV: NavGroup[] = [
+  { title: "My site", items: [
+    { href: "/dashboard", label: "🏠 Home" }, { href: "/r/employees", label: "👤 Employees" }, { href: "/attendance", label: "📅 Attendance" },
+    { href: "/run-month", label: "▶️ Run month" }, { href: "/documents", label: "📄 Documents" },
+  ] },
+  { title: "More", items: [{ href: "/transfers", label: "Transfers" }, { href: "/joining", label: "New joining" }, { href: "/settings/account", label: "My account" }] },
 ];
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -57,7 +66,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // notifications and chat with the Developer Admin are for the company's Super Admin only
   const ownerOnly = new Set(["/notifications", "/chat"]);
   const allowed = (href: string) => { const f = featureForPath(href); return (!f || u.features.includes(f)) && roleAllowsPath(u.role, href) && (owner || !ownerOnly.has(href)); };
-  const nav = NAV.map((g) => ({ ...g, items: g.items.filter((i) => allowed(i.href)).map((i) => ({ ...i, badge: badge[i.href] || undefined })) })).filter((g) => g.items.length);
+  const nav = (u.role === "sitehr" ? SITE_HR_NAV : NAV).map((g) => ({ ...g, items: g.items.filter((i) => allowed(i.href)).map((i) => ({ ...i, badge: badge[i.href] || undefined })) })).filter((g) => g.items.length);
   return (
     <div className="shell">
       <SideNav groups={nav} product={PRODUCT} company={u.tenantName ?? ""} licence={`${u.planName ? `${u.planName} · ` : ""}${u.licence.label}`} />

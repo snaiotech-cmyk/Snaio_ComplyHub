@@ -179,6 +179,13 @@ export function SiteHrHome({ d, p, alerts }: { d: Dash; p: People; alerts: Alert
   const periods = d.sites.filter((x) => x.period_id).map((x) => x.period_id).join(",");
   return (
     <>
+      <div className="bigbtns no-print">
+        <Link className="bigbtn" href="/dashboard"><span className="ico">🏠</span>Home<span className="hint">What to do today</span></Link>
+        <Link className="bigbtn" href="/r/employees"><span className="ico">👤</span>Employees<span className="hint">View and add workers</span></Link>
+        <Link className="bigbtn" href="/attendance"><span className="ico">📅</span>Attendance<span className="hint">Mark today</span></Link>
+        <Link className="bigbtn" href="/run-month"><span className="ico">▶️</span>Run month<span className="hint">One button at month end</span></Link>
+        <Link className="bigbtn" href="/documents"><span className="ico">📄</span>Documents<span className="hint">Registers and slips</span></Link>
+      </div>
       <div className="grid g4">
         <Kpi tone={1} label="Workers at your sites" value={int(p.total)} sub={`${d.sites.length} site${d.sites.length === 1 ? "" : "s"}`} />
         <Kpi tone={2} label="Joined this month" value={int(d.c.joiners)} sub={`${int(d.c.exits)} left`} />
