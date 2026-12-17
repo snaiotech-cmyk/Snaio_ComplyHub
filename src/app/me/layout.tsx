@@ -2,6 +2,7 @@ import { Brand } from "@/components/brand";
 import Link from "next/link";
 import { requireEmployee } from "@/lib/auth";
 import { ViewAsBanner } from "@/components/view-as";
+import { Assistant } from "@/components/assistant";
 import { PRODUCT } from "@/lib/format";
 import { logoutAction } from "../(auth)/actions";
 
@@ -22,6 +23,7 @@ export default async function PortalLayout({ children }: { children: React.React
         </nav>
       </header>
       {children}
+      <Assistant name={u.viewAs ? u.viewAs.label : u.name} />
     </div>
   );
 }

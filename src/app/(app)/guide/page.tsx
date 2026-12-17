@@ -6,7 +6,8 @@ import { dmy, monthLabel } from "@/lib/format";
 import { canMark, type StepState } from "@/lib/guide";
 import { guideMonths, monthGuideFor, setupState } from "@/lib/services/guide";
 import { markStepAction, unmarkStepAction } from "./actions";
-import { isCompanyAdmin } from "@/lib/roles";
+import { isCompanyAdmin, isScopedRole } from "@/lib/roles";
+import { currentMonth, firstMonth, monthProgress, monthsFor, periodicItems } from "@/lib/services/maps";
 
 export const metadata = { title: "Guide map" };
 
@@ -18,6 +19,64 @@ export default async function Guide({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
   const u = await requireUser("payroll");
   const db = getDb();
+  const scoped = isScopedRole(u.role);
+  const view = one(sp.view) === "half" || one(sp.view) === "year" ? (one(sp.view) as "half" | "year") : scoped ? "half" : "month";
+  const who = { tenantId: u.tenantId, role: u.role, siteIds: u.siteIds };
+  if (view !== "month" || scoped) {
+    const cur = await currentMonth(db, who);
+    const ymRaw0 = one(sp.ym);
+    const anchor = /^\d{4}-\d{2}$/.test(ymRaw0) ? { year: Number(ymRaw0.slice(0, 4)), month: Number(ymRaw0.slice(5, 7)) } : cur;
+    const v = view === "month" ? "half" : view;
+    const months = monthsFor(v, anchor.year, anchor.month);
+    const start = await firstMonth(db, u.tenantId);
+    const used = (m: { year: number; month: number }) => start != null && m.year * 100 + m.month >= start;
+    const [rows, items, now] = await Promise.all([Promise.all(months.map((m) => (used(m) ? monthProgress(db, who, m.year, m.month) : null))), periodicItems(db, who, v, anchor.year, anchor.month), monthProgress(db, who, cur.year, cur.month)]);
+    const counted = rows.filter((r): r is NonNullable<typeof r> => !!r);
+    const done = counted.reduce((s, r) => s + r.done, 0) + items.filter((i) => i.done).length;
+    const total = counted.reduce((s, r) => s + r.total, 0) + items.length;
+    const today = new Date().toISOString().slice(0, 10);
+    return (
+      <>
+        <PageHead title="Guide map" sub={v === "half" ? "The 6-month map: every month of this half with its progress, and the half-yearly return." : "The yearly map: every month of the financial year, the half-yearly returns and the yearly returns."} />
+        <Flash ok={one(sp.ok)} err={one(sp.err)} />
+        <nav className="seg">
+          {scoped ? null : <Link href="/guide">This month</Link>}
+          <Link href="/guide?view=half" className={v === "half" ? "on" : ""}>6 months</Link>
+          <Link href="/guide?view=year" className={v === "year" ? "on" : ""}>Year</Link>
+        </nav>
+        <div className="progress-hero card">
+          <div><small>Now: {now.label} wages</small><b>{now.next ? now.next.title : "Everything for this month is done"}</b>
+            {now.next ? <Link className="btn small" href={now.next.href}>Do it now</Link> : null}</div>
+          <div className="progress-ring" style={{ ["--p" as string]: `${now.pct}` }}><span>{now.pct}%</span></div>
+          <div className="progress-side"><span><b>{now.done}</b> of {now.total} steps done this month</span>{now.overdue ? <span className="bad">{now.overdue} late</span> : <span className="ok">nothing late</span>}
+            <span><b>{total ? Math.round((done / total) * 100) : 0}%</b> of this {v === "half" ? "half" : "year"} done</span></div>
+        </div>
+        <div className="card"><h3>Month by month</h3>
+          <div className="map-rows">{months.map((m, i) => {
+            const r = rows[i];
+            if (!r) return <div key={`${m.year}-${m.month}`} className="map-row future"><span className="map-month">{new Date(Date.UTC(m.year, m.month - 1, 1)).toLocaleDateString("en-IN", { month: "short", year: "numeric" })}</span><span className="pct" /><span className="map-pct">—</span><span className="map-state small muted">before your first month in ComplyHub</span></div>;
+            const future = `${r.year}-${String(r.month).padStart(2, "0")}-01` > today;
+            return (
+              <Link key={`${r.year}-${r.month}`} href={scoped ? "/run-month" : `/guide?ym=${r.year}-${String(r.month).padStart(2, "0")}`} className={`map-row${future ? " future" : ""}`}>
+                <span className="map-month">{r.label}</span>
+                <span className="pct"><span style={{ width: `${future ? 0 : r.pct}%` }} /></span>
+                <span className="map-pct">{future ? "not yet" : `${r.pct}%`}</span>
+                <span className="map-state">{future ? "" : r.overdue ? <span className="badge bad">{r.overdue} late</span> : r.pct === 100 ? <span className="badge ok">done</span> : r.next ? <span className="small muted">next: {r.next.title}</span> : null}</span>
+              </Link>
+            );
+          })}</div>
+        </div>
+        {items.length ? (
+          <div className="card"><h3>{v === "half" ? "Half-yearly return" : "Half-yearly and yearly returns"}</h3>
+            <table className="data"><thead><tr><th>Return</th><th>Form</th><th>Period</th><th>Due</th><th>Status</th></tr></thead>
+              <tbody>{items.map((i) => <tr key={i.key}><td><Link href={i.href}>{i.title}</Link></td><td>{i.form}</td><td>{i.period}</td><td>{i.due ? dmy(i.due) : <span className="small muted">as per your state&apos;s rules</span>}</td>
+                <td>{i.done ? <span className="badge ok">made</span> : i.due && i.due < today ? <span className="badge bad">overdue</span> : <span className="badge grey">to do</span>}</td></tr>)}</tbody></table>
+            <p className="small muted">A return shows as made once it has been generated on Registers and files for that period.</p>
+          </div>
+        ) : null}
+      </>
+    );
+  }
   const months = await guideMonths(db, u.tenantId);
   const ymRaw = one(sp.ym);
   const sel = /^\d{4}-\d{2}$/.test(ymRaw) ? { year: Number(ymRaw.slice(0, 4)), month: Number(ymRaw.slice(5, 7)) } : months[0];
@@ -32,6 +91,13 @@ export default async function Guide({ searchParams }: { searchParams: SP }) {
     <>
       <PageHead title="Guide map" sub="Every step of the monthly compliance run, in order, with due dates. Steps tick themselves when you do them; a few are marked by hand." />
       <Flash ok={one(sp.ok)} err={one(sp.err)} />
+      <nav className="seg"><Link href="/guide" className="on">This month</Link><Link href="/guide?view=half">6 months</Link><Link href="/guide?view=year">Year</Link></nav>
+      <div className="progress-hero card">
+        <div><small>{monthLabel(sel.year, sel.month)} wages</small><b>{summary.next ? summary.next.title : "Every step of this month is done"}</b>
+          {summary.next ? <Link className="btn small" href={href(summary.next.href)}>Do it now</Link> : null}</div>
+        <div className="progress-ring" style={{ ["--p" as string]: `${summary.total ? Math.round((summary.done / summary.total) * 100) : 100}` }}><span>{summary.total ? Math.round((summary.done / summary.total) * 100) : 100}%</span></div>
+        <div className="progress-side"><span><b>{summary.done}</b> of {summary.total} steps done</span>{summary.overdue.length ? <span className="bad">{summary.overdue.length} overdue</span> : <span className="ok">nothing overdue</span>}</div>
+      </div>
       {setup.progress.requiredLeft > 0 && !setup.completedAt ? (
         <div className="alert warn">Setup is not finished: {setup.progress.requiredLeft} step(s) left. <Link href="/setup">Continue the setup wizard</Link></div>
       ) : null}

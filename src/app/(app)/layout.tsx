@@ -5,6 +5,7 @@ import { Icon } from "@/components/icons";
 import { SearchButton, SideNav, type NavGroup } from "@/components/nav";
 import { initials, UserFoot } from "@/components/user-foot";
 import { ViewAsBanner, ViewAsMenu, type ViewOptions } from "@/components/view-as";
+import { Assistant } from "@/components/assistant";
 import { requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { companyProfile, divisions, divisionSites, sites } from "@/lib/db/schema";
@@ -60,7 +61,7 @@ const SITE_HR_NAV: NavGroup[] = [
   ] },
   { title: "More", icon: "grid", items: [
     { href: "/approvals", label: "Approvals", icon: "check" }, { href: "/leave", label: "Leave and corrections", icon: "calendar" }, { href: "/hr", label: "Employee lifecycle", icon: "userPlus" },
-    { href: "/transfers", label: "Transfers", icon: "swap" }, { href: "/reports/builder", label: "My reports", icon: "chart" }, { href: "/settings/account", label: "My account", icon: "user" },
+    { href: "/guide", label: "My map", icon: "map" }, { href: "/transfers", label: "Transfers", icon: "swap" }, { href: "/reports/builder", label: "My reports", icon: "chart" }, { href: "/settings/account", label: "My account", icon: "user" },
   ] },
 ];
 
@@ -129,6 +130,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         ) : null}
         {children}
       </main>
+      <Assistant name={u.name} />
     </div>
   );
 }

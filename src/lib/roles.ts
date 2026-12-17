@@ -40,14 +40,14 @@ const SCOPED_PATHS: Record<"division" | "sitehr", RegExp[]> = {
   sitehr: [
     /^\/dashboard$/, /^\/sites$/, /^\/monthly(\/|$)/, /^\/joining(\/|$)/, /^\/exits(\/|$)/, /^\/reports(\/|$)/, /^\/statutory(\/|$)/,
     /^\/(attendance|run-month|documents|transfers)(\/|$)/,
-    /^\/(hr|employees|approvals|leave|reports\/builder)(\/|$)/,
+    /^\/(hr|employees|approvals|leave|reports\/builder|guide)(\/|$)/,
     /^\/r\/(employees|placements|monthly-inputs|advances|leave-balances|accidents|maternity)(\/|$)/,
     /^\/settings\/account$/,
   ],
   division: [
     /^\/dashboard$/, /^\/sites$/, /^\/monthly(\/|$)/, /^\/joining(\/|$)/, /^\/exits(\/|$)/, /^\/revisions(\/|$)/, /^\/reports(\/|$)/, /^\/statutory(\/|$)/, /^\/data-health$/,
     /^\/(attendance|run-month|documents|transfers)(\/|$)/,
-    /^\/(hr|employees|approvals|leave|reports\/builder)(\/|$)/,
+    /^\/(hr|employees|approvals|leave|reports\/builder|guide)(\/|$)/,
     /^\/r\/(employees|placements|monthly-inputs|advances|leave-balances|accidents|maternity|sites)(\/|$)/,
     /^\/settings\/(users|account)$/,
   ],

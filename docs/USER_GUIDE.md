@@ -184,3 +184,49 @@ Only the Super Admin sees these two pages.
 ## Install on a phone
 
 Open the site in Chrome (Android) or Safari (iPhone) and choose *Add to Home screen*.
+
+## HR Management (employee lifecycle)
+
+**HR Management › Employee lifecycle** takes a person from candidate to employee in three stages, with a **Convert**
+button between each:
+
+1. **Recruitment**: add the candidate (name, email, mobile, source, position, department, site, expected joining and the
+   offered monthly pay). **Release offer** marks the offer letter released and emails it when there is an email; **View /
+   print offer letter** gives the letter on your letterhead. Mark **Candidate accepted** (or Declined).
+2. **Onboarding** (only after the offer is accepted): every joining detail (personal, KYC, bank, placement, pay), the
+   documents collected, and the declarations: **company policies accepted** and **NDA signed**.
+3. **Convert to employee**: makes the employee record and the placement at the site (minimum wage and age checked) and
+   carries the documents over.
+
+**The employee record** (open **Record** on the Employees list) shows everything in one place: overview, job and **CTC
+structure**, a **calendar of attendance** for any month (present, LOP, leave, offs), leave balances and requests, the
+history (recruited, onboarded, joined, revisions, transfers, exit) and the joining documents.
+
+Masters › **Departments** and **Leave types** (CL, SL, EL, maternity, paternity, leave without pay and any you add).
+
+## Approvals
+
+The **bell** (top right) counts what waits for **your** approval; **Approvals** lists it:
+
+- **Payroll**: the Site HR runs the draft and presses **Checked: send for approval** → the **Division Manager** approves
+  (when the site is in a division with a manager) → the **Super Admin** gives the **final approval** on every plan.
+- **Transfers**, **exit and F&F** (the Division Manager gives the final approval for their sites), **leave** and
+  **attendance corrections** asked for in the employee portal (the Site HR of the site approves), and **new sites**
+  added by a Division Manager (the Super Admin approves).
+- **Leave and corrections**: HR enters leave or a corrected day for an employee directly (no approval needed); it is
+  marked in the daily attendance straight away. On the Professional plan this is how leave is entered.
+
+## Maps and the assistant
+
+**Guide map** has three views: **This month** (every step with its due date), **6 months** and **Year** (every month's
+progress, the half-yearly Form XXIV and the yearly returns). The top strip shows where you are, the next step and how
+much is done. Site HRs and Division Managers see their own sites.
+
+The **assistant** (round button, bottom right, on every screen and in the employee portal) answers "What's my next
+step?", "Where did I stop?", "What is waiting for my approval?" and how-to questions, links straight to the screen, and
+can **raise a bug** for you. The Super Admin can also reach the ComplyHub team from it.
+
+## Custom reports
+
+**Reports › Custom reports**: pick employees, payroll or attendance, tick the columns, filter by site and months, run,
+download CSV, or **save** the report. Saved reports also show to the Super Admin.

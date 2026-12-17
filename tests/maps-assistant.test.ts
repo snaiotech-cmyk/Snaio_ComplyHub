@@ -1,0 +1,48 @@
+/** Change #3: the 6-month and yearly maps' months, and the rule-based assistant's answers for each role. */
+import { describe, expect, it } from "vitest";
+import { answer, quickChips, type AssistantContext } from "@/lib/assistant";
+import { monthsFor } from "@/lib/services/maps";
+
+const owner: AssistantContext = { role: "owner", name: "Asha Rao", canChatTeam: true, approvals: 3,
+  progress: { label: "Nov 2026", done: 5, total: 12, pct: 42, overdue: 2, next: { label: "Upload PF ECR and pay PF", href: "/reports" } } };
+
+describe("maps", () => {
+  it("covers the calendar half and the financial year", () => {
+    expect(monthsFor("half", 2026, 11).map((m) => m.month)).toEqual([7, 8, 9, 10, 11, 12]);
+    expect(monthsFor("half", 2026, 2).map((m) => m.month)).toEqual([1, 2, 3, 4, 5, 6]);
+    const fy = monthsFor("year", 2027, 1);
+    expect(fy[0]).toEqual({ year: 2026, month: 4 });
+    expect(fy[11]).toEqual({ year: 2027, month: 3 });
+  });
+});
+
+describe("assistant", () => {
+  it("says where the person stopped and links to the step", () => {
+    const r = answer("Where did I stop?", owner);
+    expect(r.text).toContain("5 of 12 steps done (42%)");
+    expect(r.text).toContain("You stopped at: Upload PF ECR and pay PF");
+    expect(r.text).toContain("2 items are late");
+    expect(r.links?.[0]).toEqual({ label: "Do it now", href: "/reports" });
+  });
+
+  it("counts approvals and answers how-tos from the FAQ", () => {
+    expect(answer("what is waiting for my approval", owner).text).toBe("3 items wait for your approval.");
+    expect(answer("how do I run payroll", owner).links?.[0].href).toBe("/run-month");
+    expect(answer("transfer a worker to another site", owner).links?.[0].href).toBe("/transfers");
+  });
+
+  it("offers a bug report and the team chat by role", () => {
+    expect(answer("raise a bug", owner).bugForm).toBe(true);
+    expect(answer("talk to the team", owner).links?.[0].href).toBe("/chat");
+    expect(answer("talk to the team", { ...owner, role: "sitehr", canChatTeam: false }).links).toBeUndefined();
+    expect(answer("raise a bug", { role: "employee", name: "Ravi", canChatTeam: false }).bugForm).toBeUndefined();
+  });
+
+  it("keeps employees to their own questions", () => {
+    const emp: AssistantContext = { role: "employee", name: "Ravi", canChatTeam: false, employee: { checkedIn: false, checkinOn: true, lastPayslip: "11/2026" } };
+    expect(answer("what should I do today", emp).text).toContain("not checked in today");
+    expect(answer("where are my payslips", emp).links?.[0].href).toBe("/me/payslips");
+    expect(answer("how do I run payroll", emp).text).toMatch(/not sure/);
+    expect(quickChips("employee")).not.toContain("Raise a bug");
+  });
+});
