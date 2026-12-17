@@ -1,0 +1,4 @@
+-- Built-in plan descriptions follow the four roles and the new limits (only where still the old built-in text).
+UPDATE "plans" SET "description" = 'One Super Admin login, up to 3 sites: employee master, monthly template upload, payroll, statutory files and every compliance document.' WHERE "code" = 'standard' AND "is_system" AND "description" LIKE 'One admin login%';--> statement-breakpoint
+UPDATE "plans" SET "description" = 'Standard plus up to 3 sites, each with its own Site HR login who manages that site''s employees and daily data; one button runs the month.' WHERE "code" = 'professional' AND "is_system" AND "description" LIKE 'Standard plus up to 5 sites%';--> statement-breakpoint
+UPDATE "plans" SET "description" = '1 Super Admin, 3 Division Managers, 10 Site HRs and 10 sites, with up to 50 employees on their own portal and check-in.' WHERE "code" = 'enterprise' AND "is_system" AND "description" LIKE 'Professional plus 10 sites%';

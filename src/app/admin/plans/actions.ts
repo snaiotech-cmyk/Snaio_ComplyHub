@@ -5,6 +5,7 @@ import { audit, requireSuperAdmin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { FEATURES, LIMIT_KEYS, type AddonPrices, type Limits, type PlanDef, type PriceBand, type PriceUnit, type Units } from "@/lib/plans";
 import { recordPayment } from "@/lib/services/platform";
+import { readTenantPlanForm } from "@/lib/plan-form";
 import { deletePackage, deletePlan, getPlan, listPackages, savePackage, savePlan, setTenantPlan } from "@/lib/services/plans";
 
 const go = (path: string, k: "ok" | "err", m: string) => redirect(`${path}${path.includes("?") ? "&" : "?"}${k}=${encodeURIComponent(m)}`);
@@ -85,32 +86,17 @@ export async function deletePlanAction(code: string) {
 /** A company's plan, billing, quantity, price and feature / limit switches. */
 export async function tenantPlanAction(tenantId: number, fd: FormData) {
   const u = await requireSuperAdmin();
-  const on: string[] = [];
-  const off: string[] = [];
-  for (const f of FEATURES) {
-    const v = str(fd, `f_${f.key}`);
-    if (v === "on") on.push(f.key);
-    if (v === "off") off.push(f.key);
-  }
-  const limits: Limits = {};
-  for (const k of LIMIT_KEYS) { const v = optInt(fd, `limit_${k}`); if (v !== undefined) limits[k] = v; }
-  const price = str(fd, "agreedPrice");
   const back = `/admin/tenants/${tenantId}`;
-  const addons: Units = {};
-  for (const k of LIMIT_KEYS) { const v = Number(str(fd, `addon_${k}`) || 0); if (v) addons[k] = v; }
   const db = getDb();
-  const packages = (await listPackages(db)).map((p) => ({ code: p.code, count: Number(str(fd, `pkg_${p.code}`) || 0) })).filter((p) => p.count);
+  const v = readTenantPlanForm(fd, (await listPackages(db)).map((p) => p.code));
   try {
-    await setTenantPlan(db, tenantId, {
-      planCode: str(fd, "planCode"), billingCycle: str(fd, "billingCycle") === "monthly" ? "monthly" : "yearly", quantity: Number(str(fd, "quantity") || 1),
-      featuresOn: on, featuresOff: off, limitsOverride: limits, agreedPrice: price === "" ? null : Number(price), addons, packages,
-    });
+    await setTenantPlan(db, tenantId, v);
   } catch (e) {
     go(back, "err", (e as Error).message);
   }
-  await audit({ id: u.id, tenantId: null }, "tenant-plan", "tenants", tenantId, `${str(fd, "planCode")} ${str(fd, "billingCycle")} x${str(fd, "quantity")} +[${on}] -[${off}]`);
+  await audit({ id: u.id, tenantId: null }, "tenant-plan", "tenants", tenantId, `${v.planCode} ${v.billingCycle} x${v.quantity} +[${v.featuresOn}] -[${v.featuresOff}]`);
   revalidatePath(back);
-  go(back, "ok", "Plan saved. The company sees it at its next page.");
+  go(`${back}?tab=plan`, "ok", "Plan saved. The company sees it at its next page.");
 }
 
 /** Creates or edits an add-on package. */

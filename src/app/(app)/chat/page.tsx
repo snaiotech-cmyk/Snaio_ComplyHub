@@ -1,5 +1,7 @@
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { ChatView } from "@/components/chat-view";
+import { toChatRows } from "@/lib/chat-rows";
 import { Flash, one, PageHead, type SP } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
@@ -19,7 +21,7 @@ async function send(fd: FormData) {
   } catch (e) {
     redirect("/chat?err=" + encodeURIComponent((e as Error).message));
   }
-  redirect("/chat#end");
+  revalidatePath("/chat");
 }
 
 export default async function Chat({ searchParams }: { searchParams: SP }) {
@@ -29,9 +31,11 @@ export default async function Chat({ searchParams }: { searchParams: SP }) {
   const rows = await readChat(getDb(), u.tenantId, "company");
   return (
     <>
-      <PageHead title="Chat with the ComplyHub team" sub="Questions, renewals, help with a document: write here. We reply in the app and you also get an email." />
+      <PageHead title="Chat with us" sub="Questions, renewals, help with a document: write here. We reply in the app and by email." />
       <Flash ok={one(sp.ok)} err={one(sp.err)} />
-      <ChatView rows={rows} me="company" otherName="ComplyHub team" action={send} fileHref={(f) => `/api/chat-file/${f}`} />
+      <div className="chat-shell single">
+        <ChatView rows={toChatRows(rows)} me="company" otherName="ComplyHub Support" otherSub="The ComplyHub team · replies here and by email" action={send} />
+      </div>
     </>
   );
 }

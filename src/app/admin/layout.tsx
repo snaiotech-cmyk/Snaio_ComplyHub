@@ -27,13 +27,13 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     { title: "Content", icon: "book", items: [{ href: "/admin/masters", label: "Central masters", icon: "database" }, { href: "/admin/acts", label: "Acts library", icon: "book" }] },
     { title: "System", icon: "settings", items: [
       { href: "/admin/email", label: "Email settings", icon: "mail" }, { href: "/admin/outbox", label: "Email outbox", icon: "inbox" },
-      { href: "/admin/activity", label: "Activity", icon: "activity" }, { href: "/admin/team", label: "Team", icon: "users" },
+      { href: "/admin/activity", label: "Activity", icon: "activity" }, { href: "/admin/account", label: "My account", icon: "user" },
     ] },
   ];
   return (
     <div className="shell">
       <SideNav groups={groups} product={PRODUCT} company="Developer Admin console" licence={`${PRODUCT} platform`} coIcon={<span className="side-co-avatar console"><Icon name="shield" size={18} /></span>}
-        footer={<UserFoot name={u.name} role="Developer Admin" href="/admin/team" logout={logoutAction} />} />
+        footer={<UserFoot name={u.name} role="Developer Admin" href="/admin/account" logout={logoutAction} />} />
       <main className="main">
         <header className="topbar no-print">
           <div className="topbar-co">

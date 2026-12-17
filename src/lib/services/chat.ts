@@ -73,13 +73,14 @@ export async function chatUnread(db: DB, viewer: "company" | "developer", tenant
   return r.n;
 }
 
-/** Developer Admin: companies with a conversation, newest first, with unread counts. */
+/** Developer Admin: companies with a conversation, newest first, with the last message and unread counts. */
 export async function chatInbox(db: DB) {
-  return db.select({
-    tenantId: chatMessages.tenantId, company: tenants.name,
-    last: sql<Date>`max(${chatMessages.createdAt})`,
-    unread: sql<number>`count(*) filter (where ${chatMessages.side} = 'company' and ${chatMessages.readAt} is null)::int`,
-  }).from(chatMessages).innerJoin(tenants, eq(tenants.id, chatMessages.tenantId)).groupBy(chatMessages.tenantId, tenants.name).orderBy(sql`max(${chatMessages.createdAt}) desc`);
+  return (await db.execute(sql`
+    select t.id as "tenantId", t.name as company, l.created_at as last, l.body as "lastBody", l.side as "lastSide", (l.file_id is not null) as "lastFile",
+      (select count(*) from chat_messages u where u.tenant_id = t.id and u.side = 'company' and u.read_at is null)::int as unread
+    from tenants t
+    join lateral (select m.created_at, m.body, m.side, m.file_id from chat_messages m where m.tenant_id = t.id order by m.id desc limit 1) l on true
+    order by l.created_at desc`)) as unknown as { tenantId: number; company: string; last: Date; lastBody: string; lastSide: string; lastFile: boolean; unread: number }[];
 }
 
 /** A file, only for its own company (tenantId) or the developers (null). */

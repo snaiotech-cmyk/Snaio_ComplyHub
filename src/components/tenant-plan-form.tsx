@@ -4,6 +4,7 @@
  * (before saving), so what the company will get is visible while choosing.
  */
 import { useMemo, useState } from "react";
+import { FeatureSwitches } from "./feature-switches";
 import {
   ADDON_LABELS, effectiveFeatures, effectiveLimits, EMPLOYEE_BAND, FEATURES, LIMIT_KEYS, LIMIT_LABELS, packageProblem, quote, unitSize,
   type AddonPackage, type LimitKey, type Limits, type PackageRef, type PlanDef, type Units,
@@ -18,8 +19,8 @@ export interface TenantPlanValues {
 const rs = (n: number | null) => (n == null ? "not set" : `Rs ${Math.round(n).toLocaleString("en-IN")}`);
 const limitText = (v: number | null | undefined) => (v == null ? "no limit" : String(v));
 
-export function TenantPlanForm({ plans, packages, current, used, action }: {
-  plans: PlanOption[]; packages: AddonPackage[]; current: TenantPlanValues; used: Record<LimitKey, number>; action: (fd: FormData) => void | Promise<void>;
+export function TenantPlanForm({ plans, packages, current, used, action, embedded = false }: {
+  plans: PlanOption[]; packages: AddonPackage[]; current: TenantPlanValues; used: Record<LimitKey, number>; action?: (fd: FormData) => void | Promise<void>; embedded?: boolean;
 }) {
   const [planCode, setPlanCode] = useState(current.planCode);
   const [cycle, setCycle] = useState(current.billingCycle);
@@ -64,11 +65,10 @@ export function TenantPlanForm({ plans, packages, current, used, action }: {
   const limits = effectiveLimits(plan, tp, packages);
   const price = plan ? quote(plan, tp, packages) : { lines: [], total: null };
   const inPlan = new Set(plan?.features ?? []);
-  const groups = [...new Set(FEATURES.map((f) => f.group))];
   const sellable = plan ? packages.filter((p) => !packageProblem({ ...p, active: p.active || (packs[p.code] ?? 0) > 0 }, plan)) : [];
 
-  return (
-    <form action={action}>
+  const body = (
+    <>
       <div className="fields">
         <div className="field"><label>Plan</label>
           <select name="planCode" value={planCode} onChange={(e) => choosePlan(e.target.value)}>
@@ -90,7 +90,7 @@ export function TenantPlanForm({ plans, packages, current, used, action }: {
             {LIMIT_KEYS.map((k) => (
               <tr key={k}><td>{LIMIT_LABELS[k]}</td><td className="num">{used[k]}</td>
                 <td className="num">{limitText(limits[k])}{limits[k] != null && used[k] > limits[k]! ? <span className="small" style={{ color: "#b45309" }}> over</span> : null}</td>
-                <td><input name={`limit_${k}`} value={overrides[k] ?? ""} onChange={(e) => setOverrides({ ...overrides, [k]: e.target.value })} placeholder="as plan" style={{ width: 90 }} /></td></tr>
+                <td><input type="text" inputMode="numeric" name={`limit_${k}`} value={overrides[k] ?? ""} onChange={(e) => setOverrides({ ...overrides, [k]: e.target.value })} placeholder="as plan" style={{ width: 90 }} /></td></tr>
             ))}
           </tbody></table>
           <p className="small muted">&quot;This company only&quot;: a number replaces the limit; <code>-</code> means no limit; empty follows the plan.</p>
@@ -130,23 +130,11 @@ export function TenantPlanForm({ plans, packages, current, used, action }: {
       ) : <p className="small muted">No package is sold with this plan.</p>}
 
       <h4>Features</h4>
-      <p className="small muted">&quot;As plan&quot; follows the plan. Switch on or off to give this company something different.</p>
-      <div className="table-wrap"><table className="data"><tbody>
-        {groups.flatMap((g) => [
-          <tr key={g}><td colSpan={3}><b>{g}</b></td></tr>,
-          ...FEATURES.filter((f) => f.group === g).map((f) => (
-            <tr key={f.key}>
-              <td>{f.label}{f.status === "planned" ? <span className="badge grey" style={{ marginLeft: 6 }}>coming soon</span> : null}</td>
-              <td className="small">{features.includes(f.key) ? <span className="badge ok">can use</span> : <span className="badge grey">no</span>}</td>
-              <td><select name={`f_${f.key}`} value={switches[f.key] ?? ""} onChange={(e) => setSwitches({ ...switches, [f.key]: e.target.value })}>
-                <option value="">As plan ({inPlan.has(f.key) ? "included" : "not included"})</option>
-                <option value="on">Switch on</option><option value="off">Switch off</option>
-              </select></td>
-            </tr>
-          )),
-        ])}
-      </tbody></table></div>
-      <div className="btnrow"><button className="btn">Save plan</button></div>
-    </form>
+      <p className="small muted">Switched on as the plan gives them. Switch any feature on or off for this company only; &quot;Back to plan&quot; clears the changes.</p>
+      <FeatureSwitches mode="company" base={inPlan} overrides={switches as Record<string, "" | "on" | "off">} onChange={setSwitches} />
+      {embedded ? null : <div className="btnrow"><button className="btn">Save plan</button></div>}
+    </>
   );
+  // inside the "new company" form the fields join that form; on the company page they are a form of their own
+  return embedded ? <div>{body}</div> : <form action={action}>{body}</form>;
 }

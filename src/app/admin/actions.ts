@@ -1,5 +1,6 @@
 "use server";
 import { and, eq, sql } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { audit, hashPassword, passwordProblem, requireSuperAdmin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
@@ -9,6 +10,8 @@ import { sendChat } from "@/lib/services/chat";
 import { markRead, sendNotice } from "@/lib/services/notify";
 import { parseDate } from "@/lib/services/records";
 import { createCompany } from "@/lib/tenant-setup";
+import { readTenantPlanForm } from "@/lib/plan-form";
+import { listPackages, setTenantPlan } from "@/lib/services/plans";
 import { archiveCompany, deleteCompanyForever, restoreCompany, updateCompany } from "@/lib/services/companies";
 
 const go = (path: string, k: "ok" | "err", m: string) => redirect(`${path}${path.includes("?") ? "&" : "?"}${k}=${encodeURIComponent(m)}`);
@@ -23,14 +26,21 @@ export async function createTenantAction(fd: FormData) {
   const ownerName = String(fd.get("ownerName") ?? "").trim();
   const ownerEmail = String(fd.get("ownerEmail") ?? "").trim().toLowerCase();
   const pw = String(fd.get("password") ?? "");
-  if (!companyName || !ownerName || !/^[^\s@]+@[^\s@]+$/.test(ownerEmail)) go("/admin/companies", "err", "Company, owner name and email are required.");
+  if (!companyName || !ownerName || !/^[^\s@]+@[^\s@]+$/.test(ownerEmail)) go("/admin/companies", "err", "Company, Super Admin name and email are required.");
   const p = passwordProblem(pw);
   if (p) go("/admin/companies", "err", p);
   const db = getDb();
   const [ex] = await db.select({ id: users.id }).from(users).where(sql`lower(${users.email}) = ${ownerEmail}`);
   if (ex) go("/admin/companies", "err", "That email already has an account.");
+  const plan = readTenantPlanForm(fd, (await listPackages(db)).map((x) => x.code));
   const { tenant } = await createCompany(db, { companyName, ownerName, ownerEmail, passwordHash: await hashPassword(pw), trialDays: Number(fd.get("trialDays") || process.env.TRIAL_DAYS || 30),
-    planCode: String(fd.get("planCode") || "standard"), billingCycle: fd.get("billingCycle") === "monthly" ? "monthly" : "yearly", quantity: Number(fd.get("quantity") || 1) });
+    planCode: plan.planCode || "standard", billingCycle: plan.billingCycle, quantity: plan.quantity });
+  // the features, limits, add-ons and price chosen in the form, on top of the plan
+  try {
+    await setTenantPlan(db, tenant.id, { ...plan, planCode: plan.planCode || "standard" });
+  } catch (e) {
+    go(`/admin/tenants/${tenant.id}?tab=plan`, "err", `Company created, but the plan details were not saved: ${(e as Error).message}`);
+  }
   await audit({ id: u.id, tenantId: null }, "tenant-create", "tenants", tenant.id, companyName);
   go(`/admin/tenants/${tenant.id}`, "ok", "Company created with default masters and a free demo.");
 }
@@ -104,7 +114,7 @@ export async function chatAction(tenantId: number, fd: FormData) {
   } catch (e) {
     go(`/admin/chat/${tenantId}`, "err", (e as Error).message);
   }
-  redirect(`/admin/chat/${tenantId}#end`);
+  revalidatePath(`/admin/chat/${tenantId}`);
 }
 
 export async function noticeAction(fd: FormData) {
@@ -125,33 +135,4 @@ export async function readAllAction() {
   await requireSuperAdmin();
   await markRead(getDb(), null);
   go("/admin/notifications", "ok", "All marked read.");
-}
-
-/** Adds someone to the Developer Admin team. They confirm their email with a code at the first sign-in. */
-export async function addTeamAction(fd: FormData) {
-  const u = await requireSuperAdmin();
-  const email = String(fd.get("email") ?? "").trim().toLowerCase();
-  const name = String(fd.get("name") ?? "").trim();
-  const pw = String(fd.get("password") ?? "");
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !name) go("/admin/team", "err", "Enter a name and a valid email.");
-  const p = passwordProblem(pw);
-  if (p) go("/admin/team", "err", p);
-  const db = getDb();
-  const [ex] = await db.select({ id: users.id }).from(users).where(sql`lower(${users.email}) = ${email}`);
-  if (ex) go("/admin/team", "err", "That email already has an account.");
-  await db.insert(users).values({ email, name, role: "superadmin", tenantId: null, passwordHash: await hashPassword(pw) });
-  await audit({ id: u.id, tenantId: null }, "team-add", "users", undefined, email);
-  go("/admin/team", "ok", `${email} added. Share the password privately; they confirm their email with a code at the first sign-in.`);
-}
-
-export async function toggleTeamAction(id: number) {
-  const u = await requireSuperAdmin();
-  if (id === u.id) go("/admin/team", "err", "You cannot switch yourself off.");
-  const db = getDb();
-  const [t] = await db.select().from(users).where(and(eq(users.id, id), eq(users.role, "superadmin")));
-  if (!t) go("/admin/team", "err", "Not found.");
-  await db.update(users).set({ active: !t!.active }).where(eq(users.id, id));
-  if (t!.active) await db.delete(sessions).where(eq(sessions.userId, id));
-  await audit({ id: u.id, tenantId: null }, t!.active ? "team-off" : "team-on", "users", id);
-  go("/admin/team", "ok", `${t!.email} switched ${t!.active ? "off" : "on"}.`);
 }

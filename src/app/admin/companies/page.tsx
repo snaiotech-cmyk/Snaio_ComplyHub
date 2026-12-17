@@ -7,8 +7,8 @@ import { swatch } from "@/components/brand";
 import { getDb } from "@/lib/db";
 import { dmy, int } from "@/lib/format";
 import { licenceState } from "@/lib/licence";
-import { ensurePlans, listPlans, toPlanDef } from "@/lib/services/plans";
-import { PlanPicker } from "@/components/plan-picker";
+import { ensurePackages, ensurePlans, listPackages, listPlans, toPlanDef } from "@/lib/services/plans";
+import { TenantPlanForm } from "@/components/tenant-plan-form";
 import { createTenantAction, restoreTenantAction } from "../actions";
 
 export const metadata = { title: "Companies" };
@@ -30,7 +30,9 @@ export default async function Companies({ searchParams }: { searchParams: SP }) 
   const q = one(sp.q).trim().toLowerCase();
   const db = getDb();
   await ensurePlans(db);
+  await ensurePackages(db);
   const plans = await listPlans(db, { activeOnly: true });
+  const pkgs = await listPackages(db);
   const planName = new Map(plans.map((p) => [p.code, p.name]));
   const all = (await db.execute(sql`
     select t.*, (select count(*) from employees e where e.tenant_id = t.id and e.status = 'Active')::int as employees,
@@ -84,17 +86,19 @@ export default async function Companies({ searchParams }: { searchParams: SP }) 
 
       <div className="card" id="new" style={{ marginTop: 20 }}>
         <h3>New company</h3>
-        <p className="small muted">Pick a plan: its features, limits and price apply at once. The company's Super Admin signs in with this email and password.</p>
+        <p className="small muted">Pick a plan below: its features, limits and price fill in at once, and you can switch features on or off and add logins, sites or employees. The company's Super Admin signs in with this email and password.</p>
         <form action={createTenantAction}><div className="fields">
           <div className="field"><label>Company name</label><input type="text" name="companyName" required /></div>
           <div className="field"><label>Super Admin name</label><input type="text" name="ownerName" required /></div>
           <div className="field"><label>Super Admin email</label><input type="email" name="ownerEmail" required /></div>
           <div className="field"><label>Starting password</label><input type="password" name="password" required autoComplete="new-password" /></div>
-          <PlanPicker plans={plans.map(toPlanDef)} defaultValue="standard" />
-          <div className="field"><label>Billing</label><select name="billingCycle" defaultValue="yearly"><option value="yearly">Yearly</option><option value="monthly">Monthly</option></select></div>
-          <div className="field"><label>Licences bought</label><input type="number" min={1} name="quantity" defaultValue={1} /><div className="help">Limits multiply by this number.</div></div>
           <div className="field"><label>Free demo days</label><input type="number" name="trialDays" defaultValue={Number(process.env.TRIAL_DAYS ?? 30)} /></div>
-        </div><div className="btnrow"><button className="btn"><Icon name="plus" size={16} />Create company</button></div></form>
+        </div>
+        <h3 style={{ marginTop: 18 }}>Plan, features and add-ons</h3>
+        <TenantPlanForm embedded plans={plans.map((p) => ({ ...toPlanDef(p), active: p.active }))} packages={pkgs}
+          used={{ users: 0, siteHrs: 0, divisionManagers: 0, sites: 0, employees: 0 }}
+          current={{ planCode: "standard", billingCycle: "yearly", quantity: 1, agreedPrice: null, featuresOn: [], featuresOff: [], limitsOverride: {}, addons: {}, packages: [] }} />
+        <div className="btnrow"><button className="btn"><Icon name="plus" size={16} />Create company</button></div></form>
       </div>
     </>
   );

@@ -7,6 +7,7 @@ import { plans } from "@/lib/db/schema";
 import { ADDON_LABELS, EMPLOYEE_BAND, FEATURES, LIMIT_KEYS, LIMIT_LABELS, PRICE_UNITS } from "@/lib/plans";
 import { ensurePlans } from "@/lib/services/plans";
 import { deletePlanAction, savePlanAction } from "../actions";
+import { PlanFeatures } from "./plan-features";
 
 export default async function PlanEdit({ params, searchParams }: { params: Promise<{ code: string }>; searchParams: SP }) {
   const { code } = await params;
@@ -15,7 +16,6 @@ export default async function PlanEdit({ params, searchParams }: { params: Promi
   await ensurePlans(db);
   const [p] = await db.select().from(plans).where(eq(plans.code, code));
   if (!p) notFound();
-  const groups = [...new Set(FEATURES.map((f) => f.group))];
   const bands = [...p.priceBands, ...Array.from({ length: Math.max(2, 8 - p.priceBands.length) }, () => null)];
   return (
     <>
@@ -66,7 +66,7 @@ export default async function PlanEdit({ params, searchParams }: { params: Promi
               const ap = p.addonPrices?.[k];
               return (
                 <tr key={k}>
-                  <td><input type="checkbox" name={`addon_sold_${k}`} defaultChecked={!!ap} /></td>
+                  <td><input type="checkbox" role="switch" className="switch" name={`addon_sold_${k}`} defaultChecked={!!ap} /></td>
                   <td>{ADDON_LABELS[k]}</td>
                   <td><input type="number" min={0} step="1" name={`addon_monthly_${k}`} defaultValue={ap?.monthly ?? 0} /></td>
                   <td><input type="number" min={0} step="1" name={`addon_yearly_${k}`} defaultValue={ap?.yearly ?? 0} /></td>
@@ -78,17 +78,7 @@ export default async function PlanEdit({ params, searchParams }: { params: Promi
         <div className="card">
           <h3>Features</h3>
           <p className="small muted">&quot;Coming soon&quot; features can be put in a plan now; they start working when they are built.</p>
-          {groups.map((g) => (
-            <div key={g} style={{ marginBottom: 8 }}>
-              <div className="small"><b>{g}</b></div>
-              {FEATURES.filter((f) => f.group === g).map((f) => (
-                <label key={f.key} style={{ display: "block", margin: "3px 0" }}>
-                  <input type="checkbox" name="feature" value={f.key} defaultChecked={p.features.includes(f.key)} /> {f.label}
-                  {f.status === "planned" ? <> <Badge tone="grey">coming soon</Badge></> : null}
-                </label>
-              ))}
-            </div>
-          ))}
+          <PlanFeatures initial={p.features} />
         </div>
         <div className="btnrow"><button className="btn">Save plan</button></div>
       </form>

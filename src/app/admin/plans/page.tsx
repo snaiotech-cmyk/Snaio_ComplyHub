@@ -4,8 +4,9 @@ import { Badge, Flash, one, PageHead, type SP } from "@/components/ui";
 import { getDb } from "@/lib/db";
 import { inr } from "@/lib/format";
 import { FEATURES, PRICE_UNITS } from "@/lib/plans";
-import { ensurePlans, listPlans } from "@/lib/services/plans";
-import { copyPlanAction } from "./actions";
+import { ensurePlans, listPlans, toPlanDef } from "@/lib/services/plans";
+import { savePlanAction } from "./actions";
+import { NewPlanForm } from "./new-plan-form";
 
 export const metadata = { title: "Plans" };
 
@@ -38,12 +39,8 @@ export default async function PlansPage({ searchParams }: { searchParams: SP }) 
       </table></div>
       <div className="card" style={{ marginTop: 16 }}>
         <h3>New custom plan</h3>
-        <p className="small muted">For a customer who needs a mix (for example Professional plus the employee portal). It starts as a copy; then change features, limits and prices. Custom plans are not shown at sign-up unless you tick it.</p>
-        <form action={copyPlanAction}><div className="fields">
-          <div className="field"><label>Code</label><input name="code" required placeholder="pro-plus-acme" pattern="[a-z0-9][a-z0-9\-]{1,30}" /></div>
-          <div className="field"><label>Name</label><input name="name" required placeholder="Professional Plus (Acme)" /></div>
-          <div className="field"><label>Start from</label><select name="from">{rows.map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}</select></div>
-        </div><div className="btnrow"><button className="btn">Create</button></div></form>
+        <p className="small muted">For a customer who needs a mix (for example Professional plus the employee portal). Pick the plan to start from: its features, limits and add-ons load below to switch on or off. Custom plans are not shown at sign-up unless you tick it.</p>
+        <NewPlanForm plans={rows.map(toPlanDef)} action={savePlanAction.bind(null, null)} />
       </div>
     </>
   );

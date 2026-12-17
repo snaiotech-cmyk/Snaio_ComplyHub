@@ -125,7 +125,3 @@ export async function platformActivity(db: DB, limit = 300) {
     .orderBy(desc(auditLog.id)).limit(limit);
 }
 
-/** The Developer Admin team. */
-export async function listTeam(db: DB) {
-  return db.select().from(users).where(and(eq(users.role, "superadmin"))).orderBy(users.name);
-}

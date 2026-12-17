@@ -185,3 +185,13 @@ The database tests also include `integration-docs`, `joining` and `performance` 
 - UI: `components/nav.tsx` (folding menu sections remembered in localStorage, Ctrl+K palette), `components/icons.tsx`,
   `components/user-foot.tsx`. The theme lives in `app/globals.css` (dark-glass sidebar, glass top bar).
 
+### Developer Admin, chat and plan switches
+
+- **One Developer Admin login** (role `superadmin`). There is no team page; `scripts/create-superadmin.ts` refuses a second
+  email and only resets the existing login's password. The login's own password is changed on `/admin/account`.
+- **Chat** (`components/chat-view.tsx`): messenger-style thread (date dividers, read ticks, image previews, Enter to send,
+  refresh every 8 s). `/admin/chat` is a two-pane list + thread; `chatInbox` returns each company's last message.
+- **Feature switches** (`components/feature-switches.tsx`): mode `plan` posts `feature=<key>` per switch on; mode `company`
+  posts `f_<key>=on|off` only where the company differs from its plan. `lib/plan-form.ts` reads the company plan fields for
+  both the company Plan tab and "New company". A new custom plan loads the chosen plan's features, limits and add-ons.
+

@@ -93,7 +93,8 @@ async function main() {
 
   let devId = 0;
   await step("Developer Admin login", async () => {
-    const [ex] = await db.select().from(s.users).where(sql`lower(${s.users.email}) = 'devadmin@demo.example'`);
+    // the platform has one Developer Admin: use it; only an empty local database gets a demo one
+    const [ex] = await db.select().from(s.users).where(sql`${s.users.role} = 'superadmin'`).orderBy(s.users.id).limit(1);
     devId = ex?.id ?? (await db.insert(s.users).values({ email: "devadmin@demo.example", name: "Developer Admin (demo)", passwordHash: hash, role: "superadmin", tenantId: null, emailVerifiedAt: new Date() }).returning())[0].id;
   });
 
