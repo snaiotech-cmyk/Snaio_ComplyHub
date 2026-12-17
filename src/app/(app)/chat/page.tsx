@@ -4,13 +4,14 @@ import { Flash, one, PageHead, type SP } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { readChat, sendChat } from "@/lib/services/chat";
+import { isCompanyAdmin } from "@/lib/roles";
 
 export const metadata = { title: "Chat with us" };
 
 async function send(fd: FormData) {
   "use server";
   const u = await requireUser();
-  if (u.role !== "owner") redirect("/dashboard");
+  if (!isCompanyAdmin(u.role)) redirect("/dashboard");
   const f = fd.get("file");
   const file = f instanceof File && f.size ? { name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) } : undefined;
   try {
@@ -24,7 +25,7 @@ async function send(fd: FormData) {
 export default async function Chat({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
   const u = await requireUser();
-  if (u.role !== "owner") redirect("/dashboard");
+  if (!isCompanyAdmin(u.role)) redirect("/dashboard");
   const rows = await readChat(getDb(), u.tenantId, "company");
   return (
     <>

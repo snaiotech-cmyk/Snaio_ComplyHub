@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { Icon } from "@/components/icons";
+import { SearchButton, SideNav, type NavGroup } from "@/components/nav";
+import { initials, UserFoot } from "@/components/user-foot";
 import { requireSuperAdmin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { PRODUCT } from "@/lib/format";
@@ -7,34 +10,43 @@ import { chatUnread } from "@/lib/services/chat";
 import { unreadCount } from "@/lib/services/notify";
 import { logoutAction } from "../(auth)/actions";
 
-const Badge = ({ n }: { n: number }) => (n ? <span className="navbadge">{n}</span> : null);
-
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const u = await requireSuperAdmin();
   const db = getDb();
   const [notes, chats, bugs] = await Promise.all([unreadCount(db, null), chatUnread(db, "developer", null), bugCounts(db)]);
+  const groups: NavGroup[] = [
+    { title: "Overview", items: [{ href: "/admin", label: "Dashboard", icon: "grid" }, { href: "/admin/notifications", label: "Notifications", icon: "bell", badge: notes || undefined }] },
+    { title: "Customers", items: [
+      { href: "/admin/companies", label: "Companies", icon: "building" }, { href: "/admin/plans", label: "Plans", icon: "tag" }, { href: "/admin/packages", label: "Add-on packages", icon: "box" },
+    ] },
+    { title: "Support", items: [
+      { href: "/admin/bugs", label: "Bug reports", icon: "bug", badge: bugs.open || undefined }, { href: "/admin/chat", label: "Chat", icon: "chat", badge: chats || undefined },
+      { href: "/admin/notices", label: "Send a notice", icon: "megaphone" },
+    ] },
+    { title: "Content", items: [{ href: "/admin/masters", label: "Central masters", icon: "database" }, { href: "/admin/acts", label: "Acts library", icon: "book" }] },
+    { title: "System", items: [
+      { href: "/admin/email", label: "Email settings", icon: "mail" }, { href: "/admin/outbox", label: "Email outbox", icon: "inbox" },
+      { href: "/admin/activity", label: "Activity", icon: "activity" }, { href: "/admin/team", label: "Team", icon: "users" },
+    ] },
+  ];
   return (
     <div className="shell">
-      <nav className="side">
-        <div className="brand"><span className="dot">✓</span>{PRODUCT}</div>
-        <div className="company">Developer Admin<br />{u.email}</div>
-        <Link href="/admin">Dashboard</Link>
-        <Link href="/admin/notifications">Notifications<Badge n={notes} /></Link>
-        <Link href="/admin/companies">Companies</Link>
-        <Link href="/admin/plans">Plans</Link>
-        <Link href="/admin/packages">Add-on packages</Link>
-        <Link href="/admin/bugs">Bug reports<Badge n={bugs.open} /></Link>
-        <Link href="/admin/chat">Chat<Badge n={chats} /></Link>
-        <Link href="/admin/notices">Send a notice</Link>
-        <Link href="/admin/masters">Central masters</Link>
-        <Link href="/admin/acts">Acts library</Link>
-        <Link href="/admin/email">Email settings</Link>
-        <Link href="/admin/outbox">Email outbox</Link>
-        <Link href="/admin/activity">Activity</Link>
-        <Link href="/admin/team">Team</Link>
-        <form action={logoutAction} style={{ padding: "10px" }}><button className="btn secondary small">Sign out</button></form>
-      </nav>
-      <main className="main">{children}</main>
+      <SideNav groups={groups} product={PRODUCT} company="Platform control" licence="Super Admin"
+        footer={<UserFoot name={u.name} role="Super Admin" href="/admin/team" logout={logoutAction} />} />
+      <main className="main">
+        <header className="topbar no-print">
+          <div className="topbar-co">
+            <span className="topbar-logo none"><Icon name="sparkles" size={20} /></span>
+            <div><div className="topbar-name">Super Admin</div><div className="topbar-site muted">Every company, plan and message</div></div>
+          </div>
+          <div className="topbar-user">
+            <SearchButton />
+            <Link href="/admin/notifications" className="bell" title="Notifications"><Icon name="bell" size={19} />{notes ? <span className="bell-dot">{notes}</span> : null}</Link>
+            <span className="me-chip"><span className="avatar">{initials(u.name)}</span><span className="me-text"><b>{u.name}</b><span>Super Admin</span></span></span>
+          </div>
+        </header>
+        {children}
+      </main>
     </div>
   );
 }

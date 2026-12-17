@@ -14,7 +14,7 @@ export default async function PlansPage({ searchParams }: { searchParams: SP }) 
   const db = getDb();
   await ensurePlans(db);
   const rows = await listPlans(db);
-  const counts = (await db.execute(sql`select plan_code, count(*)::int as n from tenants where status <> 'platform' group by plan_code`)) as unknown as { plan_code: string; n: number }[];
+  const counts = (await db.execute(sql`select plan_code, count(*)::int as n from tenants where status <> 'platform' and archived_at is null group by plan_code`)) as unknown as { plan_code: string; n: number }[];
   const used = new Map(counts.map((c) => [c.plan_code, c.n]));
   const live = FEATURES.filter((f) => f.status === "live").length;
   return (

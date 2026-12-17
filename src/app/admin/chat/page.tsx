@@ -16,7 +16,7 @@ export default async function AdminChat({ searchParams }: { searchParams: SP }) 
   const started = new Set(inbox.map((i) => i.tenantId));
   return (
     <>
-      <PageHead title="Chat with client Super Admins" sub="One conversation per company. New messages from a company also arrive as a notification and by email." />
+      <PageHead title="Chat with client admins" sub="One conversation per company. New messages from a company also arrive as a notification and by email." />
       <div className="table-wrap"><table className="data">
         <thead><tr><th>Company</th><th>Last message</th><th className="num">Unread</th></tr></thead>
         <tbody>{inbox.map((i) => (

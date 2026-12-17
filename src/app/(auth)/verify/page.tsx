@@ -22,7 +22,7 @@ export default async function VerifyPage() {
       <h3 style={{ textAlign: "center" }}>Confirm your email</h3>
       {who ? <p className="small muted" style={{ textAlign: "center" }}>This is your first sign-in. We sent a 6-digit code to {mask(who.email)}. It works for 10 minutes.</p>
         : <div className="alert warn">The code has expired. Ask for a new one below, or <Link href="/login">sign in again</Link>.</div>}
-      {!mailOn ? <div className="alert info small">Email is not set up on this server yet: the Developer Admin can see the code under Email outbox.</div> : null}
+      {!mailOn ? <div className="alert info small">Email is not set up on this server yet: the Super Admin can see the code under Email outbox.</div> : null}
       <VerifyForm />
     </div></div>
   );

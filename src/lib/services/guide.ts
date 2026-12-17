@@ -90,7 +90,7 @@ export async function setupState(db: DB, tenantId: number) {
 /** Red badges for the side menu: overdue guide steps and months waiting for action. */
 export async function navBadges(db: DB, tenantId: number, today = todayIso(), siteIds?: number[] | null) {
   const ids = siteIds ? (siteIds.length ? sql.join(siteIds.map((i) => sql`${i}`), sql`, `) : sql`null`) : null;
-  // company-wide filing steps are the Super Admin's; a site HR or division only gets their own sites' counts
+  // company-wide filing steps are the admins'; a site HR or division only gets their own sites' counts
   const tasks = ids ? [] : await dailyTasks(db, tenantId, today);
   const [p] = await q<{ n: number }>(db, sql`select count(*)::int as n from periods where tenant_id = ${tenantId} and status in ('Open', 'Attendance Validated', 'Payroll Processed') ${ids ? sql`and site_id in (${ids})` : sql``}`);
   const [j] = await q<{ n: number }>(db, sql`select count(*)::int as n from joinings j where j.tenant_id = ${tenantId} and j.status <> 'Completed'

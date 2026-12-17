@@ -71,6 +71,13 @@
       "when": 1797490241852,
       "tag": "0009_platform_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797503075315,
+      "tag": "0010_owner_admin_archive",
+      "breakpoints": true
     }
   ]
 }

@@ -4,8 +4,8 @@ import { logoutAction } from "../(auth)/actions";
 export const metadata = { title: "No access" };
 
 const WHY: Record<string, string> = {
-  plan: "Your company's plan does not include site logins at the moment. Ask your company's Super Admin.",
-  nosite: "No site is assigned to your login yet. Ask your company's Super Admin to give you your site.",
+  plan: "Your company's plan does not include site logins at the moment. Ask your company's Owner or Admins.",
+  nosite: "No site is assigned to your login yet. Ask your company's Owner or Admins to give you your site.",
   portal: "The employee portal is not switched on for your company, or your login is not linked to your employee record. Ask your HR.",
 };
 

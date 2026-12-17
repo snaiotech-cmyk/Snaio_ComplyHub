@@ -34,7 +34,7 @@ export async function exitStatusAction(id: number, fd: FormData) {
   const u = await requireWriter("exits");
   const status = String(fd.get("status"));
   if (!["Calculated", "Approved", "Paid"].includes(status)) fail(`/exits/${id}`, "Unknown status.");
-  if (status !== "Calculated" && !canApprove(u.role)) fail(`/exits/${id}`, "Your Super Admin or division manager approves full and final.");
+  if (status !== "Calculated" && !canApprove(u.role)) fail(`/exits/${id}`, "Your admin or division manager approves full and final.");
   const [x] = await getDb().select({ p: exits.placementId }).from(exits).where(and(eq(exits.tenantId, u.tenantId), eq(exits.id, id)));
   try { await assertPlacementInSites(getDb(), u.tenantId, x?.p ?? -1, u.siteIds); } catch (e) { fail("/exits", (e as Error).message); }
   await getDb().update(exits).set({ status }).where(and(eq(exits.tenantId, u.tenantId), eq(exits.id, id)));

@@ -1,6 +1,6 @@
 "use server";
 import { redirect } from "next/navigation";
-import { audit, requireMasterWriter, requireOwner } from "@/lib/auth";
+import { audit, requireMasterWriter, requireCompanyAdmin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { chooseCentralAct, removeAct, saveAct, saveActDoc } from "@/lib/services/statutory";
 import { readActForm, readDocForm } from "@/lib/statutory-forms";
@@ -8,11 +8,11 @@ import { readActForm, readDocForm } from "@/lib/statutory-forms";
 const enc = encodeURIComponent;
 const msg = (e: unknown) => (e as Error).message;
 
-/** The Super Admin adds a central act to the company, or says "not now". */
+/** An admin adds a central act to the company, or says "not now". */
 export async function chooseActAction(centralActId: number, choice: "added" | "declined") {
   let to = "/statutory";
   try {
-    const u = await requireOwner();
+    const u = await requireCompanyAdmin();
     const id = await chooseCentralAct(getDb(), u.tenantId, centralActId, choice, u.id);
     await audit(u, choice === "added" ? "act-add" : "act-decline", "acts", id ?? centralActId);
     to = id ? `/statutory/acts/${id}?ok=${enc("Act added to your company. Its documents are listed below.")}` : `/statutory?ok=${enc("Noted. You can still add it later from \"Acts you did not add\".")}`;

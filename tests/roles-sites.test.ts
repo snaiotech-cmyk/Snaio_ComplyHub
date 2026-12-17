@@ -23,10 +23,11 @@ import { decemberCompany, freshDb, periodFor, testUrl } from "./helpers/db";
 
 describe("role rules", () => {
   it("names the roles the way the company sees them", () => {
-    expect(roleLabel("owner")).toBe("Super Admin");
+    expect(roleLabel("owner")).toBe("Owner");
+    expect(roleLabel("admin")).toBe("Admin");
     expect(roleLabel("division")).toBe("Division Manager");
     expect(roleLabel("sitehr")).toBe("Site HR");
-    expect(roleLabel("superadmin")).toBe("Developer Admin");
+    expect(roleLabel("superadmin")).toBe("Super Admin");
     expect(isScopedRole("sitehr") && isScopedRole("division") && !isScopedRole("owner") && !isScopedRole("hr")).toBe(true);
   });
 
@@ -53,8 +54,11 @@ describe("role rules", () => {
   });
 
   it("lets each role create only the roles below it that the plan has", () => {
-    expect(creatableRoles("owner", [])).toEqual(["owner", "hr", "viewer"]);
-    expect(creatableRoles("owner", ["site-access"])).toEqual(["owner", "hr", "viewer", "sitehr"]);
+    expect(creatableRoles("owner", [])).toEqual(["admin", "hr", "viewer"]);
+    expect(creatableRoles("owner", ["site-access"])).toEqual(["admin", "hr", "viewer", "sitehr"]);
+    // an Admin adds everyone except Admins; nobody adds a second Owner
+    expect(creatableRoles("admin", ["site-access"])).toEqual(["hr", "viewer", "sitehr"]);
+    expect(creatableRoles("owner", ["site-access", "divisions", "employee-portal"])).not.toContain("owner");
     expect(creatableRoles("owner", ["site-access", "divisions"])).toContain("division");
     expect(creatableRoles("division", ["site-access", "divisions"])).toEqual(["sitehr"]);
     expect(creatableRoles("sitehr", ["site-access"])).toEqual([]);

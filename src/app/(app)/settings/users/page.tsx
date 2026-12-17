@@ -5,8 +5,8 @@ import { Badge, Flash, one, PageHead, type SP } from "@/components/ui";
 import { audit, hashPassword, passwordProblem, requireUser, requireWriter } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { sites } from "@/lib/db/schema";
-import { creatableRoles, roleLabel } from "@/lib/roles";
-import { addUser, listDivisions, listUsers, setUserScope, toggleUser, type Actor } from "@/lib/services/users";
+import { creatableRoles, roleLabel, isCompanyAdmin } from "@/lib/roles";
+import { addUser, listDivisions, listUsers, setUserScope, toggleUser, transferOwnership, type Actor } from "@/lib/services/users";
 import { LIMIT_WORDS, type LimitKey } from "@/lib/plans";
 import { usage } from "@/lib/services/plans";
 
@@ -59,6 +59,16 @@ async function scopeAction(id: number, fd: FormData) {
   back("ok", msg);
 }
 
+async function transferAction(fd: FormData) {
+  "use server";
+  const u = await requireWriter();
+  try {
+    const email = await transferOwnership(getDb(), actorOf(u), Number(fd.get("to")));
+    await audit(u, "owner-transfer", "users", Number(fd.get("to")), email);
+  } catch (e) { back("err", errOf(e)); return; }
+  redirect("/login");
+}
+
 export default async function UsersPage({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
   const u = await requireUser();
@@ -88,13 +98,13 @@ export default async function UsersPage({ searchParams }: { searchParams: SP }) 
   );
   const sub = u.role === "division"
     ? "You add and switch off Site HR logins for the sites of your division."
-    : "Super Admin: everything. Head office HR: day-to-day work on every site. Division Manager: the sites of one division. Site HR: their own sites only. Viewer: read only. Employee: their own portal (payslips, leave, check-in).";
+    : "Owner: everything, including licence and payments. Admin: everything except licence and adding Admins. Head office HR: day-to-day work on every site. Division Manager: the sites of one division. Site HR: their own sites only. Viewer: read only. Employee: their own portal (payslips, leave, check-in).";
   return (
     <>
       <PageHead title="Users" sub={sub} />
       <Flash ok={one(sp.ok)} err={one(sp.err)} />
       {u.role !== "sitehr" ? <p className="small muted">Logins in use: {loginText}. <Link href="/settings/licence">Licence and add-ons</Link></p> : null}
-      {u.role === "owner" && u.features.includes("divisions") ? <p><Link href="/settings/divisions">Divisions: group sites under a Division Manager</Link></p> : null}
+      {isCompanyAdmin(u.role) && u.features.includes("divisions") ? <p><Link href="/settings/divisions">Divisions: group sites under a Division Manager</Link></p> : null}
       <div className="table-wrap"><table className="data">
         <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Sites</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead>
         <tbody>{list.map((x) => (
@@ -103,7 +113,7 @@ export default async function UsersPage({ searchParams }: { searchParams: SP }) 
             <td>{x.manageable ? (
               <div className="btnrow">
                 <form action={toggleUserAction.bind(null, x.id)}><button className="btn secondary small">{x.active ? "Switch off" : "Switch on"}</button></form>
-                {x.role === "sitehr" || (x.role === "division" && u.role === "owner") ? (
+                {x.role === "sitehr" || (x.role === "division" && isCompanyAdmin(u.role)) ? (
                   <details><summary className="btn secondary small">{x.role === "sitehr" ? "Change sites" : "Change division"}</summary>
                     <form action={scopeAction.bind(null, x.id)}>{x.role === "sitehr" ? siteBoxes(x.siteIds) : divSelect(x.divisionId)}
                       <div className="btnrow"><button className="btn small">Save</button></div></form>
@@ -119,7 +129,7 @@ export default async function UsersPage({ searchParams }: { searchParams: SP }) 
             <form action={addUserAction}><div className="fields">
               <div className="field"><label>Name</label><input type="text" name="name" required /></div>
               <div className="field"><label>Email (this is their login)</label><input type="email" name="email" required /></div>
-              <div className="field"><label>Role</label><select name="role" defaultValue={roles.includes("sitehr") ? "sitehr" : "hr"}>
+              <div className="field"><label>Role</label><select name="role" defaultValue={roles.includes("sitehr") ? "sitehr" : roles.includes("admin") ? "admin" : "hr"}>
                 {roles.map((r) => <option key={r} value={r}>{roleLabel(r)}</option>)}</select></div>
               <div className="field"><label>Starting password</label><input type="password" name="password" required autoComplete="new-password" /></div>
             </div>
@@ -129,7 +139,19 @@ export default async function UsersPage({ searchParams }: { searchParams: SP }) 
                 <div className="help">The worker signs in to see their payslips, leave and check-in. It does not count as an admin login.</div></div> : null}
               <div className="btnrow"><button className="btn">Add user</button></div></form></div>
         ) : null}
-        <div className="card"><h3>My password</h3><p><Link href="/settings/account">Change my password</Link></p></div>
+        <div className="card"><h3>My password</h3><p><Link href="/settings/account">Change my password</Link></p>
+          {u.role === "owner" ? (
+            <details style={{ marginTop: 12 }}><summary className="btn secondary small">Hand over ownership</summary>
+              {list.some((x) => x.role === "admin" && x.active) ? (
+                <form action={transferAction} style={{ marginTop: 8 }}>
+                  <p className="small muted">The Admin you pick becomes the Owner (licence, payments, Admins). You become an Admin. Both of you sign in again.</p>
+                  <div className="field"><label>New Owner</label><select name="to" required>{list.filter((x) => x.role === "admin" && x.active).map((x) => <option key={x.id} value={x.id}>{x.name} ({x.email})</option>)}</select></div>
+                  <div className="btnrow"><button className="btn danger small">Hand over now</button></div>
+                </form>
+              ) : <p className="small muted" style={{ marginTop: 8 }}>Add the person as an Admin first; then hand over ownership here.</p>}
+            </details>
+          ) : null}
+        </div>
       </div>
     </>
   );

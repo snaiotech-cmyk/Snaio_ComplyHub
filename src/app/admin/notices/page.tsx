@@ -11,11 +11,11 @@ export default async function Notices({ searchParams }: { searchParams: SP }) {
   const db = getDb();
   const [list, cos] = await Promise.all([
     db.select().from(developerNotices).orderBy(desc(developerNotices.id)).limit(100),
-    db.select({ id: tenants.id, name: tenants.name, plan: tenants.planCode }).from(tenants).where(sql`${tenants.status} <> 'platform'`).orderBy(tenants.name),
+    db.select({ id: tenants.id, name: tenants.name, plan: tenants.planCode }).from(tenants).where(sql`${tenants.status} <> 'platform' and ${tenants.archivedAt} is null`).orderBy(tenants.name),
   ]);
   return (
     <>
-      <PageHead title="Notices to client Super Admins" sub="A notice reaches only the Super Admins of the companies you choose: in the app (bell) and by email. HR and Site HR logins do not see it." />
+      <PageHead title="Notices to client admins" sub="A notice reaches only the admins of the companies you choose: in the app (bell) and by email. HR and Site HR logins do not see it." />
       <Flash ok={one(sp.ok)} err={one(sp.err)} />
       <div className="card">
         <form action={noticeAction}>

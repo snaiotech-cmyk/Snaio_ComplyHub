@@ -9,8 +9,9 @@ import { sendChat } from "@/lib/services/chat";
 import { markRead, sendNotice } from "@/lib/services/notify";
 import { parseDate } from "@/lib/services/records";
 import { createCompany } from "@/lib/tenant-setup";
+import { archiveCompany, deleteCompanyForever, restoreCompany, updateCompany } from "@/lib/services/companies";
 
-const go = (path: string, k: "ok" | "err", m: string) => redirect(`${path}?${k}=${encodeURIComponent(m)}`);
+const go = (path: string, k: "ok" | "err", m: string) => redirect(`${path}${path.includes("?") ? "&" : "?"}${k}=${encodeURIComponent(m)}`);
 const date = (v: FormDataEntryValue | null) => {
   const d = parseDate(String(v ?? ""));
   return d && d !== "invalid" ? d : null;
@@ -36,14 +37,41 @@ export async function createTenantAction(fd: FormData) {
 
 export async function updateTenantAction(id: number, fd: FormData) {
   const u = await requireSuperAdmin();
-  const status = String(fd.get("status"));
-  if (!["trial", "active", "suspended"].includes(status)) go(`/admin/tenants/${id}`, "err", "Bad status.");
-  await getDb().update(tenants).set({
-    status, trialEndsAt: date(fd.get("trialEndsAt")), validTill: date(fd.get("validTill")),
-    contactEmail: String(fd.get("contactEmail") ?? "") || null, contactPhone: String(fd.get("contactPhone") ?? "") || null, notes: String(fd.get("notes") ?? "") || null,
-  }).where(eq(tenants.id, id));
-  await audit({ id: u.id, tenantId: null }, "tenant-update", "tenants", id, `${status} ${fd.get("validTill") ?? ""}`);
-  go(`/admin/tenants/${id}`, "ok", "Saved.");
+  const path = `/admin/tenants/${id}`;
+  try {
+    await updateCompany(getDb(), id, {
+      name: String(fd.get("name") ?? ""), status: String(fd.get("status") ?? ""), trialEndsAt: date(fd.get("trialEndsAt")), validTill: date(fd.get("validTill")),
+      contactEmail: String(fd.get("contactEmail") ?? ""), contactPhone: String(fd.get("contactPhone") ?? ""), notes: String(fd.get("notes") ?? ""),
+    });
+  } catch (e) {
+    go(path, "err", (e as Error).message);
+  }
+  await audit({ id: u.id, tenantId: null }, "tenant-update", "tenants", id, `${fd.get("name")} ${fd.get("status")} ${fd.get("validTill") ?? ""}`);
+  go(path, "ok", "Company details saved.");
+}
+
+export async function archiveTenantAction(id: number) {
+  const u = await requireSuperAdmin();
+  let name = "";
+  try { name = await archiveCompany(getDb(), id); } catch (e) { go(`/admin/tenants/${id}`, "err", (e as Error).message); }
+  await audit({ id: u.id, tenantId: null }, "tenant-archive", "tenants", id, name);
+  go("/admin/companies?view=archived", "ok", `${name} archived. Nobody there can sign in. Restore it or delete it for ever from here.`);
+}
+
+export async function restoreTenantAction(id: number) {
+  const u = await requireSuperAdmin();
+  let name = "";
+  try { name = await restoreCompany(getDb(), id); } catch (e) { go("/admin/companies?view=archived", "err", (e as Error).message); }
+  await audit({ id: u.id, tenantId: null }, "tenant-restore", "tenants", id, name);
+  go(`/admin/tenants/${id}`, "ok", `${name} restored. Its users can sign in again.`);
+}
+
+export async function deleteTenantAction(id: number, fd: FormData) {
+  const u = await requireSuperAdmin();
+  let name = "";
+  try { name = await deleteCompanyForever(getDb(), id, String(fd.get("confirmName") ?? "")); } catch (e) { go(`/admin/tenants/${id}?tab=danger`, "err", (e as Error).message); }
+  await audit({ id: u.id, tenantId: null }, "tenant-delete", "tenants", id, name);
+  go("/admin/companies?view=archived", "ok", `${name} and all its records were deleted for ever.`);
 }
 
 export async function updateBugAction(id: number, fd: FormData) {
@@ -64,7 +92,7 @@ export async function replyBugAction(id: number, fd: FormData) {
   } catch (e) {
     go(`/admin/bugs/${id}`, "err", (e as Error).message);
   }
-  go(`/admin/bugs/${id}`, "ok", "Reply sent. The company's Super Admin is told in the app and by email.");
+  go(`/admin/bugs/${id}`, "ok", "Reply sent. The company's Owner or Admins is told in the app and by email.");
 }
 
 export async function chatAction(tenantId: number, fd: FormData) {
@@ -90,7 +118,7 @@ export async function noticeAction(fd: FormData) {
     go("/admin/notices", "err", (e as Error).message);
   }
   await audit({ id: u.id, tenantId: null }, "notice-send", "developer_notices", undefined, `${n} companies: ${String(fd.get("title"))}`);
-  go("/admin/notices", "ok", `Notice sent to the Super Admins of ${n} ${n === 1 ? "company" : "companies"}, in the app and by email.`);
+  go("/admin/notices", "ok", `Notice sent to the admins of ${n} ${n === 1 ? "company" : "companies"}, in the app and by email.`);
 }
 
 export async function readAllAction() {
@@ -99,7 +127,7 @@ export async function readAllAction() {
   go("/admin/notifications", "ok", "All marked read.");
 }
 
-/** Adds someone to the Developer Admin team. They confirm their email with a code at the first sign-in. */
+/** Adds someone to the Super Admin team. They confirm their email with a code at the first sign-in. */
 export async function addTeamAction(fd: FormData) {
   const u = await requireSuperAdmin();
   const email = String(fd.get("email") ?? "").trim().toLowerCase();

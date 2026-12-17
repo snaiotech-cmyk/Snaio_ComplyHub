@@ -57,14 +57,14 @@ export const PRICE_UNITS: { value: PriceUnit; label: string }[] = [
 export interface PriceBand { from: number; to: number | null; monthly: number; yearly: number }
 
 /**
- * What a licence allows. Logins are counted by kind: admin logins (Super Admin, head office HR, viewer),
+ * What a licence allows. Logins are counted by kind: admin logins (Owner, Admins, head office HR, viewer),
  * Site HR logins and Division Manager logins.
  */
 export interface Limits { users?: number | null; siteHrs?: number | null; divisionManagers?: number | null; sites?: number | null; employees?: number | null }
 export type LimitKey = keyof Limits;
 export const LIMIT_KEYS: LimitKey[] = ["users", "siteHrs", "divisionManagers", "sites", "employees"];
 export const LIMIT_LABELS: Record<LimitKey, string> = {
-  users: "Admin logins (Super Admin, head office HR, viewer)", siteHrs: "Site HR logins", divisionManagers: "Division Manager logins", sites: "Sites", employees: "Active employees",
+  users: "Admin logins (Owner, Admins, head office HR, viewer)", siteHrs: "Site HR logins", divisionManagers: "Division Manager logins", sites: "Sites", employees: "Active employees",
 };
 /** The same, for sentences ("allows 3 Site HR logins"). */
 export const LIMIT_WORDS: Record<LimitKey, string> = { users: "admin logins", siteHrs: "Site HR logins", divisionManagers: "Division Manager logins", sites: "sites", employees: "active employees" };
@@ -110,7 +110,7 @@ const zero = { monthly: 0, yearly: 0 };
 
 /**
  * Built-in plans, per licence. A company can buy more than one licence (limits multiply) and add-ons.
- * Prices are 0 until the Developer Admin sets them on the Plans screen.
+ * Prices are 0 until the Super Admin sets them on the Plans screen.
  */
 export const SYSTEM_PLANS: PlanDef[] = [
   { code: "basic", name: "Basic", description: "Compliance documents as PDF from one uploaded sheet. Nothing is stored.", features: BASIC,
@@ -124,7 +124,7 @@ export const SYSTEM_PLANS: PlanDef[] = [
     addonPrices: { users: zero, siteHrs: zero, divisionManagers: zero, sites: zero, employees: zero } },
 ];
 
-/** Built-in package: editable by the Developer Admin. */
+/** Built-in package: editable by the Super Admin. */
 export const SYSTEM_PACKAGES: AddonPackage[] = [
   { code: "growth-5-50", name: "Growth pack: 5 sites + 50 employees", description: "5 extra sites and 50 extra employees at 10% off the add-on prices.", items: { sites: 5, employees: 50 }, discountPct: 10, plans: ["enterprise"], active: true },
 ];
@@ -248,7 +248,7 @@ export function effectiveFeatures(plan: Pick<PlanDef, "features"> | null, t: Pic
  * Limits that apply. null = no limit.
  * 1. the plan's limits, times the licences bought (licence plans), or the priced unit = the quantity bought (banded plans);
  * 2. plus single add-ons and packages (only where there is a limit);
- * 3. then the Developer Admin's overrides for this company.
+ * 3. then the Super Admin's overrides for this company.
  */
 export function effectiveLimits(
   plan: Pick<PlanDef, "limits" | "priceUnit"> | null, t: Pick<TenantPlan, "quantity" | "limitsOverride" | "addons" | "packages">, pkgs: AddonPackage[] = [],

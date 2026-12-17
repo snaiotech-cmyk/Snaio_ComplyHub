@@ -1,5 +1,5 @@
 /**
- * The Developer Admin's view of the whole platform: licences by plan, active / unused companies, usage, trials,
+ * The Super Admin's view of the whole platform: licences by plan, active / unused companies, usage, trials,
  * renewals and revenue; payments; renewal reminders to companies.
  */
 import { and, desc, eq, gte, sql } from "drizzle-orm";
@@ -14,7 +14,7 @@ import { accessFor, getPlan, listPackages, listPlans, toPlanDef } from "./plans"
 export const UNUSED_DAYS = 30;
 const yearly = (amount: number | null, cycle: string) => (amount == null ? 0 : cycle === "monthly" ? amount * 12 : amount);
 
-/** Everything on the Developer Admin dashboard. */
+/** Everything on the Super Admin dashboard. */
 export async function platformStats(db: DB, now = today()) {
   const rows = (await db.execute(sql`
     select t.*,
@@ -22,7 +22,7 @@ export async function platformStats(db: DB, now = today()) {
       (select count(*) from users u where u.tenant_id = t.id and u.active)::int as users,
       (select count(*) from sites s where s.tenant_id = t.id and s.status <> 'Inactive')::int as sites,
       (select max(u.last_login_at) from users u where u.tenant_id = t.id) as last_login
-    from tenants t where t.status <> 'platform' order by t.id`)) as unknown as Record<string, unknown>[];
+    from tenants t where t.status <> 'platform' and t.archived_at is null order by t.id`)) as unknown as Record<string, unknown>[];
   const plans = (await listPlans(db)).map(toPlanDef);
   const pkgs = await listPackages(db);
   const planName = new Map(plans.map((p) => [p.code, p.name]));
@@ -96,10 +96,10 @@ export async function listPayments(db: DB, tenantId?: number) {
 
 /**
  * Renewal reminders: a company whose free month or licence ends within 7 days (or 1 day) hears it once for each
- * of those days; the Developer Admin team gets one note a day listing them. Safe to run many times.
+ * of those days; the Super Admin team gets one note a day listing them. Safe to run many times.
  */
 export async function renewalReminders(db: DB, now = today()) {
-  const list = await db.select().from(tenants).where(sql`${tenants.status} in ('trial', 'active')`);
+  const list = await db.select().from(tenants).where(sql`${tenants.status} in ('trial', 'active') and ${tenants.archivedAt} is null`);
   const due: string[] = [];
   for (const t of list) {
     const end = t.status === "trial" ? t.trialEndsAt : t.validTill;
@@ -119,13 +119,13 @@ export async function renewalReminders(db: DB, now = today()) {
   return due.length;
 }
 
-/** The platform's activity log (Developer Admin actions and sign-ins). */
+/** The platform's activity log (Super Admin actions and sign-ins). */
 export async function platformActivity(db: DB, limit = 300) {
   return db.select({ a: auditLog, email: users.email, company: tenants.name }).from(auditLog).leftJoin(users, eq(users.id, auditLog.userId)).leftJoin(tenants, eq(tenants.id, auditLog.tenantId))
     .orderBy(desc(auditLog.id)).limit(limit);
 }
 
-/** The Developer Admin team. */
+/** The Super Admin team. */
 export async function listTeam(db: DB) {
   return db.select().from(users).where(and(eq(users.role, "superadmin"))).orderBy(users.name);
 }

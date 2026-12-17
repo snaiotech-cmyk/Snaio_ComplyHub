@@ -6,7 +6,7 @@ import { requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { attendance, employees, periods, placements, sites } from "@/lib/db/schema";
 import { inr, monthLabel } from "@/lib/format";
-import { canApprove } from "@/lib/roles";
+import { canApprove, isCompanyAdmin } from "@/lib/roles";
 import { PERIOD_FLOW } from "@/lib/services/monthly";
 import { duesSummary, payrollRows } from "@/lib/services/outputs";
 import { periodStatusAction, runPayrollAction } from "../actions";
@@ -55,12 +55,12 @@ export default async function PeriodPage({ params, searchParams }: { params: Pro
             ) : null}
             {p.status === "Payroll Processed" && mayApprove ? <form action={periodStatusAction.bind(null, p.id, "approve")}><button className="btn ok">Approve payroll</button></form> : null}
             {p.status === "Approved" && mayApprove ? <form action={periodStatusAction.bind(null, p.id, "lock")}><button className="btn ok">Lock month</button></form> : null}
-            {p.status === "Payroll Processed" && !mayApprove ? <span className="muted">Payroll is done. Your Super Admin approves and locks the month.</span> : null}
+            {p.status === "Payroll Processed" && !mayApprove ? <span className="muted">Payroll is done. Your admin approves and locks the month.</span> : null}
             {p.status === "Open" ? <span className="muted">Upload this month&apos;s attendance from the Monthly run page.</span> : null}
           </div>
-          {["Payroll Processed", "Approved", "Locked"].includes(p.status) && u.role === "owner" ? (
+          {["Payroll Processed", "Approved", "Locked"].includes(p.status) && isCompanyAdmin(u.role) ? (
             <form action={periodStatusAction.bind(null, p.id, "reopen")} className="btnrow">
-              <input type="text" name="reason" placeholder="Reason to reopen (Super Admin only)" style={{ maxWidth: 360 }} required minLength={5} />
+              <input type="text" name="reason" placeholder="Reason to reopen (admins only)" style={{ maxWidth: 360 }} required minLength={5} />
               <button className="btn danger small">Reopen month</button>
             </form>
           ) : null}

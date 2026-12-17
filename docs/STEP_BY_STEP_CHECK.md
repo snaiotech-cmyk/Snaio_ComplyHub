@@ -201,7 +201,7 @@ On **Registers and files**, with the December sites selected:
 - [ ] Set the scale-test company to **suspended**, or set its trial end date in the past. Signed in to it, a banner shows and saving anything is refused (read-only). Set it back to *active* afterwards.
 - [ ] **Central masters**: open Minimum wages, edit a row and save. Then **Publish**: it first shows how many rows change in each company, then publishes.
 - [ ] In the demo company, a minimum wage row you edited yourself is **kept** after a publish.
-- [ ] There is no client login. Only owner, HR, viewer and Super Admin exist.
+- [ ] There is no client login. Only Owner, Admin, HR, viewer and Super Admin exist.
 
 ### 15b. Plans and features ([docs/PLANS.md](PLANS.md))
 - [ ] Super Admin > **Plans** lists Basic, Standard, Professional and Enterprise. Open Enterprise: features, limits and the 4 employee bands.

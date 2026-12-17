@@ -4,12 +4,13 @@ import { PageHead } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { listNotifications, markRead } from "@/lib/services/notify";
+import { isCompanyAdmin } from "@/lib/roles";
 
 export const metadata = { title: "Notifications" };
 
 export default async function Notifications() {
   const u = await requireUser();
-  if (u.role !== "owner") redirect("/dashboard");
+  if (!isCompanyAdmin(u.role)) redirect("/dashboard");
   const db = getDb();
   const rows = await listNotifications(db, u.tenantId, 200);
   // opening the list reads them; they stay marked "new" on this view

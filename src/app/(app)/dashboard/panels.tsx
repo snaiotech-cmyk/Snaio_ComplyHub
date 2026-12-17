@@ -1,5 +1,6 @@
 /** Dashboard tabs: HRMS strategy, employees, statutory, licence, alerts, site comparison, and the Site HR home. */
 import Link from "next/link";
+import { Icon } from "@/components/icons";
 import { HBarList, Lines, PairBars, Pie, UsageBar } from "@/components/charts";
 import { Badge, Kpi } from "@/components/ui";
 import { dmy, inr, int, monthLabel } from "@/lib/format";
@@ -180,11 +181,11 @@ export function SiteHrHome({ d, p, alerts }: { d: Dash; p: People; alerts: Alert
   return (
     <>
       <div className="bigbtns no-print">
-        <Link className="bigbtn" href="/dashboard"><span className="ico">🏠</span>Home<span className="hint">What to do today</span></Link>
-        <Link className="bigbtn" href="/r/employees"><span className="ico">👤</span>Employees<span className="hint">View and add workers</span></Link>
-        <Link className="bigbtn" href="/attendance"><span className="ico">📅</span>Attendance<span className="hint">Mark today</span></Link>
-        <Link className="bigbtn" href="/run-month"><span className="ico">▶️</span>Run month<span className="hint">One button at month end</span></Link>
-        <Link className="bigbtn" href="/documents"><span className="ico">📄</span>Documents<span className="hint">Registers and slips</span></Link>
+        <Link className="bigbtn" href="/dashboard"><span className="ico"><Icon name="home" size={24} /></span>Home<span className="hint">What to do today</span></Link>
+        <Link className="bigbtn" href="/r/employees"><span className="ico"><Icon name="users" size={24} /></span>Employees<span className="hint">View and add workers</span></Link>
+        <Link className="bigbtn" href="/attendance"><span className="ico"><Icon name="calendar" size={24} /></span>Attendance<span className="hint">Mark today</span></Link>
+        <Link className="bigbtn" href="/run-month"><span className="ico"><Icon name="play" size={24} /></span>Run month<span className="hint">One button at month end</span></Link>
+        <Link className="bigbtn" href="/documents"><span className="ico"><Icon name="file" size={24} /></span>Documents<span className="hint">Registers and slips</span></Link>
       </div>
       <div className="grid g4">
         <Kpi tone={1} label="Workers at your sites" value={int(p.total)} sub={`${d.sites.length} site${d.sites.length === 1 ? "" : "s"}`} />

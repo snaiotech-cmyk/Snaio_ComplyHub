@@ -1,7 +1,7 @@
 /**
- * The acts library. The Developer Admin keeps a central library in the platform tenant (seeded with the Tamil
- * Nadu starting set). A company gets the starting set the first time it opens Statutory; acts the Developer Admin
- * adds later are offered, and the company's Super Admin chooses to add them or not. The Developer Admin can also
+ * The acts library. The Super Admin keeps a central library in the platform tenant (seeded with the Tamil
+ * Nadu starting set). A company gets the starting set the first time it opens Statutory; acts the Super Admin
+ * adds later are offered, and the company's Owner or Admins chooses to add them or not. The Super Admin can also
  * assign an act to chosen companies directly. Changes to a central act reach the company copies the company has
  * not changed ("Publish changes"), the same way as the central masters.
  */
@@ -189,7 +189,7 @@ export async function saveActDoc(db: DB, tenantId: number, actId: number, id: nu
   return row.id;
 }
 
-/** Deletes an act the company (or the Developer Admin) made, or switches off one that came from the central library. */
+/** Deletes an act the company (or the Super Admin) made, or switches off one that came from the central library. */
 export async function removeAct(db: DB, tenantId: number, id: number) {
   const [a] = await db.select().from(acts).where(and(eq(acts.tenantId, tenantId), eq(acts.id, id)));
   if (!a) throw new UserError("Act not found.");
@@ -219,7 +219,7 @@ export async function centralOffers(db: DB, tenantId: number) {
   return { offered: withDocs.filter((x) => x.choice !== "declined" && x.choice !== "added"), declined: withDocs.filter((x) => x.choice === "declined" || x.choice === "added") };
 }
 
-/** The company's Super Admin adds a central act ("added") or says not now ("declined"). */
+/** The company's Owner or Admins adds a central act ("added") or says not now ("declined"). */
 export async function chooseCentralAct(db: DB, tenantId: number, centralActId: number, choice: "added" | "declined", by: number) {
   const platformId = await ensureLibrary(db);
   const [central] = await db.select().from(acts).where(and(eq(acts.tenantId, platformId), eq(acts.id, centralActId), eq(acts.active, true)));
@@ -230,7 +230,7 @@ export async function chooseCentralAct(db: DB, tenantId: number, centralActId: n
   return null;
 }
 
-/** Developer Admin: tells companies a central act is available (once per company); they choose to add it. */
+/** Super Admin: tells companies a central act is available (once per company); they choose to add it. */
 export async function offerAct(db: DB, centralActId: number, tenantIds?: number[]) {
   const platformId = await ensureLibrary(db);
   const [a] = await db.select().from(acts).where(and(eq(acts.tenantId, platformId), eq(acts.id, centralActId)));
@@ -247,7 +247,7 @@ export async function offerAct(db: DB, centralActId: number, tenantIds?: number[
   return sent;
 }
 
-/** Developer Admin: adds a central act straight into chosen companies and tells them. */
+/** Super Admin: adds a central act straight into chosen companies and tells them. */
 export async function assignAct(db: DB, centralActId: number, tenantIds: number[], by: number) {
   const platformId = await ensureLibrary(db);
   const [a] = await db.select().from(acts).where(and(eq(acts.tenantId, platformId), eq(acts.id, centralActId)));
@@ -262,7 +262,7 @@ export async function assignAct(db: DB, centralActId: number, tenantIds: number[
 }
 
 /**
- * Developer Admin: pushes changes of central acts and documents to company copies the company has not changed,
+ * Super Admin: pushes changes of central acts and documents to company copies the company has not changed,
  * adds new documents of acts the company has, and switches off copies of documents removed centrally.
  */
 export async function publishActs(db: DB) {
@@ -300,7 +300,7 @@ export async function publishActs(db: DB) {
   return out;
 }
 
-/** Developer Admin: how many companies have each central act, and how many were offered it. */
+/** Super Admin: how many companies have each central act, and how many were offered it. */
 export async function centralUptake(db: DB) {
   const platformId = await ensureLibrary(db);
   const rows = await db.select({ centralActId: actChoices.centralActId, choice: actChoices.choice, n: sql<number>`count(*)::int` }).from(actChoices).groupBy(actChoices.centralActId, actChoices.choice);

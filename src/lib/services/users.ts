@@ -2,7 +2,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import type { DB } from "@/lib/db";
 import { divisions, divisionSites, employees, sessions, sites, users, userSites } from "@/lib/db/schema";
 import { countsAsLogin, limitForRole } from "@/lib/plans";
-import { canManageUser, creatableRoles, type CompanyRole } from "@/lib/roles";
+import { canManageUser, creatableRoles, type CompanyRole, isCompanyAdmin } from "@/lib/roles";
 import { assertLimit } from "./plans";
 import { UserError } from "./monthly";
 
@@ -29,7 +29,7 @@ async function sitesOf(db: DB, tenantId: number, rows: { id: number; role: strin
 }
 
 /**
- * The users an actor sees: the Super Admin and head office see everyone, a Division Manager sees themself
+ * The users an actor sees: the Owner, Admins and head office see everyone, a Division Manager sees themself
  * and the Site HRs of their sites, a Site HR sees only themself.
  */
 export async function listUsers(db: DB, a: Actor): Promise<UserRow[]> {
@@ -132,7 +132,7 @@ export async function setUserScope(db: DB, a: Actor, id: number, s: { siteIds?: 
       await tx.insert(userSites).values(want.map((x) => ({ tenantId: a.tenantId, userId: id, siteId: x })));
     });
   } else if (t.role === "division") {
-    if (a.role !== "owner") throw new UserError("Only the Super Admin changes a manager's division.");
+    if (!isCompanyAdmin(a.role)) throw new UserError("Only the Owner or an Admin changes a manager's division.");
     await db.update(users).set({ divisionId: await cleanDivision(db, a.tenantId, s.divisionId ?? null) }).where(eq(users.id, id));
   } else throw new UserError("This user sees every site; there is nothing to assign.");
   await db.delete(sessions).where(eq(sessions.userId, id));
@@ -182,4 +182,23 @@ export async function deleteDivision(db: DB, tenantId: number, id: number) {
   const [m] = await db.select({ id: users.id }).from(users).where(and(eq(users.tenantId, tenantId), eq(users.divisionId, id)));
   if (m) throw new UserError("A Division Manager still looks after this division. Move them first.");
   await db.delete(divisions).where(and(eq(divisions.tenantId, tenantId), eq(divisions.id, id)));
+}
+
+// ---------------------------------------------------------------- ownership
+
+/**
+ * The Owner hands the company over to one of its active Admins: they become the Owner and the old Owner becomes
+ * an Admin. Both sign in again.
+ */
+export async function transferOwnership(db: DB, a: Actor, toId: number) {
+  if (a.role !== "owner") throw new UserError("Only the Owner can hand over ownership.");
+  const [t] = await db.select().from(users).where(and(eq(users.tenantId, a.tenantId), eq(users.id, toId)));
+  if (!t || t.id === a.id) throw new UserError("Pick one of your Admins.");
+  if (t.role !== "admin" || !t.active) throw new UserError("Ownership goes to an active Admin. Add them as an Admin first.");
+  await db.transaction(async (tx) => {
+    await tx.update(users).set({ role: "admin" }).where(eq(users.id, a.id));
+    await tx.update(users).set({ role: "owner" }).where(eq(users.id, t.id));
+    await tx.delete(sessions).where(inArray(sessions.userId, [a.id, t.id]));
+  });
+  return t.email;
 }

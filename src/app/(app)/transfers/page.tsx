@@ -23,7 +23,7 @@ async function requestAction(fd: FormData) {
       reason: String(fd.get("reason") ?? ""), designation: String(fd.get("designation") ?? ""),
     });
     await audit(u, "transfer-request", "transfers", t.id, `placement ${t.placementId} to site ${t.toSiteId} from ${t.effectiveDate}`);
-    msg = "Transfer asked for. It waits for approval by your Super Admin, head office HR or Division Manager.";
+    msg = "Transfer asked for. It waits for approval by your admin, head office HR or Division Manager.";
   } catch (e) { back("err", errOf(e)); return; }
   revalidatePath("/transfers");
   back("ok", msg);

@@ -41,7 +41,7 @@ async function getSite(db: DB, tenantId: number, siteId: number) {
 async function assertMonthOpen(db: DB, tenantId: number, siteId: number, y: number, m: number) {
   const [p] = await db.select({ status: periods.status }).from(periods)
     .where(and(eq(periods.tenantId, tenantId), eq(periods.siteId, siteId), eq(periods.year, y), eq(periods.month, m)));
-  if (p && CLOSED.includes(p.status)) throw new UserError(`This month is ${p.status} for the site. Ask your Super Admin to reopen it before changing attendance.`);
+  if (p && CLOSED.includes(p.status)) throw new UserError(`This month is ${p.status} for the site. Ask your admin to reopen it before changing attendance.`);
 }
 
 /** Workers placed at the site on a given day, with the day's mark if there is one. */
@@ -218,7 +218,7 @@ export async function runMonth(db: DB, tenantId: number, y: number, m: number, s
         roll.notMarked && roll.workers ? `${roll.notMarked} worker(s) have no daily marks and keep their uploaded attendance` : "",
       ].filter(Boolean);
       out.push({ siteId: s.id, siteName: s.siteName, periodId: roll.periodId, ok: true,
-        message: `Payroll done for ${r.workers} workers. Net pay Rs ${r.net.toLocaleString("en-IN")}.${notes.length ? " Note: " + notes.join("; ") + "." : ""} Your Super Admin approves and locks the month.` });
+        message: `Payroll done for ${r.workers} workers. Net pay Rs ${r.net.toLocaleString("en-IN")}.${notes.length ? " Note: " + notes.join("; ") + "." : ""} Your admin approves and locks the month.` });
     } catch (e) {
       out.push({ siteId: s.id, siteName: s.siteName, periodId: null, ok: false, message: e instanceof Error ? e.message : String(e) });
     }

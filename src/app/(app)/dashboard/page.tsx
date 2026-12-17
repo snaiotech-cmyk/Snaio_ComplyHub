@@ -23,11 +23,11 @@ export default async function Dashboard({ searchParams }: { searchParams: SP }) 
   const sp = await searchParams;
   const u = await requireUser();
   // Basic plan: no stored payroll data, so Quick Generate is the home page
-  if (!hasFeature(u, "masters")) redirect(hasFeature(u, "quick") ? "/quick" : "/settings/licence");
+  if (!hasFeature(u, "masters")) redirect(hasFeature(u, "quick") ? "/quick" : u.role === "owner" ? "/settings/licence" : "/settings/account");
   const db = getDb();
   const today = todayIso();
   const companyView = !isScopedRole(u.role);
-  const tabs = TABS.filter((t) => t.key !== "licence" || u.role === "owner" || u.role === "hr");
+  const tabs = TABS.filter((t) => t.key !== "licence" || u.role === "owner");
   const tab = u.role === "sitehr" ? "site" : (tabs.find((t) => t.key === one(sp.tab))?.key ?? "overview");
 
   const d = await dashboard(db, u.tenantId, u.siteIds);

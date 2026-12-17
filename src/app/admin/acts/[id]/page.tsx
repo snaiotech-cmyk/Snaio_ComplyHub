@@ -22,7 +22,7 @@ export default async function CentralAct({ params, searchParams }: { params: Pro
   if (!r) notFound();
   const { act, docs } = r;
   const cos = await db.select({ id: tenants.id, name: tenants.name, has: sql<boolean>`exists (select 1 from ${acts} a where a.tenant_id = ${tenants.id} and a.central_id = ${act.id} and a.active)` })
-    .from(tenants).where(sql`${tenants.status} <> 'platform'`).orderBy(tenants.name);
+    .from(tenants).where(sql`${tenants.status} <> 'platform' and ${tenants.archivedAt} is null`).orderBy(tenants.name);
   const picker = (
     <div className="checks">{cos.map((c) => <label key={c.id} className="check"><input type="checkbox" name="tenant" value={c.id} disabled={c.has} /> {c.name}{c.has ? <span className="small muted"> (has it)</span> : null}</label>)}</div>
   );
@@ -37,7 +37,7 @@ export default async function CentralAct({ params, searchParams }: { params: Pro
       <div className="grid g2">
         <div className="card">
           <h3>Offer to companies</h3>
-          <p className="small muted">Their Super Admins get a notification and an email, and choose Add or Not now on their Statutory page.</p>
+          <p className="small muted">Their admins get a notification and an email, and choose Add or Not now on their Statutory page.</p>
           <form action={offerActAction.bind(null, act.id)}>
             <p><label><input type="radio" name="to" value="all" defaultChecked /> Every company</label>{" "}
               <label style={{ marginLeft: 16 }}><input type="radio" name="to" value="chosen" /> Only the ticked companies</label></p>
@@ -47,7 +47,7 @@ export default async function CentralAct({ params, searchParams }: { params: Pro
         </div>
         <div className="card">
           <h3>Add it for companies</h3>
-          <p className="small muted">Adds the act and its documents straight away to the ticked companies, and tells their Super Admins.</p>
+          <p className="small muted">Adds the act and its documents straight away to the ticked companies, and tells their admins.</p>
           <form action={assignActAction.bind(null, act.id)}>{picker}<div className="btnrow"><button className="btn secondary">Add to ticked companies</button></div></form>
         </div>
       </div>

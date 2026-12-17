@@ -73,7 +73,7 @@ export default async function RunMonthPage({ searchParams }: { searchParams: SP 
         </form>
       ) : null}
       <p className="small muted" style={{ marginTop: 12 }}>
-        {canApprove(u.role) ? "After the run, check the figures and approve each site's month on the Monthly run page." : "After the run, your Super Admin or Division Manager approves and locks the month."}
+        {canApprove(u.role) ? "After the run, check the figures and approve each site's month on the Monthly run page." : "After the run, your admin or Division Manager approves and locks the month."}
         {" "}Then download the registers from <Link href={`/documents?ym=${ym}`}>Documents</Link>.
       </p>
     </>

@@ -1,6 +1,6 @@
 /**
  * Email. Every email is written to email_outbox with what happened to it.
- * The SMTP server comes from Developer Admin > Email settings (saved in platform_settings, password encrypted).
+ * The SMTP server comes from Super Admin > Email settings (saved in platform_settings, password encrypted).
  * When nothing is saved there, the server settings SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS and MAIL_FROM are used.
  * With neither, nothing is sent and the outbox row says "not-configured", so a local copy works without a mail server.
  */

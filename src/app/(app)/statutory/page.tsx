@@ -4,7 +4,7 @@ import { KIND_SHORT, VerifiedBadge } from "@/components/statutory";
 import { Badge, Flash, Kpi, one, PageHead, type SP } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { canManageMasters } from "@/lib/roles";
+import { canManageMasters, isCompanyAdmin } from "@/lib/roles";
 import { centralOffers, ensureCompanyActs, listActs, listGenerated, statutoryCounts } from "@/lib/services/statutory";
 import { chooseActAction } from "./actions";
 
@@ -20,7 +20,7 @@ export default async function Statutory({ searchParams }: { searchParams: SP }) 
     listGenerated(db, u.tenantId, { scopeSites: u.siteIds, userId: u.id, limit: 8 }),
   ]);
   const manage = canManageMasters(u.role);
-  const owner = u.role === "owner";
+  const owner = isCompanyAdmin(u.role);
   const states = [...new Set(list.map((x) => x.act.stateName))];
   return (
     <>
@@ -37,7 +37,7 @@ export default async function Statutory({ searchParams }: { searchParams: SP }) 
       {offers.offered.length ? (
         <div className="card" id="offers" style={{ marginTop: 14, borderColor: "#f59e0b" }}>
           <h3>New acts from the ComplyHub team</h3>
-          <p className="small muted">{owner ? "Add an act if it applies to your company; it brings its documents with it. \"Not now\" hides it here; you can add it later." : "Your Super Admin decides whether to add these."}</p>
+          <p className="small muted">{owner ? "Add an act if it applies to your company; it brings its documents with it. \"Not now\" hides it here; you can add it later." : "Your admin decides whether to add these."}</p>
           <table className="data"><tbody>{offers.offered.map((o) => (
             <tr key={o.act.id}>
               <td><b>{o.act.shortName || o.act.name}</b> <span className="small muted">({o.act.stateName}, {o.docs} documents)</span><div className="small">{o.act.name}</div><div className="small muted">{o.act.covers}</div></td>

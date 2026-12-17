@@ -4,15 +4,18 @@
 
 | Role | Sees | Can do |
 | --- | --- | --- |
-| Super Admin (Director / MD) | Every site | Everything: masters (minimum wages, clients, salary templates), users, divisions, site colours, approve, lock and reopen months |
+| Owner (Director / MD, one per company) | Every site | Everything an Admin does, plus the **Licence** and payments, adding or switching off Admins, and handing over ownership (*Settings > Users > Hand over ownership*) |
+| Admin | Every site | Everything else: masters (minimum wages, clients, salary templates), users (except Admins), divisions, site colours, approve, lock and reopen months, notifications and chat with the ComplyHub team |
 | Head office HR | Every site | Day-to-day work: masters, people, attendance, payroll, approve, lock, registers. Cannot add users |
 | Division Manager (Enterprise) | The sites of their division | Their sites' people, months, documents; approve and lock months; add, switch off and move Site HRs of their sites; site colours |
-| Site HR (Professional, Enterprise) | Their own sites | Five big buttons: **Home, Employees, Attendance, Run month, Documents**, plus Transfers, New joining and My account. Marks daily attendance and runs the month; the Super Admin or Division Manager approves and locks |
+| Site HR (Professional, Enterprise) | Their own sites | Five big buttons: **Home, Employees, Attendance, Run month, Documents**, plus Transfers, New joining and My account. Marks daily attendance and runs the month; an admin or Division Manager approves and locks |
 | Viewer | Every site | Look and download only |
 | Employee (Enterprise, portal) | Only themself | Their own portal at */me*: check in and out, this month's attendance, payslips of approved months, leave balance, their details and tax declaration. Never sees the company app |
 
 - **Email is the login** and is unique across the whole application.
-- Someone above can switch off anyone below. Nobody can switch themself off.
+- Someone above can switch off anyone below. Nobody can switch themself off, and nobody can switch off the Owner.
+- The ComplyHub team's own login is the **Super Admin**: it runs the whole product (every company, plan and setting) and is not part of any company.
+- **Finding a screen:** press **Ctrl K** (or the Search box at the top of the menu) and type part of its name, for example *PF* or *attendance*. Menu sections fold away; the one you are in stays open.
 - A Site HR who has one site is always inside it. Data from other sites (lists, uploads, months, documents, dashboard) is never shown to them, even if a link asks for it.
 - **Divisions** (*Settings > Users > Divisions*, Enterprise): group sites by state or any mix. A site is in one division at most. Then add the Division Manager on the Users page and pick the division.
 - If the plan goes back below Professional, Site HR and Division Manager logins see a page saying their plan has no site logins; nothing is deleted.
@@ -123,7 +126,7 @@ Need more? Buy another licence of your plan (every limit doubles), add-ons one a
 
 The dashboard depends on your role:
 
-- **Super Admin and head office HR**: tabs for *Overview* (tasks, site-wise headcount, trend), *HRMS strategy*
+- **Owner, Admins and head office HR**: tabs for *Overview* (tasks, site-wise headcount, trend), *HRMS strategy*
   (headcount trend, joiners and leavers, attrition, payroll and employer cost, cost-to-company split, cost per site),
   *Employees* (by site, state, skill, gender and age; missing UAN / ESI / bank / Aadhaar / PAN; client contracts ending),
   *Statutory* (the month's PF, ESI, PT, LWF and TDS dues, filings done and pending, documents generated), *Licence*
@@ -153,7 +156,7 @@ Labour Welfare Fund). **Every act and form number starts "not verified"** until 
   register can be made from a template: tick the columns (employee, attendance, wages, deductions, blank signature
   column), set their order, and choose one page per site-month and a totals row. Documents with special calculations
   still need the ComplyHub team.
-- When the ComplyHub team adds an act, your Super Admin gets a notification and email, and chooses **Add** or
+- When the ComplyHub team adds an act, your admin gets a notification and email, and chooses **Add** or
   **Not now** at the top of the Statutory page.
 - Site HR and Division Managers see the acts and documents and generate them for their own sites; their history shows
   their sites only.
@@ -162,7 +165,7 @@ Labour Welfare Fund). **Every act and form number starts "not verified"** until 
 
 *Report a bug*: say which screen, the priority (High: work stopped or numbers wrong; Medium: something fails but
 there is a way round; Low: looks or wording), the steps, what you expected and what happened. Open a bug to read the
-ComplyHub team's replies and answer them. When the team fixes or closes it, your Super Admin gets a notification and an
+ComplyHub team's replies and answer them. When the team fixes or closes it, your admin gets a notification and an
 email. Replying to a closed bug opens it again.
 
 ## Signing in, first time and forgotten password
@@ -171,12 +174,12 @@ Your email is your login. The first time a new user signs in, ComplyHub emails a
 after that it is email and password only. Forgot the password? *Forgot password?* on the sign-in page emails a code to
 set a new one (this also signs you out everywhere else). A code works for 10 minutes; ask for a new one if it expires.
 
-## Notifications and Chat with us (Super Admin)
+## Notifications and Chat with us (Owner and Admins)
 
 The bell at the top shows new notifications: notices from the ComplyHub team, replies on your bugs, chat messages and
 licence reminders (7 days and 1 day before the end). The same also come by email. *Chat with us* is a direct
 conversation with the ComplyHub team; you can attach a PDF, picture, Excel, Word, CSV or text file up to 5 MB.
-Only Super Admins see these two pages.
+Only the Owner and Admins see these two pages.
 
 ## Install on a phone
 

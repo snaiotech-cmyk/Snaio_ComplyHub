@@ -45,7 +45,7 @@ export default async function EmailSettings({ searchParams }: { searchParams: SP
               placeholder={st.source === "screen" && st.passSaved && !st.passUnreadable ? "Saved. Leave blank to keep it" : "Mailbox or app password"} /></div>
             <div className="field"><label>From address</label><input name="from" type="text" required defaultValue={c?.from ?? ""} placeholder={`${PRODUCT} <no-reply@yourdomain.com>`} /></div>
             <div className="field"><label>Developer email (optional)</label><input name="developerEmail" type="text" defaultValue={c?.developerEmail ?? ""} placeholder="support@yourdomain.com" />
-              <div className="small muted">Bug reports, chats and renewals are emailed here. Separate several with commas. Blank = every Developer Admin.</div></div>
+              <div className="small muted">Bug reports, chats and renewals are emailed here. Separate several with commas. Blank = every Super Admin.</div></div>
           </div>
           <p className="small muted">The password is stored encrypted and is never shown again.</p>
           <div className="btnrow"><button className="btn">Save settings</button></div>

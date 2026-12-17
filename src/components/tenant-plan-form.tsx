@@ -1,6 +1,6 @@
 "use client";
 /**
- * Developer Admin: a company's plan. Picking a plan fills in its features, limits, add-ons and price at once
+ * Super Admin: a company's plan. Picking a plan fills in its features, limits, add-ons and price at once
  * (before saving), so what the company will get is visible while choosing.
  */
 import { useMemo, useState } from "react";

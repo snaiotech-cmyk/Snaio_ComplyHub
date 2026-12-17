@@ -1,7 +1,7 @@
 "use server";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { audit, requireOwner, requireWriter } from "@/lib/auth";
+import { audit, requireCompanyAdmin, requireWriter } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { canApprove } from "@/lib/roles";
 import { assertPeriodInSites, importAttendance, openMonth, runPayroll, setPeriodStatus, UserError } from "@/lib/services/monthly";
@@ -68,10 +68,10 @@ export async function runAllPayrollAction(fd: FormData) {
 }
 
 export async function periodStatusAction(periodId: number, action: "approve" | "lock" | "reopen", fd: FormData) {
-  const u = action === "reopen" ? await requireOwner("payroll") : await requireWriter("payroll");
+  const u = action === "reopen" ? await requireCompanyAdmin("payroll") : await requireWriter("payroll");
   const path = `/monthly/${periodId}`;
   try {
-    if (action !== "reopen" && !canApprove(u.role)) throw new UserError("Your Super Admin or division manager approves and locks the month.");
+    if (action !== "reopen" && !canApprove(u.role)) throw new UserError("Your admin or division manager approves and locks the month.");
     await assertPeriodInSites(getDb(), u.tenantId, periodId, u.siteIds);
     await setPeriodStatus(getDb(), u.tenantId, periodId, action, u.name, String(fd.get("reason") ?? ""));
     await audit(u, action, "periods", periodId, String(fd.get("reason") ?? ""));

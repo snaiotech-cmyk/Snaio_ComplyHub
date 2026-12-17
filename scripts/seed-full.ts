@@ -4,7 +4,7 @@
  *   npm run db:seed-demo -- owner@demo.example 'Demo@Pass2026' sample-data
  *   npx tsx --env-file-if-exists=.env scripts/seed-full.ts owner@demo.example [data-folder]
  *
- * Adds: Developer Admin, Head office HR, Viewer, Division Manager, Site HR and employee portal logins (all with
+ * Adds: Super Admin, Head office HR, Viewer, Division Manager, Site HR and employee portal logins (all with
  * DEMO_PASSWORD below), two divisions, November 2026 payroll (approved and locked), leave balances, an exit, a salary
  * revision, joinings, accidents, maternity, 30 more workers, a Quick Generate batch, the acts library,
  * generated documents, guide tasks, checklists, bugs, chat, notices, a payment, a logo and a second company.
@@ -92,9 +92,9 @@ async function main() {
     () => has(sql`select 1 from company_logos where tenant_id = ${t}`));
 
   let devId = 0;
-  await step("Developer Admin login", async () => {
+  await step("Super Admin login", async () => {
     const [ex] = await db.select().from(s.users).where(sql`lower(${s.users.email}) = 'devadmin@demo.example'`);
-    devId = ex?.id ?? (await db.insert(s.users).values({ email: "devadmin@demo.example", name: "Developer Admin (demo)", passwordHash: hash, role: "superadmin", tenantId: null, emailVerifiedAt: new Date() }).returning())[0].id;
+    devId = ex?.id ?? (await db.insert(s.users).values({ email: "devadmin@demo.example", name: "Super Admin (demo)", passwordHash: hash, role: "superadmin", tenantId: null, emailVerifiedAt: new Date() }).returning())[0].id;
   });
 
   const divisionIds: Record<string, number> = {};
@@ -224,7 +224,7 @@ async function main() {
       await updateBug(db, b2.id, { status: "In Progress" });
     }
   }, () => has(sql`select 1 from bug_reports where tenant_id = ${t}`));
-  await step("Chat with the Developer Admin", async () => {
+  await step("Chat with the Super Admin", async () => {
     await sendChat(db, t, "company", owner.id, "Hello, can we add a second bank layout for HDFC?");
     if (devId) await sendChat(db, t, "developer", devId, "Yes. Settings > Bank layouts > Add. Send us a sample file if you need help.");
     await sendChat(db, t, "company", owner.id, "Done, thank you!");

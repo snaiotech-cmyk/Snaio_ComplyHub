@@ -6,6 +6,7 @@ import { dmy, monthLabel } from "@/lib/format";
 import { canMark, type StepState } from "@/lib/guide";
 import { guideMonths, monthGuideFor, setupState } from "@/lib/services/guide";
 import { markStepAction, unmarkStepAction } from "./actions";
+import { isCompanyAdmin } from "@/lib/roles";
 
 export const metadata = { title: "Guide map" };
 
@@ -99,7 +100,7 @@ export default async function Guide({ searchParams }: { searchParams: SP }) {
                   {canWrite && canMark(s, u.role) && s.state === "done" ? (
                     <form action={unmarkStepAction.bind(null, sel.year, sel.month, s.key)} style={{ margin: 0 }}><button className="btn secondary small">Undo</button></form>
                   ) : null}
-                  {s.ownerOnly && u.role !== "owner" && s.state !== "done" ? <span className="small muted">Only the owner can sign off.</span> : null}
+                  {s.ownerOnly && !isCompanyAdmin(u.role) && s.state !== "done" ? <span className="small muted">Only the Owner or an Admin can sign off.</span> : null}
                 </div>
               </li>
             );

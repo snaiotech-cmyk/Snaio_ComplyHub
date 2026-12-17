@@ -16,7 +16,7 @@ export default async function ActsLibrary({ searchParams }: { searchParams: SP }
   const list = await listActs(db, up.platformId, { includeInactive: true });
   return (
     <>
-      <PageHead title="Acts library" sub="The central list of acts and their documents. New companies get the starting set; an act you add later is offered to companies and their Super Admin chooses to add it, or you add it for them."
+      <PageHead title="Acts library" sub="The central list of acts and their documents. New companies get the starting set; an act you add later is offered to companies and their admin chooses to add it, or you add it for them."
         actions={<><Link className="btn" href="/admin/acts/new">Add an act</Link> <form action={publishActsAction} style={{ display: "inline" }}><button className="btn secondary">Publish changes to companies</button></form></>} />
       <Flash ok={one(sp.ok)} err={one(sp.err)} />
       <div className="table-wrap"><table className="data">

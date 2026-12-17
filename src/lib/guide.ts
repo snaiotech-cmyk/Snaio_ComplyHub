@@ -4,6 +4,7 @@
  *
  * States: done | next (the step to do now) | due (not yet late) | overdue | waiting (an earlier step is not done) | na
  */
+import { isCompanyAdmin } from "./roles";
 export type StepState = "done" | "next" | "due" | "overdue" | "waiting" | "na";
 
 export interface StepDef {
@@ -139,8 +140,8 @@ export function summary(views: StepView[]) {
 /** Can this user mark this step by hand? */
 export function canMark(step: StepDef, role: string) {
   if (step.how === "auto") return false;
-  if (step.ownerOnly) return role === "owner";
-  return role === "owner" || role === "hr";
+  if (step.ownerOnly) return isCompanyAdmin(role);
+  return isCompanyAdmin(role) || role === "hr";
 }
 
 // ---------------------------------------------------------------- setup wizard

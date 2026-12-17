@@ -8,6 +8,7 @@ import { companyProfile, tenants } from "@/lib/db/schema";
 import { removeLogo, saveLogo } from "@/lib/services/logo";
 import { parseDate } from "@/lib/services/records";
 import { loadLetterhead } from "@/lib/services/snapshot";
+import { isCompanyAdmin } from "@/lib/roles";
 
 export const metadata = { title: "Company profile" };
 
@@ -35,7 +36,7 @@ async function saveCompany(fd: FormData) {
   for (const k of ["panNo", "gstin", "tanNo"]) if (v[k]) v[k] = v[k]!.toUpperCase();
   const db = getDb();
   await db.update(companyProfile).set({ ...(v as Record<string, string>), updatedAt: new Date() }).where(eq(companyProfile.tenantId, u.tenantId));
-  if (u.role === "owner") await db.update(tenants).set({ name: v.companyName! }).where(eq(tenants.id, u.tenantId));
+  if (isCompanyAdmin(u.role)) await db.update(tenants).set({ name: v.companyName! }).where(eq(tenants.id, u.tenantId));
   await audit(u, "company-profile");
   revalidatePath("/", "layout");
   redirect(`${back(fd)}?ok=` + encodeURIComponent("Company profile saved."));

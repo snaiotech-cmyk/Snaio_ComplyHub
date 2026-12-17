@@ -1,10 +1,11 @@
 import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { Flash, one, PageHead, type SP } from "@/components/ui";
-import { audit, requireOwner, requireUser } from "@/lib/auth";
+import { audit, requireCompanyAdmin, requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { sites } from "@/lib/db/schema";
 import { deleteDivision, listDivisions, saveDivision } from "@/lib/services/users";
+import { isCompanyAdmin } from "@/lib/roles";
 
 export const metadata = { title: "Divisions" };
 const back = (k: "ok" | "err", m: string) => redirect(`/settings/divisions?${k}=${encodeURIComponent(m)}`);
@@ -12,7 +13,7 @@ const errOf = (e: unknown) => (e instanceof Error ? e.message : "Something went 
 
 async function saveAction(id: number | null, fd: FormData) {
   "use server";
-  const u = await requireOwner("divisions");
+  const u = await requireCompanyAdmin("divisions");
   let msg: string;
   try {
     const name = String(fd.get("name") ?? "");
@@ -25,7 +26,7 @@ async function saveAction(id: number | null, fd: FormData) {
 
 async function deleteAction(id: number) {
   "use server";
-  const u = await requireOwner("divisions");
+  const u = await requireCompanyAdmin("divisions");
   try {
     await deleteDivision(getDb(), u.tenantId, id);
     await audit(u, "division-delete", "divisions", id);
@@ -36,7 +37,7 @@ async function deleteAction(id: number) {
 export default async function Divisions({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
   const u = await requireUser("divisions");
-  if (u.role !== "owner") redirect("/settings/users");
+  if (!isCompanyAdmin(u.role)) redirect("/settings/users");
   const db = getDb();
   const list = await listDivisions(db, u.tenantId);
   const siteList = await db.select({ id: sites.id, code: sites.siteCode, name: sites.siteName, state: sites.stateName }).from(sites).where(eq(sites.tenantId, u.tenantId)).orderBy(sites.siteCode);

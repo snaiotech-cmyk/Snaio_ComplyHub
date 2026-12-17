@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { eq } from "drizzle-orm";
-import { SideNav, type NavGroup } from "@/components/nav";
+import { Icon } from "@/components/icons";
+import { SearchButton, SideNav, type NavGroup } from "@/components/nav";
+import { initials, UserFoot } from "@/components/user-foot";
 import { requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { companyProfile } from "@/lib/db/schema";
-import { roleAllowsPath, roleLabel } from "@/lib/roles";
+import { isCompanyAdmin, roleAllowsPath, roleLabel } from "@/lib/roles";
 import { siteForBanner } from "@/lib/site-context";
 import { unreadCount } from "@/lib/services/notify";
 import { chatUnread } from "@/lib/services/chat";
@@ -14,39 +16,44 @@ import { navBadges } from "@/lib/services/guide";
 import { logoutAction } from "../(auth)/actions";
 
 const NAV: NavGroup[] = [
-  { title: "Home", items: [{ href: "/dashboard", label: "Dashboard" }, { href: "/sites", label: "Sites (open one)" },{ href: "/guide", label: "Guide map" }, { href: "/setup", label: "Setup wizard" }, { href: "/quick", label: "Quick Generate" }] },
-  { title: "Statutory", items: [{ href: "/statutory", label: "Acts and documents" }, { href: "/statutory/history", label: "Generated documents" }] },
+  { title: "Home", items: [
+    { href: "/dashboard", label: "Dashboard", icon: "home" }, { href: "/sites", label: "Sites", icon: "pin" }, { href: "/guide", label: "Guide map", icon: "map" },
+    { href: "/setup", label: "Setup wizard", icon: "wand" }, { href: "/quick", label: "Quick Generate", icon: "bolt" },
+  ] },
   { title: "Monthly run", items: [
-    { href: "/monthly", label: "Monthly run" }, { href: "/attendance", label: "Daily attendance" }, { href: "/run-month", label: "Run month (one button)" }, { href: "/r/monthly-inputs", label: "Monthly inputs" },
-    { href: "/r/advances", label: "Advances and fines" }, { href: "/compliance", label: "Compliance calendar" },
+    { href: "/monthly", label: "Monthly run", icon: "list" }, { href: "/attendance", label: "Daily attendance", icon: "calendar" }, { href: "/run-month", label: "Run month", icon: "play" },
+    { href: "/r/monthly-inputs", label: "Monthly inputs", icon: "layers" }, { href: "/r/advances", label: "Advances and fines", icon: "wallet" }, { href: "/compliance", label: "Compliance calendar", icon: "alarm" },
   ] },
   { title: "People", items: [
-    { href: "/joining", label: "New joining" }, { href: "/r/employees", label: "Employees" }, { href: "/r/placements", label: "Placements" }, { href: "/revisions", label: "Salary revision" },
-    { href: "/transfers", label: "Transfers" }, { href: "/exits", label: "Exits and F&F" }, { href: "/r/leave-balances", label: "Leave balances" }, { href: "/r/accidents", label: "Accident reports" }, { href: "/r/maternity", label: "Maternity benefit" },
+    { href: "/joining", label: "New joining", icon: "userPlus" }, { href: "/r/employees", label: "Employees", icon: "users" }, { href: "/r/placements", label: "Placements", icon: "briefcase" },
+    { href: "/revisions", label: "Salary revision", icon: "trend" }, { href: "/transfers", label: "Transfers", icon: "swap" }, { href: "/exits", label: "Exits and F&F", icon: "logout" },
+    { href: "/r/leave-balances", label: "Leave balances", icon: "leaf" }, { href: "/r/accidents", label: "Accident reports", icon: "alert" }, { href: "/r/maternity", label: "Maternity benefit", icon: "baby" },
   ] },
-  { title: "Reports", items: [{ href: "/reports", label: "Registers and files" }, { href: "/data-health", label: "Data health" }] },
-  { title: "Clients and sites", items: [{ href: "/r/clients", label: "Clients" }, { href: "/r/sites", label: "Sites" }] },
+  { title: "Statutory", items: [{ href: "/statutory", label: "Acts and documents", icon: "scale" }, { href: "/statutory/history", label: "Generated documents", icon: "file" }] },
+  { title: "Reports", items: [{ href: "/reports", label: "Registers and files", icon: "chart" }, { href: "/data-health", label: "Data health", icon: "heart" }] },
+  { title: "Clients and sites", items: [{ href: "/r/clients", label: "Clients", icon: "building" }, { href: "/r/sites", label: "Site list", icon: "pin" }] },
   { title: "Masters", items: [
-    { href: "/r/minimum-wages", label: "Minimum wages" }, { href: "/r/pay-components", label: "Pay components" },
-    { href: "/r/salary-templates", label: "Salary templates" }, { href: "/r/template-components", label: "Template lines" }, { href: "/r/holidays", label: "Holidays" },
+    { href: "/r/minimum-wages", label: "Minimum wages", icon: "tag" }, { href: "/r/pay-components", label: "Pay components", icon: "layers" },
+    { href: "/r/salary-templates", label: "Salary templates", icon: "file" }, { href: "/r/template-components", label: "Template lines", icon: "list" }, { href: "/r/holidays", label: "Holidays", icon: "calendar" },
   ] },
   { title: "Statutory rules", items: [
-    { href: "/r/statutory", label: "PF, ESI and LWF" }, { href: "/r/pt-slabs", label: "Professional tax" }, { href: "/r/leave-policies", label: "Leave policies" },
-    { href: "/r/tds-settings", label: "TDS settings" }, { href: "/r/tds-slabs", label: "TDS slabs" }, { href: "/r/form-numbers", label: "Form numbers" },
+    { href: "/r/statutory", label: "PF, ESI and LWF", icon: "shield" }, { href: "/r/pt-slabs", label: "Professional tax", icon: "shield" }, { href: "/r/leave-policies", label: "Leave policies", icon: "leaf" },
+    { href: "/r/tds-settings", label: "TDS settings", icon: "settings" }, { href: "/r/tds-slabs", label: "TDS slabs", icon: "list" }, { href: "/r/form-numbers", label: "Form numbers", icon: "file" },
   ] },
   { title: "Settings", items: [
-    { href: "/settings/company", label: "Company profile" }, { href: "/settings/users", label: "Users" }, { href: "/settings/account", label: "My account" }, { href: "/r/bank-layouts", label: "Bank file layouts" },
-    { href: "/settings/licence", label: "Licence" }, { href: "/bugs", label: "Report a bug" }, { href: "/notifications", label: "Notifications" }, { href: "/chat", label: "Chat with us" }, { href: "/settings/audit", label: "Activity log" },
+    { href: "/settings/company", label: "Company profile", icon: "building" }, { href: "/settings/users", label: "Users", icon: "users" }, { href: "/settings/account", label: "My account", icon: "user" },
+    { href: "/r/bank-layouts", label: "Bank file layouts", icon: "bank" }, { href: "/settings/licence", label: "Licence", icon: "key" }, { href: "/bugs", label: "Report a bug", icon: "bug" },
+    { href: "/notifications", label: "Notifications", icon: "bell" }, { href: "/chat", label: "Chat with us", icon: "chat" }, { href: "/settings/audit", label: "Activity log", icon: "activity" },
   ] },
 ];
 
 /** Site HR is not an HR professional: five big, plain screens for their own sites, nothing else. */
 const SITE_HR_NAV: NavGroup[] = [
   { title: "My site", items: [
-    { href: "/dashboard", label: "🏠 Home" }, { href: "/r/employees", label: "👤 Employees" }, { href: "/attendance", label: "📅 Attendance" },
-    { href: "/run-month", label: "▶️ Run month" }, { href: "/documents", label: "📄 Documents" },
+    { href: "/dashboard", label: "Home", icon: "home" }, { href: "/r/employees", label: "Employees", icon: "users" }, { href: "/attendance", label: "Attendance", icon: "calendar" },
+    { href: "/run-month", label: "Run month", icon: "play" }, { href: "/documents", label: "Documents", icon: "file" },
   ] },
-  { title: "More", items: [{ href: "/transfers", label: "Transfers" }, { href: "/joining", label: "New joining" }, { href: "/settings/account", label: "My account" }] },
+  { title: "More", items: [{ href: "/transfers", label: "Transfers", icon: "swap" }, { href: "/joining", label: "New joining", icon: "userPlus" }, { href: "/settings/account", label: "My account", icon: "user" }] },
 ];
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -60,16 +67,17 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const [cp] = await db.select({ logoId: companyProfile.logoId, companyName: companyProfile.companyName }).from(companyProfile).where(eq(companyProfile.tenantId, u.tenantId));
   const logoId = cp?.logoId ?? null;
   const companyName = cp?.companyName || u.tenantName || "";
-  const owner = u.role === "owner";
+  const owner = isCompanyAdmin(u.role);
   const [notes, chats] = owner ? await Promise.all([unreadCount(db, u.tenantId), chatUnread(db, "company", u.tenantId)]) : [0, 0];
   const badge: Record<string, number> = { "/guide": b.guide, "/monthly": b.monthly, "/joining": b.joining, "/notifications": notes, "/chat": chats };
-  // notifications and chat with the Developer Admin are for the company's Super Admin only
+  // notifications and chat with the Super Admin are for the company's Owner or Admins only
   const ownerOnly = new Set(["/notifications", "/chat"]);
   const allowed = (href: string) => { const f = featureForPath(href); return (!f || u.features.includes(f)) && roleAllowsPath(u.role, href) && (owner || !ownerOnly.has(href)); };
   const nav = (u.role === "sitehr" ? SITE_HR_NAV : NAV).map((g) => ({ ...g, items: g.items.filter((i) => allowed(i.href)).map((i) => ({ ...i, badge: badge[i.href] || undefined })) })).filter((g) => g.items.length);
   return (
     <div className="shell">
-      <SideNav groups={nav} product={PRODUCT} company={u.tenantName ?? ""} licence={`${u.planName ? `${u.planName} · ` : ""}${u.licence.label}`} />
+      <SideNav groups={nav} product={PRODUCT} company={u.tenantName ?? ""} licence={`${u.planName ? `${u.planName} · ` : ""}${u.licence.label}`}
+        footer={<UserFoot name={u.name} role={roleLabel(u.role)} href="/settings/account" logout={logoutAction} />} />
       <main className="main">
         <header className="topbar no-print" style={site ? { background: site.colors.bg, borderColor: site.colors.border } : undefined}>
           <div className="topbar-co">
@@ -87,9 +95,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             </div>
           </div>
           <div className="topbar-user">
-            {owner ? <Link href="/notifications" className="bell" title="Notifications">🔔{notes ? <span className="navbadge">{notes}</span> : null}</Link> : null}
-            <span className="userbox">{u.name} ({roleLabel(u.role)})</span>
-            <form action={logoutAction} className="inline"><button className="btn secondary small">Sign out</button></form>
+            <SearchButton />
+            {owner ? <Link href="/notifications" className="bell" title="Notifications"><Icon name="bell" size={19} />{notes ? <span className="bell-dot">{notes}</span> : null}</Link> : null}
+            <Link href="/settings/account" className="me-chip" title="My account"><span className="avatar">{initials(u.name)}</span><span className="me-text"><b>{u.name}</b><span>{roleLabel(u.role)}</span></span></Link>
           </div>
         </header>
         {!u.licence.canWrite ? (

@@ -27,10 +27,10 @@ export async function leaveSiteAction() {
   redirect("/sites");
 }
 
-/** Site colour: the Super Admin for any site, a Division Manager for the division's sites. */
+/** Site colour: an admin for any site, a Division Manager for the division's sites. */
 export async function siteColourAction(siteId: number, fd: FormData) {
   const u = await requireWriter("masters");
-  if (!canColourSites(u.role)) throw new Error("Only the Super Admin or a division manager can change site colours.");
+  if (!canColourSites(u.role)) throw new Error("Only an admin or a division manager can change site colours.");
   assertSiteAllowed(u, siteId);
   const c = String(fd.get("color") ?? "");
   const color = (SITE_COLOR_NAMES as string[]).includes(c) ? c : null;

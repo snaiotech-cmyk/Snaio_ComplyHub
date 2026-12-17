@@ -9,7 +9,7 @@ import { getDb } from "./db";
 import { auditLog, divisionSites, plans, sessions, sites, tenants, userSites, users } from "./db/schema";
 import { licenceState } from "./licence";
 import { effectiveFeatures, effectiveLimits, NO_LIMITS, SYSTEM_PLANS, type Limits } from "./plans";
-import { canManageMasters, effectiveSites, isScopedRole, roleAllowsPath, scopedBlock, type CompanyRole } from "./roles";
+import { canManageMasters, effectiveSites, isCompanyAdmin, isScopedRole, roleAllowsPath, scopedBlock, type CompanyRole } from "./roles";
 import { SITE_COOKIE } from "./site-context";
 import { listPackages, notInPlan, tenantPlanOf, toPlanDef } from "./services/plans";
 
@@ -97,6 +97,10 @@ export async function verifyLogin(email: string, password: string): Promise<{ us
   }
   if (u.lockedUntil && u.lockedUntil > new Date()) return { error: `Too many wrong tries. Try again after ${LOCK_MINUTES} minutes.` };
   const ok = await bcrypt.compare(password, u.passwordHash);
+  if (ok && u.tenantId != null) {
+    const [t] = await db.select({ archivedAt: tenants.archivedAt }).from(tenants).where(eq(tenants.id, u.tenantId));
+    if (t?.archivedAt) return { error: "This company's account is closed. Contact the ComplyHub team to reopen it." };
+  }
   if (!ok) {
     const failed = u.failedLogins + 1;
     await db.update(users).set({
@@ -136,7 +140,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     .where(and(eq(sessions.id, sha256(token)), gt(sessions.expiresAt, new Date())))
     .limit(1);
   const row = rows[0];
-  if (!row || !row.u.active) return null;
+  if (!row || !row.u.active || row.t?.archivedAt) return null;
   const plan = row.p ? toPlanDef(row.p) : row.t ? SYSTEM_PLANS.find((p) => p.code === row.t!.planCode) ?? null : null;
   const tp = row.t ? tenantPlanOf(row.t) : null;
   const role = row.u.role as Role;
@@ -229,16 +233,24 @@ export async function requireWriter(feature?: string): Promise<CurrentUser & { t
   return u;
 }
 
-export async function requireOwner(feature?: string) {
+/** The company's Owner or an Admin. */
+export async function requireCompanyAdmin(feature?: string) {
   const u = await requireWriter(feature);
-  if (u.role !== "owner") throw new Error("Only the company's Super Admin can do this.");
+  if (!isCompanyAdmin(u.role)) throw new Error("Only the company's Owner or an Admin can do this.");
   return u;
 }
 
-/** For changes to masters, rules and company settings: the Super Admin and head office HR only. */
+/** The company's Owner alone (licence, payments, Admins, handing over ownership). */
+export async function requireOwner(feature?: string) {
+  const u = await requireWriter(feature);
+  if (u.role !== "owner") throw new Error("Only the company's Owner can do this.");
+  return u;
+}
+
+/** For changes to masters, rules and company settings: the Owner, Admins and head office HR only. */
 export async function requireMasterWriter(feature?: string) {
   const u = await requireWriter(feature);
-  if (!canManageMasters(u.role)) throw new Error("Only the company's Super Admin or head office HR can change this.");
+  if (!canManageMasters(u.role)) throw new Error("Only the company's Owner or Admins or head office HR can change this.");
   return u;
 }
 

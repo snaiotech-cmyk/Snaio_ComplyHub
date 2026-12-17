@@ -22,7 +22,7 @@ async function reportBug(fd: FormData) {
     redirect("/bugs?err=" + encodeURIComponent((e as Error).message));
   }
   await audit(u, "bug-report", "bug_reports", id);
-  redirect(`/bugs/${id}?ok=` + encodeURIComponent(`Bug #${id} sent to the ComplyHub team. You will see their replies here, and your Super Admin is told when it is closed.`));
+  redirect(`/bugs/${id}?ok=` + encodeURIComponent(`Bug #${id} sent to the ComplyHub team. You will see their replies here, and your admin is told when it is closed.`));
 }
 
 const tone = (p: string) => (p === "High" ? "bad" : p === "Medium" ? "warn" : "grey");

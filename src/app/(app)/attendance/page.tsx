@@ -97,7 +97,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: S
       <form className="btnrow" method="get"><input type="hidden" name="site" value={site.id} />
         <input type="date" name="day" defaultValue={day} max={today} style={{ maxWidth: 180 }} /><button className="btn small secondary">Open day</button>
         <span className="small muted">{marked} of {r.rows.length} marked</span></form>
-      {r.closed ? <div className="alert warn">This month is {r.monthStatus} for the site. Attendance cannot be changed until your Super Admin reopens it.</div> : null}
+      {r.closed ? <div className="alert warn">This month is {r.monthStatus} for the site. Attendance cannot be changed until your admin reopens it.</div> : null}
       {!r.rows.length ? <div className="card muted">No workers are placed at this site on this day.</div> : (
         <form action={saveDayAction}>
           <input type="hidden" name="site" value={site.id} /><input type="hidden" name="day" value={day} />

@@ -28,7 +28,7 @@ export default async function AdminBug({ params, searchParams }: { params: Promi
           {b.screenshotLink ? <p className="small"><b>Screenshot:</b> {b.screenshotLink}</p> : null}
           <h4>Replies</h4>
           {bug.messages.length ? bug.messages.map((m) => (
-            <div key={m.id} className={`reply ${m.side === "developer" ? "dev" : ""}`}><div className="small muted">{m.side === "developer" ? "Developer Admin" : bug.company} · {m.createdAt.toISOString().slice(0, 16).replace("T", " ")}</div>{m.body}</div>
+            <div key={m.id} className={`reply ${m.side === "developer" ? "dev" : ""}`}><div className="small muted">{m.side === "developer" ? "Super Admin" : bug.company} · {m.createdAt.toISOString().slice(0, 16).replace("T", " ")}</div>{m.body}</div>
           )) : <p className="small muted">No replies yet.</p>}
           <form action={replyBugAction.bind(null, b.id)}>
             <div className="field"><label>Reply to the company</label><textarea name="body" required placeholder="Ask for details, or say what was changed." /></div>
@@ -46,7 +46,7 @@ export default async function AdminBug({ params, searchParams }: { params: Promi
             </div>
             <div className="btnrow"><button className="btn">Save</button></div>
           </form>
-          <p className="small muted">Fixed, Rejected or Closed tells the company&apos;s Super Admin in the app and by email. If the company replies after that, the bug opens again.</p>
+          <p className="small muted">Fixed, Rejected or Closed tells the company&apos;s Owner or Admins in the app and by email. If the company replies after that, the bug opens again.</p>
         </div>
       </div>
     </>

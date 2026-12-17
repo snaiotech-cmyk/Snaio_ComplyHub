@@ -14,10 +14,11 @@ export function Flash({ ok, err }: { ok?: string; err?: string }) {
 
 export function PageHead({ title, sub, actions }: { title: string; sub?: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="topbar">
-      <div>
+    <div className="pagehead">
+      <div className="pagehead-text">
         <h1>{title}</h1>
-        {sub ? <div className="muted">{sub}</div> : null}
+        {/* long explanations stay one line; the full text shows on hover */}
+        {sub ? <div className="pagehead-sub" title={typeof sub === "string" ? sub : undefined}>{sub}</div> : null}
       </div>
       {actions ? <div className="actions">{actions}</div> : null}
     </div>
