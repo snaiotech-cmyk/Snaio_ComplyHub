@@ -20,7 +20,7 @@ export default async function AdminChatThread({ params, searchParams }: { params
   const rows = await readChat(db, t.id, "developer");
   return (
     <>
-      <PageHead title={`Chat: ${t.name}`} sub="Your messages reach the company's admins in the app and by email." actions={<><Link className="btn secondary" href={`/admin/tenants/${t.id}`}>Company</Link> <Link className="btn secondary" href="/admin/chat">All chats</Link></>} />
+      <PageHead title={`Chat: ${t.name}`} sub="Your messages reach the company's Super Admins in the app and by email." actions={<><Link className="btn secondary" href={`/admin/tenants/${t.id}`}>Company</Link> <Link className="btn secondary" href="/admin/chat">All chats</Link></>} />
       <Flash ok={one(sp.ok)} err={one(sp.err)} />
       <ChatView rows={rows} me="developer" otherName={t.name} action={chatAction.bind(null, t.id)} fileHref={(f) => `/api/chat-file/${f}`} />
     </>

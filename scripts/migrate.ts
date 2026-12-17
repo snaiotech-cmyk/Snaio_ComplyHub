@@ -6,7 +6,7 @@ import { ensurePlans } from "../src/lib/services/plans";
 
 async function main() {
   await migrate(getDb(), { migrationsFolder: process.env.MIGRATIONS_DIR ?? "./drizzle" });
-  // the central masters the Super Admin maintains (filled with the built-in defaults the first time)
+  // the central masters the Developer Admin maintains (filled with the built-in defaults the first time)
   await ensurePlatform(getDb());
   // the four built-in plans (Basic, Standard, Professional, Enterprise); never overwrites edits
   await ensurePlans(getDb());

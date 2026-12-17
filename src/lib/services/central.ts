@@ -1,5 +1,5 @@
 /**
- * Central masters. The Super Admin keeps one set of statutory masters (PF/ESI/LWF/bonus rules, PT slabs,
+ * Central masters. The Developer Admin keeps one set of statutory masters (PF/ESI/LWF/bonus rules, PT slabs,
  * leave policies, minimum wages, TDS, holidays, form numbers) in a hidden "platform" tenant.
  * New companies get a copy; "Publish" pushes later changes to every company:
  *   - rows the company has not changed are updated,

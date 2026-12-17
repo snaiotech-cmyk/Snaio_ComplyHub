@@ -42,7 +42,7 @@ export default async function RunMonthPage({ searchParams }: { searchParams: SP 
     ids.length ? db.select({ site: placements.siteId, n: sql<number>`count(*)::int` }).from(dailyAttendance).innerJoin(placements, eq(placements.id, dailyAttendance.placementId))
       .where(and(eq(dailyAttendance.tenantId, u.tenantId), inArray(placements.siteId, ids), sql`${dailyAttendance.day} between ${monthStart(y, m)} and ${monthEnd(y, m)}`)).groupBy(placements.siteId) : [],
   ]);
-  const canWrite = u.role !== "viewer" && u.licence.canWrite;
+  const canWrite = u.licence.canWrite;
   return (
     <>
       <PageHead title={`Run month: ${monthLabel(y, m)}`} sub="One button: adds up the daily attendance, then runs payroll for each of your sites. If something is missing, it says what to fix." />

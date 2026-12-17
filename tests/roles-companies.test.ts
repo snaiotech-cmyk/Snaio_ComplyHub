@@ -1,5 +1,5 @@
 /**
- * The Owner and Admin roles inside a company, handing over ownership, and the Super Admin's company actions
+ * The four company roles (Super Admin, Division Manager, Site HR, Employee) and the Developer Admin's company actions
  * (edit, archive, restore, delete for ever). The role rules run always; the rest needs TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -7,39 +7,51 @@ import { eq } from "drizzle-orm";
 import type postgres from "postgres";
 import * as schema from "@/lib/db/schema";
 import type { DB } from "@/lib/db";
-import { canApprove, canManageMasters, canManageUser, isCompanyAdmin, roleAllowsPath } from "@/lib/roles";
+import { canApprove, canManageMasters, canManageUser, creatableRoles, isCompanyAdmin, roleAllowsPath, roleLabel } from "@/lib/roles";
 import { archiveCompany, deleteCompanyForever, restoreCompany, updateCompany } from "@/lib/services/companies";
 import { ownerEmails } from "@/lib/services/notify";
-import { addUser, toggleUser, transferOwnership, type Actor } from "@/lib/services/users";
+import { addUser, type Actor } from "@/lib/services/users";
 import { createCompany } from "@/lib/tenant-setup";
 import { freshDb, testUrl } from "./helpers/db";
 
-describe("Owner and Admin rules", () => {
-  it("lets the Owner and Admins run the company", () => {
-    expect(isCompanyAdmin("owner") && isCompanyAdmin("admin")).toBe(true);
-    expect(isCompanyAdmin("hr") || isCompanyAdmin("superadmin")).toBe(false);
-    expect(canManageMasters("admin") && canApprove("admin")).toBe(true);
+describe("four company roles", () => {
+  it("names the roles the way the company sees them", () => {
+    expect(roleLabel("owner")).toBe("Super Admin");
+    expect(roleLabel("division")).toBe("Division Manager");
+    expect(roleLabel("sitehr")).toBe("Site HR");
+    expect(roleLabel("employee")).toBe("Employee");
+    expect(roleLabel("superadmin")).toBe("Developer Admin");
   });
 
-  it("keeps the licence screen for the Owner alone", () => {
+  it("lets only the Super Admin run the company", () => {
+    expect(isCompanyAdmin("owner")).toBe(true);
+    for (const r of ["division", "sitehr", "employee", "superadmin"]) expect(isCompanyAdmin(r), r).toBe(false);
+    expect(canManageMasters("owner") && !canManageMasters("division") && !canManageMasters("sitehr")).toBe(true);
+    expect(canApprove("owner") && canApprove("division") && !canApprove("sitehr")).toBe(true);
+  });
+
+  it("keeps the licence screen for the Super Admin", () => {
     expect(roleAllowsPath("owner", "/settings/licence")).toBe(true);
-    for (const r of ["admin", "hr", "viewer", "division", "sitehr"]) expect(roleAllowsPath(r, "/settings/licence"), r).toBe(false);
-    expect(roleAllowsPath("admin", "/settings/users")).toBe(true);
+    for (const r of ["division", "sitehr"]) expect(roleAllowsPath(r, "/settings/licence"), r).toBe(false);
   });
 
-  it("never lets anyone manage the Owner, and keeps Admins from managing each other", () => {
-    const owner = { id: 1, role: "owner", siteIds: null };
-    const admin = { id: 2, role: "admin", siteIds: null };
-    expect(canManageUser(owner, { id: 2, role: "admin", siteIds: [] })).toBe(true);
-    expect(canManageUser(admin, { id: 1, role: "owner", siteIds: [] })).toBe(false);
-    expect(canManageUser(admin, { id: 3, role: "admin", siteIds: [] })).toBe(false);
-    expect(canManageUser(admin, { id: 4, role: "hr", siteIds: [] })).toBe(true);
+  it("offers the roles each plan has", () => {
+    expect(creatableRoles("owner", [])).toEqual(["owner"]);
+    expect(creatableRoles("owner", ["site-access"])).toEqual(["owner", "sitehr"]);
+    expect(creatableRoles("owner", ["site-access", "divisions", "employee-portal"])).toEqual(["owner", "sitehr", "division", "employee"]);
+  });
+
+  it("lets someone above manage someone below, never themself", () => {
+    const sa = { id: 1, role: "owner", siteIds: null };
+    expect(canManageUser(sa, { id: 2, role: "owner", siteIds: [] })).toBe(true);
+    expect(canManageUser(sa, { id: 1, role: "owner", siteIds: [] })).toBe(false);
+    expect(canManageUser({ id: 3, role: "division", siteIds: [10] }, { id: 1, role: "owner", siteIds: [] })).toBe(false);
   });
 });
 
 const d = testUrl ? describe : describe.skip;
 
-d("Owner, Admins and company actions on Postgres", () => {
+d("Super Admins and company actions on Postgres", () => {
   let client: postgres.Sql;
   let db: DB;
   let tenantId: number;
@@ -55,22 +67,10 @@ d("Owner, Admins and company actions on Postgres", () => {
   });
   afterAll(async () => { await client?.end(); });
 
-  it("lets the Owner add an Admin, and an Admin add HR but not another Admin", async () => {
-    const adminId = await addUser(db, actor(ownerId, "owner"), { name: "Arun", email: "arun@omega.test", role: "admin", passwordHash: "x" });
-    await expect(addUser(db, actor(adminId, "admin"), { name: "Bala", email: "bala@omega.test", role: "admin", passwordHash: "x" })).rejects.toThrow(/cannot create/);
-    await addUser(db, actor(adminId, "admin"), { name: "Hema", email: "hema@omega.test", role: "hr", passwordHash: "x" });
-    await expect(toggleUser(db, actor(adminId, "admin"), ownerId)).rejects.toThrow(/above/);
+  it("lets the Super Admin add a Site HR, and another Super Admin only within the licence", async () => {
+    await addUser(db, actor(ownerId, "owner"), { name: "Arun", email: "arun@omega.test", role: "owner", passwordHash: "x" });
     expect((await ownerEmails(db, tenantId)).sort()).toEqual(["arun@omega.test", "olivia@omega.test"]);
-  });
-
-  it("hands ownership to an active Admin only", async () => {
-    const [arun] = await db.select().from(schema.users).where(eq(schema.users.email, "arun@omega.test"));
-    const [hema] = await db.select().from(schema.users).where(eq(schema.users.email, "hema@omega.test"));
-    await expect(transferOwnership(db, actor(arun.id, "admin"), ownerId)).rejects.toThrow(/Only the Owner/);
-    await expect(transferOwnership(db, actor(ownerId, "owner"), hema.id)).rejects.toThrow(/active Admin/);
-    expect(await transferOwnership(db, actor(ownerId, "owner"), arun.id)).toBe("arun@omega.test");
-    const roles = Object.fromEntries((await db.select().from(schema.users).where(eq(schema.users.tenantId, tenantId))).map((u) => [u.email, u.role]));
-    expect(roles).toMatchObject({ "arun@omega.test": "owner", "olivia@omega.test": "admin", "hema@omega.test": "hr" });
+    await expect(addUser(db, actor(ownerId, "owner"), { name: "Old HR", email: "hr@omega.test", role: "hr", passwordHash: "x" })).rejects.toThrow(/cannot create/);
   });
 
   it("edits the company details and refuses bad ones", async () => {

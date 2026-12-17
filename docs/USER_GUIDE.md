@@ -2,19 +2,18 @@
 
 ## Roles
 
+Four roles inside a company: **Super Admin**, **Division Manager** (Enterprise), **Site HR** (Professional and Enterprise) and **Employee** (Enterprise portal). Basic and Standard have the Super Admin only.
+
 | Role | Sees | Can do |
 | --- | --- | --- |
-| Owner (Director / MD, one per company) | Every site | Everything an Admin does, plus the **Licence** and payments, adding or switching off Admins, and handing over ownership (*Settings > Users > Hand over ownership*) |
-| Admin | Every site | Everything else: masters (minimum wages, clients, salary templates), users (except Admins), divisions, site colours, approve, lock and reopen months, notifications and chat with the ComplyHub team |
-| Head office HR | Every site | Day-to-day work: masters, people, attendance, payroll, approve, lock, registers. Cannot add users |
+| Super Admin (all plans) | Every site | Everything: masters (minimum wages, clients, salary templates), users, divisions, sites, site colours, approvals (final approval of payroll), the **Licence** and payments, notifications and chat with the ComplyHub team |
 | Division Manager (Enterprise) | The sites of their division | Their sites' people, months, documents; approve and lock months; add, switch off and move Site HRs of their sites; site colours |
-| Site HR (Professional, Enterprise) | Their own sites | Five big buttons: **Home, Employees, Attendance, Run month, Documents**, plus Transfers, New joining and My account. Marks daily attendance and runs the month; an admin or Division Manager approves and locks |
-| Viewer | Every site | Look and download only |
+| Site HR (Professional, Enterprise) | Their own sites | Five big buttons: **Home, Employees, Attendance, Run month, Documents**, plus Transfers, New joining and My account. Marks daily attendance and runs the month; the Division Manager or Super Admin approves and locks |
 | Employee (Enterprise, portal) | Only themself | Their own portal at */me*: check in and out, this month's attendance, payslips of approved months, leave balance, their details and tax declaration. Never sees the company app |
 
 - **Email is the login** and is unique across the whole application.
-- Someone above can switch off anyone below. Nobody can switch themself off, and nobody can switch off the Owner.
-- The ComplyHub team's own login is the **Super Admin**: it runs the whole product (every company, plan and setting) and is not part of any company.
+- Someone above can switch off anyone below. Nobody can switch themself off.
+- The ComplyHub team's own login is the **Developer Admin**: it runs the whole product (every company, plan and setting) and is not part of any company.
 - **Finding a screen:** press **Ctrl K** (or the Search box at the top of the menu) and type part of its name, for example *PF* or *attendance*. Menu sections fold away; the one you are in stays open.
 - A Site HR who has one site is always inside it. Data from other sites (lists, uploads, months, documents, dashboard) is never shown to them, even if a link asks for it.
 - **Divisions** (*Settings > Users > Divisions*, Enterprise): group sites by state or any mix. A site is in one division at most. Then add the Division Manager on the Users page and pick the division.
@@ -79,18 +78,18 @@ Nothing is added to your masters.
 - **Attendance** (*Monthly run > Daily attendance*, or the Site HR's 📅 button): pick the site and the day, set each worker to Present, Absent, Weekly off, Paid holiday, CL, SL, EL or Half day, add overtime hours, and **Save**. *Mark the rest present and save* fills every blank with Present. A future date, another person's site and an approved or locked month are refused.
 - **Whole month** shows the month as a grid with each worker's totals. Past days left blank count as absent when the month is run; days still to come are not counted.
 - An employee's **check-in** on the portal marks them present for the day, unless HR already marked it.
-- **Run month** (▶️): one button for every site you work on. It opens the month, adds the daily marks up into the month's attendance (days worked, offs, holidays, CL/SL/EL, loss of pay, overtime, and the day-wise muster codes for Form XVI), and runs payroll. Each site gets a plain result, for example "No attendance yet". Workers with no daily marks keep their uploaded attendance. Then the Super Admin, head office HR or Division Manager approves and locks.
+- **Run month** (▶️): one button for every site you work on. It opens the month, adds the daily marks up into the month's attendance (days worked, offs, holidays, CL/SL/EL, loss of pay, overtime, and the day-wise muster codes for Form XVI), and runs payroll. Each site gets a plain result, for example "No attendance yet". Workers with no daily marks keep their uploaded attendance. Then the Division Manager or Super Admin approves and locks.
 - **Documents** (📄): the month's wage slips, wage register, attendance register, overtime, deductions and worker registers as view, PDF or Excel, with earlier months one click away.
 - On the **Standard** plan, *Attendance* shows the monthly template (already listing your workers) and the upload instead.
 
 ## Transfers
 
 - *People > Transfers*: pick the worker, the new site, the first day there, an optional new designation and the reason, then **Ask for approval**. A Site HR can only move workers from their own sites.
-- The Super Admin, head office HR, or a Division Manager who looks after **both** sites approves or rejects it. Approving ends the old placement the day before and starts a new one at the new site with the same pay; the minimum wage is checked again. If the old site's last day is in an approved or locked month, it is refused until that month is reopened.
+- The Super Admin, or a Division Manager who looks after **both** sites, approves or rejects it. Approving ends the old placement the day before and starts a new one at the new site with the same pay; the minimum wage is checked again. If the old site's last day is in an approved or locked month, it is refused until that month is reopened.
 
 ## Employee portal (Enterprise)
 
-- The Super Admin adds a login on *Settings > Users* with role **Employee (portal)** and the worker's Employee ID. One login per worker; it does not count as an admin login. A worker who leaves (Exits) has the login switched off.
+- The Super Admin adds a login on *Settings > Users* with role **Employee** and the worker's Employee ID. One login per worker; it does not count as an admin login. A worker who leaves (Exits) has the login switched off.
 - The worker signs in at the same address and lands on **My portal**: check in / check out (with the phone's location if they allow it), this month's attendance, leave left, last net pay, payslips (only approved or locked months), their details (Aadhaar, PAN and bank shown as the last four digits) and the income tax declaration (regime, 80C, other deductions), which payroll uses from the next run.
 
 ## People events
@@ -126,7 +125,7 @@ Need more? Buy another licence of your plan (every limit doubles), add-ons one a
 
 The dashboard depends on your role:
 
-- **Owner, Admins and head office HR**: tabs for *Overview* (tasks, site-wise headcount, trend), *HRMS strategy*
+- **Super Admin**: tabs for *Overview* (tasks, site-wise headcount, trend), *HRMS strategy*
   (headcount trend, joiners and leavers, attrition, payroll and employer cost, cost-to-company split, cost per site),
   *Employees* (by site, state, skill, gender and age; missing UAN / ESI / bank / Aadhaar / PAN; client contracts ending),
   *Statutory* (the month's PF, ESI, PT, LWF and TDS dues, filings done and pending, documents generated), *Licence*
@@ -152,7 +151,7 @@ Labour Welfare Fund). **Every act and form number starts "not verified"** until 
   are kept.
 - *Generated documents* shows everything viewed, printed or downloaded: what, which months and sites, who and when,
   with links to make it again. Approved months come out the same, because their details were frozen at approval.
-- The Super Admin and head office HR can add an act, add documents to an act, change them, or switch them off. A new
+- The Super Admin can add an act, add documents to an act, change them, or switch them off. A new
   register can be made from a template: tick the columns (employee, attendance, wages, deductions, blank signature
   column), set their order, and choose one page per site-month and a totals row. Documents with special calculations
   still need the ComplyHub team.
@@ -174,12 +173,12 @@ Your email is your login. The first time a new user signs in, ComplyHub emails a
 after that it is email and password only. Forgot the password? *Forgot password?* on the sign-in page emails a code to
 set a new one (this also signs you out everywhere else). A code works for 10 minutes; ask for a new one if it expires.
 
-## Notifications and Chat with us (Owner and Admins)
+## Notifications and Chat with us (Super Admin)
 
 The bell at the top shows new notifications: notices from the ComplyHub team, replies on your bugs, chat messages and
 licence reminders (7 days and 1 day before the end). The same also come by email. *Chat with us* is a direct
 conversation with the ComplyHub team; you can attach a PDF, picture, Excel, Word, CSV or text file up to 5 MB.
-Only the Owner and Admins see these two pages.
+Only the Super Admin sees these two pages.
 
 ## Install on a phone
 

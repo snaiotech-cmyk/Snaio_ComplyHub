@@ -54,7 +54,7 @@ export default async function Dashboard({ searchParams }: { searchParams: SP }) 
     limits: lic && companyView ? lic.limits.filter((l) => l.max != null).map((l) => ({ label: l.label, used: l.used, max: l.max! })) : [],
     openBugs: companyView ? d.c.open_bugs : 0,
   });
-  // licence and payments are the Owner's: others are not sent to a page they cannot open
+  // licence and payments are the Super Admin's: others are not sent to a page they cannot open
   const alerts = u.role === "owner" ? alertsAll : alertsAll.filter((a) => a.href !== "/settings/licence");
 
   return (

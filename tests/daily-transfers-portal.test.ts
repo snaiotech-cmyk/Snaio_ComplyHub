@@ -31,14 +31,14 @@ describe("daily attendance, transfer and portal rules", () => {
     }
     expect(featureForPath("/attendance")).toBe("payroll");
     expect(featureForPath("/transfers")).toBe("exits");
-    expect(canApproveTransfer("owner") && canApproveTransfer("hr") && canApproveTransfer("division")).toBe(true);
-    expect(canApproveTransfer("sitehr") || canApproveTransfer("viewer")).toBe(false);
+    expect(canApproveTransfer("owner") && canApproveTransfer("division")).toBe(true);
+    expect(canApproveTransfer("sitehr") || canApproveTransfer("employee")).toBe(false);
     expect(mayDecide({ id: 1, role: "division", allowedSiteIds: [1, 2] }, { fromSiteId: 1, toSiteId: 2 })).toBe(true);
     expect(mayDecide({ id: 1, role: "division", allowedSiteIds: [1] }, { fromSiteId: 1, toSiteId: 2 })).toBe(false);
   });
 
   it("offers employee portal logins only on plans with the portal, outside the admin-login limit", () => {
-    expect(roleLabel("employee")).toBe("Employee (portal)");
+    expect(roleLabel("employee")).toBe("Employee");
     expect(creatableRoles("owner", ["site-access"])).not.toContain("employee");
     expect(creatableRoles("owner", ["employee-portal"])).toContain("employee");
     expect(creatableRoles("hr", ["employee-portal"])).toEqual([]);

@@ -1,4 +1,4 @@
-/** Forms and tables shared by the company's Statutory pages and the Super Admin's acts library. */
+/** Forms and tables shared by the company's Statutory pages and the Developer Admin's acts library. */
 import Link from "next/link";
 import { DOC_DEFS } from "@/lib/docs";
 import { STATES } from "@/lib/seeds";

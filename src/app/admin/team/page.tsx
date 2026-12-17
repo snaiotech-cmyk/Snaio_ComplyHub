@@ -4,7 +4,7 @@ import { getDb } from "@/lib/db";
 import { listTeam } from "@/lib/services/platform";
 import { addTeamAction, toggleTeamAction } from "../actions";
 
-export const metadata = { title: "Super Admin team" };
+export const metadata = { title: "Developer Admin team" };
 
 export default async function Team({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
@@ -12,7 +12,7 @@ export default async function Team({ searchParams }: { searchParams: SP }) {
   const team = await listTeam(getDb());
   return (
     <>
-      <PageHead title="Super Admin team" sub="People who run the platform with you. They see every company, plan, bug and chat." />
+      <PageHead title="Developer Admin team" sub="People who run the platform with you. They see every company, plan, bug and chat." />
       <Flash ok={one(sp.ok)} err={one(sp.err)} />
       <div className="table-wrap"><table className="data"><thead><tr><th>Name</th><th>Email</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead>
         <tbody>{team.map((x) => (

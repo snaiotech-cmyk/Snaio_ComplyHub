@@ -84,11 +84,11 @@ export default async function Companies({ searchParams }: { searchParams: SP }) 
 
       <div className="card" id="new" style={{ marginTop: 20 }}>
         <h3>New company</h3>
-        <p className="small muted">Pick a plan: its features, limits and price apply at once. The Owner signs in with this email and password.</p>
+        <p className="small muted">Pick a plan: its features, limits and price apply at once. The company's Super Admin signs in with this email and password.</p>
         <form action={createTenantAction}><div className="fields">
           <div className="field"><label>Company name</label><input type="text" name="companyName" required /></div>
-          <div className="field"><label>Owner name</label><input type="text" name="ownerName" required /></div>
-          <div className="field"><label>Owner email</label><input type="email" name="ownerEmail" required /></div>
+          <div className="field"><label>Super Admin name</label><input type="text" name="ownerName" required /></div>
+          <div className="field"><label>Super Admin email</label><input type="email" name="ownerEmail" required /></div>
           <div className="field"><label>Starting password</label><input type="password" name="password" required autoComplete="new-password" /></div>
           <PlanPicker plans={plans.map(toPlanDef)} defaultValue="standard" />
           <div className="field"><label>Billing</label><select name="billingCycle" defaultValue="yearly"><option value="yearly">Yearly</option><option value="monthly">Monthly</option></select></div>

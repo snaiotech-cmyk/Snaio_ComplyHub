@@ -31,7 +31,7 @@ export default async function MonthlyPage({ searchParams }: { searchParams: SP }
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k)!.push(x);
   }
-  const canWrite = u.role !== "viewer" && u.licence.canWrite;
+  const canWrite = u.licence.canWrite;
   return (
     <>
       <PageHead title="Monthly run" sub="1. Open the month  2. Upload attendance  3. Add monthly inputs  4. Run payroll  5. Approve  6. Lock and file" />

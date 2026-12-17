@@ -1,4 +1,4 @@
-/** A chat conversation and the box to write in (used by the company and by the Super Admin). */
+/** A chat conversation and the box to write in (used by the company and by the Developer Admin). */
 type Row = { m: { id: number; side: string; body: string; fileId: number | null; readAt: Date | null; createdAt: Date }; fileName: string | null; fileSize: number | null };
 
 const when = (d: Date) => d.toISOString().slice(0, 16).replace("T", " ");

@@ -1,7 +1,7 @@
 /**
  * Plans and features (pure: no database).
  *
- * One application, many plans. The Super Admin keeps the plan catalogue (Basic, Standard, Professional,
+ * One application, many plans. The Developer Admin keeps the plan catalogue (Basic, Standard, Professional,
  * Enterprise and any custom plan with its own code and name) and can switch single features on or off,
  * or change limits, for one company. What a company can use = its plan's features + features switched on
  * for it - features switched off for it.
@@ -57,28 +57,28 @@ export const PRICE_UNITS: { value: PriceUnit; label: string }[] = [
 export interface PriceBand { from: number; to: number | null; monthly: number; yearly: number }
 
 /**
- * What a licence allows. Logins are counted by kind: admin logins (Owner, Admins, head office HR, viewer),
+ * What a licence allows. Logins are counted by kind: Super Admin logins,
  * Site HR logins and Division Manager logins.
  */
 export interface Limits { users?: number | null; siteHrs?: number | null; divisionManagers?: number | null; sites?: number | null; employees?: number | null }
 export type LimitKey = keyof Limits;
 export const LIMIT_KEYS: LimitKey[] = ["users", "siteHrs", "divisionManagers", "sites", "employees"];
 export const LIMIT_LABELS: Record<LimitKey, string> = {
-  users: "Admin logins (Owner, Admins, head office HR, viewer)", siteHrs: "Site HR logins", divisionManagers: "Division Manager logins", sites: "Sites", employees: "Active employees",
+  users: "Super Admin logins", siteHrs: "Site HR logins", divisionManagers: "Division Manager logins", sites: "Sites", employees: "Active employees",
 };
 /** The same, for sentences ("allows 3 Site HR logins"). */
-export const LIMIT_WORDS: Record<LimitKey, string> = { users: "admin logins", siteHrs: "Site HR logins", divisionManagers: "Division Manager logins", sites: "sites", employees: "active employees" };
+export const LIMIT_WORDS: Record<LimitKey, string> = { users: "Super Admin logins", siteHrs: "Site HR logins", divisionManagers: "Division Manager logins", sites: "sites", employees: "active employees" };
 export const NO_LIMITS: Required<Limits> = { users: null, siteHrs: null, divisionManagers: null, sites: null, employees: null };
 /** The limit a new login of this role counts against. */
 export const limitForRole = (role: string): LimitKey => (role === "sitehr" ? "siteHrs" : role === "division" ? "divisionManagers" : "users");
-/** Portal logins of employees count against active employees (each belongs to one), not against admin logins. */
+/** Portal logins of employees count against active employees (each belongs to one), not against Super Admin logins. */
 export const countsAsLogin = (role: string) => role !== "employee";
 
 /** Employees are sold in bands of 10 (1–10, 11–20 …); everything else one at a time. */
 export const EMPLOYEE_BAND = 10;
 export const unitSize = (k: LimitKey) => (k === "employees" ? EMPLOYEE_BAND : 1);
 export const ADDON_LABELS: Record<LimitKey, string> = {
-  users: "Extra admin login", siteHrs: "Extra Site HR login", divisionManagers: "Extra Division Manager login", sites: "Extra site", employees: `Extra ${EMPLOYEE_BAND} employees (one band)`,
+  users: "Extra Super Admin login", siteHrs: "Extra Site HR login", divisionManagers: "Extra Division Manager login", sites: "Extra site", employees: `Extra ${EMPLOYEE_BAND} employees (one band)`,
 };
 export interface UnitPrice { monthly: number; yearly: number }
 /** Add-ons sold with a plan and the price of one (employees: one band of 10). A missing key = not sold with this plan. */
@@ -110,21 +110,21 @@ const zero = { monthly: 0, yearly: 0 };
 
 /**
  * Built-in plans, per licence. A company can buy more than one licence (limits multiply) and add-ons.
- * Prices are 0 until the Super Admin sets them on the Plans screen.
+ * Prices are 0 until the Developer Admin sets them on the Plans screen.
  */
 export const SYSTEM_PLANS: PlanDef[] = [
   { code: "basic", name: "Basic", description: "Compliance documents as PDF from one uploaded sheet. Nothing is stored.", features: BASIC,
     limits: { users: 1, siteHrs: 0, divisionManagers: 0 }, priceUnit: "licence", priceBands: one, addonPrices: {} },
-  { code: "standard", name: "Standard", description: "One admin login, up to 3 sites: employee master, monthly template upload, payroll, statutory files and every compliance document.", features: STANDARD,
+  { code: "standard", name: "Standard", description: "One Super Admin login, up to 3 sites: employee master, monthly template upload, payroll, statutory files and every compliance document.", features: STANDARD,
     limits: { users: 1, siteHrs: 0, divisionManagers: 0, sites: 3 }, priceUnit: "licence", priceBands: one, addonPrices: {} },
-  { code: "professional", name: "Professional", description: "Standard plus up to 5 sites and 3 Site HR logins who enter daily data for their sites; one button runs the month.", features: PROFESSIONAL,
-    limits: { users: 1, siteHrs: 3, divisionManagers: 0, sites: 5 }, priceUnit: "licence", priceBands: one, addonPrices: { users: zero, siteHrs: zero, sites: zero } },
-  { code: "enterprise", name: "Enterprise", description: "Professional plus 10 sites, 10 Site HR logins, 2 Division Managers and 100 employees with their own portal and check-in.", features: ENTERPRISE,
-    limits: { users: 1, siteHrs: 10, divisionManagers: 2, sites: 10, employees: 100 }, priceUnit: "licence", priceBands: one,
+  { code: "professional", name: "Professional", description: "Standard plus up to 3 sites, each with its own Site HR login who manages that site's employees and daily data; one button runs the month.", features: PROFESSIONAL,
+    limits: { users: 1, siteHrs: 3, divisionManagers: 0, sites: 3 }, priceUnit: "licence", priceBands: one, addonPrices: { users: zero, siteHrs: zero, sites: zero } },
+  { code: "enterprise", name: "Enterprise", description: "1 Super Admin, 3 Division Managers, 10 Site HRs and 10 sites, with up to 50 employees on their own portal and check-in.", features: ENTERPRISE,
+    limits: { users: 1, siteHrs: 10, divisionManagers: 3, sites: 10, employees: 50 }, priceUnit: "licence", priceBands: one,
     addonPrices: { users: zero, siteHrs: zero, divisionManagers: zero, sites: zero, employees: zero } },
 ];
 
-/** Built-in package: editable by the Super Admin. */
+/** Built-in package: editable by the Developer Admin. */
 export const SYSTEM_PACKAGES: AddonPackage[] = [
   { code: "growth-5-50", name: "Growth pack: 5 sites + 50 employees", description: "5 extra sites and 50 extra employees at 10% off the add-on prices.", items: { sites: 5, employees: 50 }, discountPct: 10, plans: ["enterprise"], active: true },
 ];
@@ -248,7 +248,7 @@ export function effectiveFeatures(plan: Pick<PlanDef, "features"> | null, t: Pic
  * Limits that apply. null = no limit.
  * 1. the plan's limits, times the licences bought (licence plans), or the priced unit = the quantity bought (banded plans);
  * 2. plus single add-ons and packages (only where there is a limit);
- * 3. then the Super Admin's overrides for this company.
+ * 3. then the Developer Admin's overrides for this company.
  */
 export function effectiveLimits(
   plan: Pick<PlanDef, "limits" | "priceUnit"> | null, t: Pick<TenantPlan, "quantity" | "limitsOverride" | "addons" | "packages">, pkgs: AddonPackage[] = [],

@@ -1,5 +1,5 @@
 /**
- * The Super Admin's company actions: edit the details, archive (sign-in stops, the company leaves the list),
+ * The Developer Admin's company actions: edit the details, archive (sign-in stops, the company leaves the list),
  * restore, and delete for ever (only an archived company, after typing its name).
  */
 import { and, eq, inArray, isNull, ne } from "drizzle-orm";

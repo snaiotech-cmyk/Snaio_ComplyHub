@@ -78,6 +78,13 @@
       "when": 1797503075315,
       "tag": "0010_owner_admin_archive",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797525416518,
+      "tag": "0011_four_roles",
+      "breakpoints": true
     }
   ]
 }

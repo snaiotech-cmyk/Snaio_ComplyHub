@@ -71,7 +71,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const owner = isCompanyAdmin(u.role);
   const [notes, chats] = owner ? await Promise.all([unreadCount(db, u.tenantId), chatUnread(db, "company", u.tenantId)]) : [0, 0];
   const badge: Record<string, number> = { "/guide": b.guide, "/monthly": b.monthly, "/joining": b.joining, "/notifications": notes, "/chat": chats };
-  // notifications and chat with the Super Admin are for the company's Owner or Admins only
+  // notifications and chat with the Developer Admin are for the company's Super Admin only
   const ownerOnly = new Set(["/notifications", "/chat"]);
   const allowed = (href: string) => { const f = featureForPath(href); return (!f || u.features.includes(f)) && roleAllowsPath(u.role, href) && (owner || !ownerOnly.has(href)); };
   const nav = (u.role === "sitehr" ? SITE_HR_NAV : NAV).map((g) => ({ ...g, items: g.items.filter((i) => allowed(i.href)).map((i) => ({ ...i, badge: badge[i.href] || undefined })) })).filter((g) => g.items.length);
@@ -102,9 +102,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </div>
         </header>
         {!u.licence.canWrite ? (
-          <div className="alert warn no-print">{u.licence.message} {u.role === "owner" ? <Link href="/settings/licence">Licence details</Link> : "Your company's Owner can renew it."}</div>
+          <div className="alert warn no-print">{u.licence.message} {u.role === "owner" ? <Link href="/settings/licence">Licence details</Link> : "Your company's Super Admin can renew it."}</div>
         ) : u.licence.daysLeft != null && u.licence.daysLeft <= 7 ? (
-          <div className="alert warn no-print">{u.licence.label}. {u.role === "owner" ? <Link href="/settings/licence">Renew</Link> : "Your company's Owner can renew it."}</div>
+          <div className="alert warn no-print">{u.licence.label}. {u.role === "owner" ? <Link href="/settings/licence">Renew</Link> : "Your company's Super Admin can renew it."}</div>
         ) : null}
         {children}
       </main>

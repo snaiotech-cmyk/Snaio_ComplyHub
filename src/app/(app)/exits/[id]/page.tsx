@@ -36,7 +36,7 @@ export default async function ExitStatement({ params, searchParams }: { params: 
         <PrintButton />
         <Link className="btn secondary" href={`/reports/print/service-certificate?exit=${x.id}`}>Service certificate (Form XV)</Link>
         <Link className="btn secondary" href="/exits">All exits</Link>
-        {u.role !== "viewer" ? (
+        {u.licence.canWrite ? (
           <form action={exitStatusAction.bind(null, x.id)} className="btnrow" style={{ marginTop: 0 }}>
             <select name="status" defaultValue={x.status} style={{ width: 150 }}><option>Calculated</option><option>Approved</option><option>Paid</option></select>
             <button className="btn secondary small">Update status</button>

@@ -1,6 +1,6 @@
 /**
  * Email. Every email is written to email_outbox with what happened to it.
- * The SMTP server comes from Super Admin > Email settings (saved in platform_settings, password encrypted).
+ * The SMTP server comes from Developer Admin > Email settings (saved in platform_settings, password encrypted).
  * When nothing is saved there, the server settings SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS and MAIL_FROM are used.
  * With neither, nothing is sent and the outbox row says "not-configured", so a local copy works without a mail server.
  */
@@ -198,7 +198,7 @@ async function deliver(db: DB, m: Mail) {
       error = (e as Error).message.slice(0, 500);
     }
   }
-  // a sign-in code is hidden only once it was really delivered; if sending failed the Super Admin must be able to pass it on
+  // a sign-in code is hidden only once it was really delivered; if sending failed the Developer Admin must be able to pass it on
   const body = m.secret && status === "sent" ? "(sign-in code, not kept)" : m.text;
   await db.insert(emailOutbox).values({ tenantId: m.tenantId ?? null, toAddress: m.to, subject: m.subject, body: body.slice(0, 20000), status, error });
   if (status === "not-configured" && process.env.NODE_ENV !== "test" && !process.env.VITEST) console.log(`[mail not configured] to ${m.to}: ${m.subject}`);

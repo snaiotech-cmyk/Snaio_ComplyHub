@@ -20,7 +20,7 @@ export default async function Revisions({ searchParams }: { searchParams: SP }) 
     <>
       <PageHead title="Salary revision" sub="Changes a worker's rates and keeps the old ones on record. Use it after a minimum wage notification, increment or promotion." />
       <Flash ok={one(sp.ok)} err={one(sp.err)} />
-      {u.role !== "viewer" ? (
+      {u.licence.canWrite ? (
         <div className="card">
           <form action={revisionAction}>
             <div className="fields">

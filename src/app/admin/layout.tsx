@@ -32,18 +32,18 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   ];
   return (
     <div className="shell">
-      <SideNav groups={groups} product={PRODUCT} company="Super Admin console" licence={`${PRODUCT} platform`} coIcon={<span className="side-co-avatar console"><Icon name="shield" size={18} /></span>}
-        footer={<UserFoot name={u.name} role="Super Admin" href="/admin/team" logout={logoutAction} />} />
+      <SideNav groups={groups} product={PRODUCT} company="Developer Admin console" licence={`${PRODUCT} platform`} coIcon={<span className="side-co-avatar console"><Icon name="shield" size={18} /></span>}
+        footer={<UserFoot name={u.name} role="Developer Admin" href="/admin/team" logout={logoutAction} />} />
       <main className="main">
         <header className="topbar no-print">
           <div className="topbar-co">
             <span className="topbar-logo mark"><BrandMark size={40} /></span>
-            <div><div className="topbar-name">Super Admin</div><div className="topbar-site muted">Every company, plan and message</div></div>
+            <div><div className="topbar-name">Developer Admin</div><div className="topbar-site muted">Every company, plan and message</div></div>
           </div>
           <div className="topbar-user">
             <SearchButton />
             <Link href="/admin/notifications" className="bell" title="Notifications"><Icon name="bell" size={19} />{notes ? <span className="bell-dot">{notes}</span> : null}</Link>
-            <span className="me-chip"><span className="avatar" style={{ background: swatch(u.name) }}>{initials(u.name)}</span><span className="me-text"><b>{u.name}</b><span>Super Admin</span></span></span>
+            <span className="me-chip"><span className="avatar" style={{ background: swatch(u.name) }}>{initials(u.name)}</span><span className="me-text"><b>{u.name}</b><span>Developer Admin</span></span></span>
           </div>
         </header>
         {children}

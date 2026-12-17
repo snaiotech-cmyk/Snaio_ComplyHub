@@ -19,7 +19,7 @@ export default async function JoiningFile({ params, searchParams }: { params: Pr
   const c = j.checklist ?? {};
   const left = checklistLeft(c);
   const done = j.status === "Completed";
-  const canWrite = u.role !== "viewer" && u.licence.canWrite;
+  const canWrite = u.licence.canWrite;
   return (
     <>
       <PageHead title={`${e.employeeCode} · ${e.name}`} sub={<>Joined {p ? dmy(p.dateOfJoining) : ""} at {s?.siteCode ?? ""} {s?.siteName ?? ""} as {p?.designation ?? ""}</>}

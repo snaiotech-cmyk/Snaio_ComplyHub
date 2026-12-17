@@ -1,5 +1,5 @@
 /**
- * Chat between a company's Owner or Admins and the Super Admin team: one conversation per company, with
+ * Chat between a company's Super Admin and the Developer Admin team: one conversation per company, with
  * attachments (PDF, images, Excel, Word, CSV, text; up to 5 MB, checked by content, kept in the database).
  */
 import { and, asc, desc, eq, isNull, ne, sql } from "drizzle-orm";
@@ -73,7 +73,7 @@ export async function chatUnread(db: DB, viewer: "company" | "developer", tenant
   return r.n;
 }
 
-/** Super Admin: companies with a conversation, newest first, with unread counts. */
+/** Developer Admin: companies with a conversation, newest first, with unread counts. */
 export async function chatInbox(db: DB) {
   return db.select({
     tenantId: chatMessages.tenantId, company: tenants.name,

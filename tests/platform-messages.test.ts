@@ -122,7 +122,7 @@ d("platform messages on Postgres", () => {
   });
 
   it("sends a notice only to the chosen companies' Super Admins", async () => {
-    const [hr] = await db.insert(schema.users).values({ email: "hr@alpha.test", name: "HR", passwordHash: "x", role: "hr", tenantId: a.tenantId }).returning();
+    const [hr] = await db.insert(schema.users).values({ email: "hr@alpha.test", name: "HR", passwordHash: "x", role: "sitehr", tenantId: a.tenantId }).returning();
     expect(await sendNotice(db, devId, "New PF rate", "Please check.", [a.tenantId])).toBe(1);
     expect((await listNotifications(db, a.tenantId)).map((n) => n.title)).toContain("New PF rate");
     expect((await listNotifications(db, b.tenantId)).map((n) => n.title)).not.toContain("New PF rate");

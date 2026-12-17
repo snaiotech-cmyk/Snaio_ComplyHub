@@ -35,17 +35,17 @@ describe("what a company can use", () => {
     expect(effectiveFeatures(null, { featuresOn: ["quick"], featuresOff: [] })).toEqual(["quick"]);
   });
 
-  it("limits per licence: Standard 1 admin and 3 sites, Professional 5 sites and 3 Site HRs, Enterprise 10/10/2/100", () => {
+  it("limits per licence: Standard 1 Super Admin and 3 sites, Professional 3 sites and 3 Site HRs, Enterprise 10/10/3/50", () => {
     expect(effectiveLimits(plan("standard"), { quantity: 1, limitsOverride: {} })).toEqual({ users: 1, siteHrs: 0, divisionManagers: 0, sites: 3, employees: null });
-    expect(effectiveLimits(plan("professional"), { quantity: 1, limitsOverride: {} })).toEqual({ users: 1, siteHrs: 3, divisionManagers: 0, sites: 5, employees: null });
-    expect(effectiveLimits(plan("enterprise"), { quantity: 1, limitsOverride: {} })).toEqual({ users: 1, siteHrs: 10, divisionManagers: 2, sites: 10, employees: 100 });
+    expect(effectiveLimits(plan("professional"), { quantity: 1, limitsOverride: {} })).toEqual({ users: 1, siteHrs: 3, divisionManagers: 0, sites: 3, employees: null });
+    expect(effectiveLimits(plan("enterprise"), { quantity: 1, limitsOverride: {} })).toEqual({ users: 1, siteHrs: 10, divisionManagers: 3, sites: 10, employees: 50 });
   });
 
   it("more licences multiply the limits; add-ons and packages add to them; overrides win", () => {
     expect(effectiveLimits(plan("standard"), { quantity: 2, limitsOverride: {} }).sites).toBe(6);
     const pkg = { ...SYSTEM_PACKAGES[0] };
     const l = effectiveLimits(plan("enterprise"), { quantity: 1, limitsOverride: {}, addons: { sites: 2, employees: 30, siteHrs: 1 }, packages: [{ code: pkg.code, count: 2 }] }, [pkg]);
-    expect(l).toEqual({ users: 1, siteHrs: 11, divisionManagers: 2, sites: 10 + 2 + 10, employees: 100 + 30 + 100 });
+    expect(l).toEqual({ users: 1, siteHrs: 11, divisionManagers: 3, sites: 10 + 2 + 10, employees: 50 + 30 + 100 });
     // no limit stays no limit
     expect(effectiveLimits(plan("professional"), { quantity: 1, limitsOverride: {}, addons: { employees: 10 } }).employees).toBeNull();
     const o = effectiveLimits(plan("standard"), { quantity: 1, limitsOverride: { users: null, employees: 40 } });

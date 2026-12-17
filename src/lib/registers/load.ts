@@ -197,7 +197,7 @@ async function bonusPct(db: DB, tenantId: number) {
 export async function buildDocument(db: DB, tenantId: number, req: DocRequest): Promise<DocResult> {
   const def = getDocDef(req.doc);
   if (!def) {
-    // a register the company or the Super Admin made from a template (Statutory > act > document)
+    // a register the company or the Developer Admin made from a template (Statutory > act > document)
     const tpl = await templateDoc(db, tenantId, req.doc);
     if (!tpl) return { error: "Unknown document." };
     const unverifiedTpl = !(await templateVerified(db, tenantId, req.doc));

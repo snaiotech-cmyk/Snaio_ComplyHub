@@ -1,5 +1,5 @@
 /**
- * Plans in the database: the catalogue the Super Admin keeps, each company's plan settings,
+ * Plans in the database: the catalogue the Developer Admin keeps, each company's plan settings,
  * and the checks that stop a company using a feature or going over a limit its plan does not include.
  */
 import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
@@ -23,7 +23,7 @@ export const toPackage = (r: PackageRow): AddonPackage => ({
   code: r.code, name: r.name, description: r.description, items: r.items ?? {}, discountPct: Number(r.discountPct), plans: r.plans ?? [], active: r.active,
 });
 
-/** Adds the built-in plans that are missing. Never changes a plan the Super Admin has edited. */
+/** Adds the built-in plans that are missing. Never changes a plan the Developer Admin has edited. */
 export async function ensurePlans(db: DB) {
   await db.insert(plans).values(SYSTEM_PLANS.map((p, i) => ({ ...p, addonPrices: p.addonPrices ?? {}, isSystem: true, sortOrder: (i + 1) * 10 }))).onConflictDoNothing();
 }
@@ -156,7 +156,7 @@ export async function withinLimits<T>(db: DB, tenantId: number, keys: LimitKey[]
   });
 }
 
-// ------------------------------------------------------------------ Super Admin
+// ------------------------------------------------------------------ Developer Admin
 
 export async function savePlan(db: DB, p: PlanDef & { public?: boolean; active?: boolean; sortOrder?: number }, isNew: boolean) {
   const errs = validatePlan(p);

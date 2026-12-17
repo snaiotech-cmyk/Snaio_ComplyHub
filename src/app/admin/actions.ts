@@ -92,7 +92,7 @@ export async function replyBugAction(id: number, fd: FormData) {
   } catch (e) {
     go(`/admin/bugs/${id}`, "err", (e as Error).message);
   }
-  go(`/admin/bugs/${id}`, "ok", "Reply sent. The company's Owner or Admins is told in the app and by email.");
+  go(`/admin/bugs/${id}`, "ok", "Reply sent. The company's Super Admin is told in the app and by email.");
 }
 
 export async function chatAction(tenantId: number, fd: FormData) {
@@ -118,7 +118,7 @@ export async function noticeAction(fd: FormData) {
     go("/admin/notices", "err", (e as Error).message);
   }
   await audit({ id: u.id, tenantId: null }, "notice-send", "developer_notices", undefined, `${n} companies: ${String(fd.get("title"))}`);
-  go("/admin/notices", "ok", `Notice sent to the admins of ${n} ${n === 1 ? "company" : "companies"}, in the app and by email.`);
+  go("/admin/notices", "ok", `Notice sent to the Super Admins of ${n} ${n === 1 ? "company" : "companies"}, in the app and by email.`);
 }
 
 export async function readAllAction() {
@@ -127,7 +127,7 @@ export async function readAllAction() {
   go("/admin/notifications", "ok", "All marked read.");
 }
 
-/** Adds someone to the Super Admin team. They confirm their email with a code at the first sign-in. */
+/** Adds someone to the Developer Admin team. They confirm their email with a code at the first sign-in. */
 export async function addTeamAction(fd: FormData) {
   const u = await requireSuperAdmin();
   const email = String(fd.get("email") ?? "").trim().toLowerCase();

@@ -304,7 +304,7 @@ async function placementHook(db: DB, tenantId: number, v: Record<string, unknown
     : mine < mwBD ? `BELOW minimum wage by Rs ${r2(mwBD - mine)}` : `OK (minimum Rs ${mwBD})`;
 }
 
-/** Masters that come from the central (Super Admin) masters: a company edit marks the row as its own. */
+/** Masters that come from the central (Developer Admin) masters: a company edit marks the row as its own. */
 export const CENTRAL_RESOURCES = ["statutory", "pt-slabs", "leave-policies", "minimum-wages", "tds-settings", "tds-slabs", "holidays", "form-numbers"];
 
 async function beforeSave(db: DB, tenantId: number, res: ResourceDef, v: Record<string, unknown>, id: number | null, cache?: HookCache) {

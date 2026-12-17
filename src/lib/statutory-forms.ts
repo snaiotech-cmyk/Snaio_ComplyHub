@@ -1,4 +1,4 @@
-/** Reads the act and document forms (Statutory pages and the Super Admin's library). */
+/** Reads the act and document forms (Statutory pages and the Developer Admin's library). */
 import { FIELDS, type DocTemplate } from "./statutory";
 import type { ActInput, DocInput } from "./services/statutory";
 

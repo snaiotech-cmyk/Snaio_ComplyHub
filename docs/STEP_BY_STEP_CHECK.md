@@ -40,7 +40,7 @@ there after a restart.
 ```powershell
 cd F:\snaio_complyhub
 npm run db:migrate
-npm run superadmin -- admin@local.test "Super Admin" "SuperAdmin@2026"
+npm run superadmin -- admin@local.test "Developer Admin" "SuperAdmin@2026"
 npm run db:seed-demo -- owner@demo.test "Demo@12345"
 ```
 The last command prints 9 import lines and then **"Demo company #2 ready"**. The demo company is
@@ -57,7 +57,7 @@ Open **http://localhost:3000** in Chrome.
 | Who | Email | Password |
 | --- | --- | --- |
 | Company owner (demo company) | owner@demo.test | Demo@12345 |
-| Super Admin (platform) | admin@local.test | SuperAdmin@2026 |
+| Developer Admin (platform) | admin@local.test | SuperAdmin@2026 |
 
 **Start again from a clean demo:** stop both windows with Ctrl+C, delete the `.local-db` folder, then repeat A2 and A3.
 
@@ -194,20 +194,20 @@ On **Registers and files**, with the December sites selected:
 - [ ] **Registers and files > CLM export**: one Excel file with 7 sheets: Contractor, Sites, Employees, Attendance, Wages, Statutory, Summary.
 - [ ] The columns match `docs/CLM_EXPORT.md`.
 
-### 15. Licence, many companies, Super Admin, demo month, no client portal
+### 15. Licence, many companies, Developer Admin, demo month, no client portal
 - [ ] **Licence** (owner): shows the trial end date, 30 days after sign-up.
 - [ ] Sign in as **admin@local.test**. **Companies** lists the demo company and any company you signed up.
 - [ ] Open a company: change *Valid till* and *Status* (trial / active / suspended) and save.
 - [ ] Set the scale-test company to **suspended**, or set its trial end date in the past. Signed in to it, a banner shows and saving anything is refused (read-only). Set it back to *active* afterwards.
 - [ ] **Central masters**: open Minimum wages, edit a row and save. Then **Publish**: it first shows how many rows change in each company, then publishes.
 - [ ] In the demo company, a minimum wage row you edited yourself is **kept** after a publish.
-- [ ] There is no client login. Only Owner, Admin, HR, viewer and Super Admin exist.
+- [ ] There is no client login. Only Super Admin, Division Manager, Site HR, Employee and the Developer Admin exist.
 
 ### 15b. Plans and features ([docs/PLANS.md](PLANS.md))
-- [ ] Super Admin > **Plans** lists Basic, Standard, Professional and Enterprise. Open Enterprise: features, limits and the 4 employee bands.
+- [ ] Developer Admin > **Plans** lists Basic, Standard, Professional and Enterprise. Open Enterprise: features, limits and the 4 employee bands.
 - [ ] Companies > demo company > **Plan**: choose **Basic** and save. Signed in as the owner, the menu shows only Dashboard, Quick Generate, settings and bugs; Dashboard opens Quick Generate.
 - [ ] Open `/monthly` by hand: it goes to *Settings > Licence* with "… is not included in your Basic plan". The licence page shows the plan, limits and features.
-- [ ] Back in Super Admin, set **Registers** and **Excel** to *on* for the company (still Basic). *Registers and files* now appears in its menu and the wage register downloads; the CLM file still does not.
+- [ ] Back in Developer Admin, set **Registers** and **Excel** to *on* for the company (still Basic). *Registers and files* now appears in its menu and the wage register downloads; the CLM file still does not.
 - [ ] Set the plan back to **Standard** with every feature *as plan*. The full menu is back.
 - [ ] Under *Limits for this company*, set **Employees** to the number of active employees the company has now (see *Settings > Licence*). Adding one more employee, or importing `sample-data/T05_Employees_import_30.csv`, is refused and nothing is added. Clear the limit afterwards.
 - [ ] **Record payment** on the company: status becomes active and *Valid till* moves on by one year (yearly billing).

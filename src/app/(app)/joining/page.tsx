@@ -21,7 +21,7 @@ export default async function Joining({ searchParams }: { searchParams: SP }) {
     nextEmployeeCode(db, u.tenantId),
     loadRefsFor(db, u.tenantId, { ...getResource("placements")!, fields }, [], u.siteIds),
   ]);
-  const canWrite = u.role !== "viewer" && u.licence.canWrite;
+  const canWrite = u.licence.canWrite;
   const today = new Date().toISOString().slice(0, 10);
   return (
     <>

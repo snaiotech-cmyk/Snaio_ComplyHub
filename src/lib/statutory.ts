@@ -5,7 +5,7 @@
  * A document is one of four kinds:
  *   builtin   - a register or return with its own code (src/lib/registers), e.g. Form XXIV, Bonus Form C
  *   template  - a simple register built from chosen columns of the month's employee, attendance and wage data;
- *               the Super Admin or a company adds these without new code
+ *               the Developer Admin or a company adds these without new code
  *   file      - an upload file (PF ECR, ESI contribution file)
  *   reference - kept or filed outside the app (a nomination form, a portal return); listed so nothing is missed
  *

@@ -23,7 +23,7 @@ async function requestAction(fd: FormData) {
       reason: String(fd.get("reason") ?? ""), designation: String(fd.get("designation") ?? ""),
     });
     await audit(u, "transfer-request", "transfers", t.id, `placement ${t.placementId} to site ${t.toSiteId} from ${t.effectiveDate}`);
-    msg = "Transfer asked for. It waits for approval by your admin, head office HR or Division Manager.";
+    msg = "Transfer asked for. It waits for approval by your Division Manager or Super Admin.";
   } catch (e) { back("err", errOf(e)); return; }
   revalidatePath("/transfers");
   back("ok", msg);
@@ -56,7 +56,7 @@ export default async function TransfersPage({ searchParams }: { searchParams: SP
   const toSites = await db.select({ id: sites.id, code: sites.siteCode, name: sites.siteName }).from(sites)
     .where(and(eq(sites.tenantId, u.tenantId), eq(sites.status, "Active"))).orderBy(sites.siteCode);
   const list = await listTransfers(db, u.tenantId, scope);
-  const canWrite = u.role !== "viewer" && u.licence.canWrite;
+  const canWrite = u.licence.canWrite;
   return (
     <>
       <PageHead title="Transfers" sub="Move a worker to another site. The old site's placement ends the day before; the new one starts on the transfer date with the same pay." />

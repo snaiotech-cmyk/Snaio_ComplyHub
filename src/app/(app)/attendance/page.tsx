@@ -18,7 +18,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: S
   const today = localToday();
   const ym = today.slice(0, 7);
   const daily = hasFeature(u, "daily-attendance");
-  const canWrite = u.role !== "viewer" && u.licence.canWrite;
+  const canWrite = u.licence.canWrite;
   const mySites = await db.select({ id: sites.id, code: sites.siteCode, name: sites.siteName }).from(sites)
     .where(and(eq(sites.tenantId, u.tenantId), eq(sites.status, "Active"), u.allowedSiteIds ? inArray(sites.id, u.allowedSiteIds.length ? u.allowedSiteIds : [0]) : undefined))
     .orderBy(sites.siteCode);

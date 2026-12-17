@@ -1,39 +1,32 @@
 /**
- * Roles inside a client company (pure: no database).
+ * Roles inside a client company (pure: no database). Four roles, by plan:
  *
- *   owner    Owner of the company (Director / MD), one per company: everything, and alone the licence, payments,
- *            adding or removing Admins and handing over ownership.
- *   admin    Admin: everything the Owner does except the licence, payments and other Admins.
- *   hr       Head office HR: every site, day-to-day work, no user management.
- *   viewer   Read-only, every site.
- *   division Division Manager (Enterprise): the sites of their division only.
- *   sitehr   Site HR / site supervisor (Professional and Enterprise): their own sites only, simple screens.
- *   employee A worker's own portal login (Enterprise): profile, payslips, leave, check-in. Never sees the company app.
+ *   owner    Super Admin of the company: everything (every site, masters, users, approvals, licence). All plans.
+ *   division Division Manager (Enterprise): the sites of their division only; approves their Site HRs' work.
+ *   sitehr   Site HR (Professional and Enterprise): their own sites only, simple screens; manages that site's employees.
+ *   employee An employee's own portal login (Enterprise): profile, payslips, leave, check-in. Never sees the company app.
  *
- * The platform's own Super Admin (role "superadmin", no company) runs the whole product.
+ * The platform's own login (role "superadmin", no company) is the Developer Admin, who runs the whole product.
  */
 
-export type CompanyRole = "owner" | "admin" | "hr" | "viewer" | "division" | "sitehr" | "employee";
+export type CompanyRole = "owner" | "division" | "sitehr" | "employee";
 
 export const ROLE_LABELS: Record<CompanyRole | "superadmin", string> = {
-  owner: "Owner",
-  admin: "Admin",
-  hr: "Head office HR",
-  viewer: "Viewer",
+  owner: "Super Admin",
   division: "Division Manager",
   sitehr: "Site HR",
-  employee: "Employee (portal)",
-  superadmin: "Super Admin",
+  employee: "Employee",
+  superadmin: "Developer Admin",
 };
 export const roleLabel = (r: string) => ROLE_LABELS[r as CompanyRole] ?? r;
 
 /** Where a user lands after signing in. */
 export const homeFor = (role: string | undefined) => (role === "superadmin" ? "/admin" : role === "employee" ? "/me" : "/dashboard");
 
-/** The company's own administrators: the Owner and Admins. */
-export const isCompanyAdmin = (r: string) => r === "owner" || r === "admin";
+/** The company's Super Admin (stored as role "owner"). */
+export const isCompanyAdmin = (r: string) => r === "owner";
 
-/** Screens only the Owner opens (licence, payments). */
+/** Screens only the Super Admin opens (licence, payments). */
 const OWNER_PATHS = [/^\/settings\/licence(\/|$)/];
 
 /** Roles that see only some sites. */
@@ -41,7 +34,7 @@ export const isScopedRole = (r: string) => r === "division" || r === "sitehr";
 
 /**
  * Screens a scoped role may open. Everything else (masters, statutory rules, company settings, users of other
- * sites, licence) belongs to the company's Owner or Admins. Each listed screen limits its data to the user's sites.
+ * sites, licence) belongs to the company's Super Admin. Each listed screen limits its data to the user's sites.
  */
 const SCOPED_PATHS: Record<"division" | "sitehr", RegExp[]> = {
   sitehr: [
@@ -71,11 +64,11 @@ export const SCOPED_RESOURCES = ["employees", "placements", "monthly-inputs", "a
 export const roleAllowsResource = (role: string, key: string) => !isScopedRole(role) || SCOPED_RESOURCES.includes(key);
 
 /** Who may change masters, statutory rules, company profile and plan-level settings. */
-export const canManageMasters = (role: string) => isCompanyAdmin(role) || role === "hr";
-/** Who may approve and lock a month (reopening stays with the Owner and Admins). */
-export const canApprove = (role: string) => isCompanyAdmin(role) || role === "hr" || role === "division";
+export const canManageMasters = (role: string) => isCompanyAdmin(role);
+/** Who may approve and lock a month (reopening stays with the Super Admin). */
+export const canApprove = (role: string) => isCompanyAdmin(role) || role === "division";
 /** Who may approve a transfer between sites (a Division Manager only inside their own sites). */
-export const canApproveTransfer = (role: string) => isCompanyAdmin(role) || role === "hr" || role === "division";
+export const canApproveTransfer = (role: string) => isCompanyAdmin(role) || role === "division";
 /** Who may set site colours. */
 export const canColourSites = (role: string) => isCompanyAdmin(role) || role === "division";
 
@@ -83,8 +76,8 @@ export const canColourSites = (role: string) => isCompanyAdmin(role) || role ===
 export function creatableRoles(byRole: string, features: string[]): CompanyRole[] {
   const f = new Set(features);
   if (isCompanyAdmin(byRole)) {
-    // only the Owner adds Admins; there is one Owner, handed over with transferOwnership
-    const out: CompanyRole[] = byRole === "owner" ? ["admin", "hr", "viewer"] : ["hr", "viewer"];
+    // another Super Admin only when the licence allows more than one
+    const out: CompanyRole[] = ["owner"];
     if (f.has("site-access")) out.push("sitehr");
     if (f.has("divisions")) out.push("division");
     if (f.has("employee-portal")) out.push("employee");
@@ -100,9 +93,7 @@ export function creatableRoles(byRole: string, features: string[]): CompanyRole[
  */
 export function canManageUser(actor: { id: number; role: string; siteIds: number[] | null }, target: { id: number; role: string; siteIds: number[] }): boolean {
   if (actor.id === target.id) return false;
-  if (target.role === "owner") return false;
   if (actor.role === "owner") return true;
-  if (actor.role === "admin") return target.role !== "admin";
   if (actor.role === "division" && target.role === "sitehr") {
     const mine = new Set(actor.siteIds ?? []);
     return target.siteIds.length > 0 && target.siteIds.every((s) => mine.has(s));

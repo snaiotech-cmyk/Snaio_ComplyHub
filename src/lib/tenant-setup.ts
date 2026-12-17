@@ -65,7 +65,7 @@ export async function createCompany(db: DB, opts: {
     const [u] = await tx.insert(users).values({
       tenantId: t.id, email: opts.ownerEmail.trim().toLowerCase(), name: opts.ownerName, passwordHash: opts.passwordHash, role: "owner",
     }).returning();
-    // masters come from the central masters the Super Admin maintains
+    // masters come from the central masters the Developer Admin maintains
     await ensurePlans(tx as unknown as DB);
     const platformId = await ensurePlatform(tx as unknown as DB);
     await copyCentralToCompany(tx as unknown as DB, platformId, t.id);

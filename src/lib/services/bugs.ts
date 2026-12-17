@@ -1,7 +1,7 @@
 /**
- * Bug reports between a company and the Super Admin team: High / Medium / Low priority, replies both ways,
+ * Bug reports between a company and the Developer Admin team: High / Medium / Low priority, replies both ways,
  * and notifications (new bug and company replies to the developers; developer replies and closing to the
- * company's admins).
+ * company's Super Admins).
  */
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { DB } from "../db";
@@ -11,7 +11,7 @@ import { notifyCompany, notifyDevelopers } from "./notify";
 
 export const BUG_PRIORITIES = ["High", "Medium", "Low"] as const;
 export const BUG_STATUSES = ["Open", "In Progress", "Fixed", "Retest Passed", "Rejected", "Closed"] as const;
-/** Statuses that end a bug: the company's admins hear about them. */
+/** Statuses that end a bug: the company's Super Admins hear about them. */
 export const BUG_DONE = ["Fixed", "Rejected", "Closed"];
 
 const clip = (s: string, n = 4000) => s.trim().slice(0, n);
@@ -66,7 +66,7 @@ export async function replyBug(db: DB, id: number, side: "company" | "developer"
   }
 }
 
-/** Super Admin: status, priority, build and notes. Finishing a bug tells the company's admins. */
+/** Developer Admin: status, priority, build and notes. Finishing a bug tells the company's Super Admins. */
 export async function updateBug(db: DB, id: number, s: { status: string; priority?: string; fixedInBuild?: string; developerNotes?: string }) {
   if (!(BUG_STATUSES as readonly string[]).includes(s.status)) throw new UserError("Pick a status.");
   const bug = await getBug(db, id, null);
@@ -86,7 +86,7 @@ export async function updateBug(db: DB, id: number, s: { status: string; priorit
   }
 }
 
-/** Counts for the Super Admin dashboard. */
+/** Counts for the Developer Admin dashboard. */
 export async function bugCounts(db: DB) {
   const rows = await db.select({ status: bugReports.status, priority: bugReports.severity, n: sql<number>`count(*)::int` }).from(bugReports).groupBy(bugReports.status, bugReports.severity);
   const open = rows.filter((r) => !BUG_DONE.includes(r.status) && r.status !== "Retest Passed");

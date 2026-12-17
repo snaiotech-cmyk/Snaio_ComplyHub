@@ -27,7 +27,7 @@ export default async function PeriodPage({ params, searchParams }: { params: Pro
   const pay = await payrollRows(db, u.tenantId, [p.id]);
   const dues = duesSummary(pay);
   const stepIdx = PERIOD_FLOW.indexOf(p.status as (typeof PERIOD_FLOW)[number]);
-  const canWrite = u.role !== "viewer" && u.licence.canWrite;
+  const canWrite = u.licence.canWrite;
   const mayApprove = canApprove(u.role);
   const warnings = pay.filter((x) => x.r.warnings);
   const hasRemarks = att.some(({ a }) => !!a.remarks?.trim());
@@ -61,7 +61,7 @@ export default async function PeriodPage({ params, searchParams }: { params: Pro
           </div>
           {["Payroll Processed", "Approved", "Locked"].includes(p.status) && isCompanyAdmin(u.role) ? (
             <form action={periodStatusAction.bind(null, p.id, "reopen")} className="btnrow">
-              <input type="text" name="reason" placeholder="Reason to reopen (admins only)" style={{ maxWidth: 360 }} required minLength={5} />
+              <input type="text" name="reason" placeholder="Reason to reopen (Super Admin only)" style={{ maxWidth: 360 }} required minLength={5} />
               <button className="btn danger small">Reopen month</button>
             </form>
           ) : null}

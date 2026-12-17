@@ -19,7 +19,7 @@ export default async function EditRecord({ params, searchParams }: { params: Pro
   const row = await getRecord(db, u.tenantId, res, Number(id), u.siteIds);
   if (!row) notFound();
   const refs = await loadRefsFor(db, u.tenantId, res, [row], u.siteIds);
-  const canWrite = u.role !== "viewer" && u.licence.canWrite;
+  const canWrite = u.licence.canWrite;
   const values = Object.fromEntries(Object.entries(row).map(([k, v]) => [k, v instanceof Date ? v.toISOString() : v])) as Record<string, string | number | boolean | null>;
   return (
     <>

@@ -74,7 +74,7 @@ export async function assignActAction(id: number, fd: FormData) {
   try {
     const n = await assignAct(getDb(), id, ids(fd), u.id);
     await audit(u, "central-act-assign", "acts", id, `${n} companies`);
-    to = `/admin/acts/${id}?ok=${enc(`Added to ${n} ${n === 1 ? "company" : "companies"}; their admins were told.`)}`;
+    to = `/admin/acts/${id}?ok=${enc(`Added to ${n} ${n === 1 ? "company" : "companies"}; their Super Admins were told.`)}`;
   } catch (e) {
     to = `/admin/acts/${id}?err=${enc(msg(e))}`;
   }

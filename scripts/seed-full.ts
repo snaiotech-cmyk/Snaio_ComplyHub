@@ -4,7 +4,7 @@
  *   npm run db:seed-demo -- owner@demo.example 'Demo@Pass2026' sample-data
  *   npx tsx --env-file-if-exists=.env scripts/seed-full.ts owner@demo.example [data-folder]
  *
- * Adds: Super Admin, Head office HR, Viewer, Division Manager, Site HR and employee portal logins (all with
+ * Adds: Division Manager, Site HR and employee portal logins (all with
  * DEMO_PASSWORD below), two divisions, November 2026 payroll (approved and locked), leave balances, an exit, a salary
  * revision, joinings, accidents, maternity, 30 more workers, a Quick Generate batch, the acts library,
  * generated documents, guide tasks, checklists, bugs, chat, notices, a payment, a logo and a second company.
@@ -92,9 +92,9 @@ async function main() {
     () => has(sql`select 1 from company_logos where tenant_id = ${t}`));
 
   let devId = 0;
-  await step("Super Admin login", async () => {
+  await step("Developer Admin login", async () => {
     const [ex] = await db.select().from(s.users).where(sql`lower(${s.users.email}) = 'devadmin@demo.example'`);
-    devId = ex?.id ?? (await db.insert(s.users).values({ email: "devadmin@demo.example", name: "Super Admin (demo)", passwordHash: hash, role: "superadmin", tenantId: null, emailVerifiedAt: new Date() }).returning())[0].id;
+    devId = ex?.id ?? (await db.insert(s.users).values({ email: "devadmin@demo.example", name: "Developer Admin (demo)", passwordHash: hash, role: "superadmin", tenantId: null, emailVerifiedAt: new Date() }).returning())[0].id;
   });
 
   const divisionIds: Record<string, number> = {};
@@ -112,14 +112,11 @@ async function main() {
   });
 
   const logins = [
-    { email: "admin@demo.example", name: "Company Admin (demo)", role: "admin" },
-    { email: "hr@demo.example", name: "Head Office HR (demo)", role: "hr" },
-    { email: "viewer@demo.example", name: "Auditor Viewer (demo)", role: "viewer" },
     { email: "south.manager@demo.example", name: "South Division Manager (demo)", role: "division", division: "South" },
     { email: "tn.sitehr@demo.example", name: "Chennai Site HR (demo)", role: "sitehr", states: ["Tamil Nadu"] },
     { email: "mh.sitehr@demo.example", name: "Pune Site HR (demo)", role: "sitehr", states: ["Maharashtra"] },
   ];
-  await step("Company logins: Admin, HR, viewer, division manager, 2 site HRs", async () => {
+  await step("Company logins: division manager, 2 site HRs", async () => {
     for (const l of logins) {
       const [ex] = await db.select().from(s.users).where(sql`lower(${s.users.email}) = ${l.email}`);
       if (ex) continue;
@@ -225,7 +222,7 @@ async function main() {
       await updateBug(db, b2.id, { status: "In Progress" });
     }
   }, () => has(sql`select 1 from bug_reports where tenant_id = ${t}`));
-  await step("Chat with the Super Admin", async () => {
+  await step("Chat with the Developer Admin", async () => {
     await sendChat(db, t, "company", owner.id, "Hello, can we add a second bank layout for HDFC?");
     if (devId) await sendChat(db, t, "developer", devId, "Yes. Settings > Bank layouts > Add. Send us a sample file if you need help.");
     await sendChat(db, t, "company", owner.id, "Done, thank you!");

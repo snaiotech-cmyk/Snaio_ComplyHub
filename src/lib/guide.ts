@@ -38,7 +38,7 @@ export const MONTH_STEPS: StepDef[] = [
   { key: "lwf-paid", title: "Pay labour welfare fund", help: "Only in the state's LWF months. Check the due date in your state's LWF rules.", href: "/compliance", dueDay: 15, how: "manual", after: ["approve"], needs: "lwf" },
   { key: "pt-paid", title: "Pay professional tax", help: "Monthly or half-yearly as per the state.", href: "/compliance", dueDay: 0, how: "manual", after: ["approve"], needs: "pt" },
   { key: "lock", title: "Lock the month", help: "No more changes once locked. Reopening needs a reason and is logged.", href: "/monthly", dueDay: 20, how: "auto", after: ["approve"] },
-  { key: "owner-signoff", title: "Owner sign-off", help: "The owner checks the month's totals and signs off.", href: "/guide?ym={ym}", dueDay: 20, how: "manual", ownerOnly: true, after: ["lock", "registers", "bank-file"] },
+  { key: "owner-signoff", title: "Super Admin sign-off", help: "The Super Admin checks the month's totals and signs off.", href: "/guide?ym={ym}", dueDay: 20, how: "manual", ownerOnly: true, after: ["lock", "registers", "bank-file"] },
   { key: "auditor", title: "Submit to the auditor / client", help: "Send the register pack (ZIP) and the CLM export to the auditor or principal employer.", href: "/reports?periods={periods}", dueDay: 25, how: "manual", after: ["owner-signoff"] },
 ];
 
@@ -141,7 +141,7 @@ export function summary(views: StepView[]) {
 export function canMark(step: StepDef, role: string) {
   if (step.how === "auto") return false;
   if (step.ownerOnly) return isCompanyAdmin(role);
-  return isCompanyAdmin(role) || role === "hr";
+  return isCompanyAdmin(role) || role === "division";
 }
 
 // ---------------------------------------------------------------- setup wizard

@@ -1,5 +1,5 @@
 /**
- * Transfers: a worker moves from one site to another. HR or a Site HR asks; an admin, head office HR or
+ * Transfers: a worker moves from one site to another. a Site HR asks; the Super Admin or
  * the Division Manager of both sites approves. Approving ends the old placement the day before and starts a new
  * placement at the new site with the same pay, so registers of each site show the right workers for each month.
  */
@@ -54,7 +54,7 @@ export async function decideTransfer(db: DB, tenantId: number, a: TransferActor,
   const [t] = await db.select().from(transfers).where(and(eq(transfers.tenantId, tenantId), eq(transfers.id, id)));
   if (!t) throw new UserError("Transfer not found.");
   if (t.status !== "Pending") throw new UserError(`This transfer was already ${t.status.toLowerCase()}.`);
-  if (!mayDecide(a, t)) throw new UserError(canApproveTransfer(a.role) ? "Only someone who looks after both sites can approve this transfer." : "Your admin, head office HR or Division Manager approves transfers.");
+  if (!mayDecide(a, t)) throw new UserError(canApproveTransfer(a.role) ? "Only someone who looks after both sites can approve this transfer." : "Your Super Admin or Division Manager approves transfers.");
   if (!approve) {
     await db.update(transfers).set({ status: "Rejected", decidedBy: a.id, decidedAt: new Date(), decisionNote: note?.trim() || null }).where(eq(transfers.id, t.id));
     return { status: "Rejected" as const };

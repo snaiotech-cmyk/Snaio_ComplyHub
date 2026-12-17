@@ -58,7 +58,7 @@ d("plans on Postgres", () => {
     const a = await tenantAccess(db, t);
     expect(a.features).toContain("employee-portal");
     expect(a.features).not.toContain("whatsapp");
-    expect(a.limits.sites).toBe(5);
+    expect(a.limits.sites).toBe(3);
     const other = await company("Pro Co Two", "professional", 5);
     expect((await tenantAccess(db, other)).features).not.toContain("employee-portal");
     // a plan change reaches every company on the plan, except their own switches
@@ -76,26 +76,26 @@ d("plans on Postgres", () => {
     await setTenantPlan(db, t, { limitsOverride: { employees: 30 } });
     const r = await withinLimits(db, t, ["employees"], (tx) => importCsv(tx, t, getResource("employees")!, readText("09_Employees.csv")));
     expect(r.inserted).toBe(24);
-    // Professional allows 5 sites per licence; the company has 6: add-on sites lift the limit
+    // Professional allows 3 sites per licence; the company has 6: add-on sites lift the limit
     await setTenantPlan(db, t, { planCode: "professional", quantity: 1, limitsOverride: {} });
-    await expect(assertLimit(db, t, "sites")).rejects.toThrow(/allows 5 sites; you have 6/);
-    await setTenantPlan(db, t, { addons: { sites: 1 } });
+    await expect(assertLimit(db, t, "sites")).rejects.toThrow(/allows 3 sites; you have 6/);
+    await setTenantPlan(db, t, { addons: { sites: 3 } });
     await expect(assertLimit(db, t, "sites")).rejects.toThrow(/allows 6 sites; you have 6/);
-    await setTenantPlan(db, t, { addons: { sites: 2 } });
+    await setTenantPlan(db, t, { addons: { sites: 4 } });
     await assertLimit(db, t, "sites");
     // a second licence doubles the limits
     await setTenantPlan(db, t, { quantity: 2, addons: {} });
-    expect((await tenantAccess(db, t)).limits.sites).toBe(10);
+    expect((await tenantAccess(db, t)).limits.sites).toBe(6);
   });
 
-  it("logins are limited by kind (Standard: 1 admin, no Site HR)", async () => {
+  it("logins are limited by kind (Standard: 1 Super Admin, no Site HR)", async () => {
     const t = await company("Team Co", "standard");
-    await expect(assertLimit(db, t, "users")).rejects.toThrow(/allows 1 admin logins; you have 1/);
+    await expect(assertLimit(db, t, "users")).rejects.toThrow(/allows 1 Super Admin logins; you have 1/);
     await expect(assertLimit(db, t, "siteHrs")).rejects.toThrow(/allows 0 Site HR logins/);
-    for (let i = 0; i < 2; i++) await db.insert(schema.users).values({ tenantId: t, email: `hr${i}@teamco.example`, name: `HR ${i}`, passwordHash: "x", role: "hr" });
+    for (let i = 0; i < 2; i++) await db.insert(schema.users).values({ tenantId: t, email: `hr${i}@teamco.example`, name: `HR ${i}`, passwordHash: "x", role: "owner" });
     await db.insert(schema.users).values({ tenantId: t, email: "site@teamco.example", name: "Site", passwordHash: "x", role: "sitehr" });
     expect(await usage(db, t)).toMatchObject({ users: 3, siteHrs: 1, divisionManagers: 0 });
-    await expect(assertLimit(db, t, "users")).rejects.toThrow(/allows 1 admin logins; you have 3/);
+    await expect(assertLimit(db, t, "users")).rejects.toThrow(/allows 1 Super Admin logins; you have 3/);
     await setTenantPlan(db, t, { limitsOverride: { users: null } });
     await assertLimit(db, t, "users");
   });
@@ -139,7 +139,7 @@ d("plans on Postgres", () => {
     const t = await company("Pack Co", "enterprise");
     await setTenantPlan(db, t, { packages: [{ code: "growth-5-50", count: 1 }], addons: { siteHrs: 2 } });
     const a = await tenantAccess(db, t);
-    expect(a.limits).toMatchObject({ sites: 15, employees: 150, siteHrs: 12 });
+    expect(a.limits).toMatchObject({ sites: 15, employees: 100, siteHrs: 12 });
     expect(a.price.amount).toBe(50000 + 0 + Math.round((5 * 5000 + 5 * 2000) * 0.9));
     // not sold with Professional, and bad add-ons are refused
     const p = await company("Pack Pro", "professional");
@@ -165,9 +165,9 @@ d("plans on Postgres", () => {
     const owner = { id: o.id, tenantId: t, role: "owner", features: (await tenantAccess(db, t)).features, allowedSiteIds: null };
     for (let i = 0; i < 3; i++) await addUser(db, owner, { name: `S${i}`, email: `s${i}@login.example`, role: "sitehr", passwordHash: "x", siteIds: [site.id] });
     await expect(addUser(db, owner, { name: "S4", email: "s4@login.example", role: "sitehr", passwordHash: "x", siteIds: [site.id] })).rejects.toThrow(/allows 3 Site HR logins/);
-    await expect(addUser(db, owner, { name: "HO", email: "ho@login.example", role: "hr", passwordHash: "x" })).rejects.toThrow(/allows 1 admin logins/);
+    await expect(addUser(db, owner, { name: "HO", email: "ho@login.example", role: "owner", passwordHash: "x" })).rejects.toThrow(/allows 1 Super Admin logins/);
     await setTenantPlan(db, t, { addons: { siteHrs: 1, users: 1 } });
     await addUser(db, owner, { name: "S4", email: "s4@login.example", role: "sitehr", passwordHash: "x", siteIds: [site.id] });
-    await addUser(db, owner, { name: "HO", email: "ho@login.example", role: "hr", passwordHash: "x" });
+    await addUser(db, owner, { name: "HO", email: "ho@login.example", role: "owner", passwordHash: "x" });
   });
 });

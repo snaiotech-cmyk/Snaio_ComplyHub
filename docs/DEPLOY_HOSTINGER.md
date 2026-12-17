@@ -110,11 +110,11 @@ Set `APP_SECRET` to a long random text (for example the output of `openssl rand 
 email password saved on screen.
 
 For email (sign-in codes for new users, forgotten passwords, bug / chat / renewal notifications) the easiest way is
-**Super Admin > Email settings** after the first sign-in: fill the mail server, port, user, password and From
+**Developer Admin > Email settings** after the first sign-in: fill the mail server, port, user, password and From
 address, save, and press **Send test email**. You can instead fill `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`,
 `MAIL_FROM` and `DEVELOPER_EMAIL` here; the screen settings win when both are set (for Hostinger mail:
 `smtp.hostinger.com`, port 465 or 587). Until email is set the app still works, but nothing is
-emailed: a new user cannot get their first sign-in code except from **Email outbox** in the Super Admin panel. Save with Ctrl+O, Enter, Ctrl+X. Then `chmod 600 .env`.
+emailed: a new user cannot get their first sign-in code except from **Email outbox** in the Developer Admin panel. Save with Ctrl+O, Enter, Ctrl+X. Then `chmod 600 .env`.
 
 ## Step 7. Start everything
 

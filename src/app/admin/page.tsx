@@ -10,7 +10,7 @@ import { unreadCount } from "@/lib/services/notify";
 import { ensurePackages, ensurePlans } from "@/lib/services/plans";
 import { listPayments, platformStats, renewalReminders } from "@/lib/services/platform";
 
-export const metadata = { title: "Super Admin" };
+export const metadata = { title: "Developer Admin" };
 
 const rs = (n: number) => `Rs ${inr(n, 0)}`;
 const mon = (ym: string) => new Date(`${ym}-01T00:00:00Z`).toLocaleString("en-IN", { month: "short", timeZone: "UTC" }) + " '" + ym.slice(2, 4);
@@ -25,7 +25,7 @@ export default async function AdminDashboard() {
   const c = s.counts;
   return (
     <>
-      <PageHead title="Super Admin dashboard" sub="Every client company at a glance: licences, usage, renewals, revenue, bugs and messages." />
+      <PageHead title="Developer Admin dashboard" sub="Every client company at a glance: licences, usage, renewals, revenue, bugs and messages." />
       {!mailOn ? <div className="alert warn">Email is not set up. Nothing is emailed; <Link href="/admin/email">set up email</Link>, and see <Link href="/admin/outbox">Email outbox</Link> for what would have gone.</div> : null}
       <div className="grid g4">
         <Kpi tone={1} label="Client companies" value={int(c.total)} sub={`${c.active} paid · ${c.trial} on free month`} />

@@ -15,7 +15,7 @@ export default async function AdminBugs({ searchParams }: { searchParams: SP }) 
   const rows = await listBugs(getDb(), null, { status: status || undefined, priority: priority || undefined });
   return (
     <>
-      <PageHead title="Bug reports from all companies" sub="Highest priority first. Open one to reply, change its status or close it; the company's Owner or Admins is told." />
+      <PageHead title="Bug reports from all companies" sub="Highest priority first. Open one to reply, change its status or close it; the company's Super Admin is told." />
       <Flash ok={one(sp.ok)} err={one(sp.err)} />
       <form className="btnrow" style={{ marginBottom: 12 }}>
         <select name="status" defaultValue={status} style={{ width: 170 }}><option value="">Every status</option>{BUG_STATUSES.map((s) => <option key={s}>{s}</option>)}</select>

@@ -55,18 +55,18 @@ user (`users.email_verified_at` is empty, so `/login` sends them to `/verify`) a
 random ticket (`ch_otp` cookie) naming the code. A password reset ends every session of that user. `/forgot` answers the
 same whether or not the email exists.
 
-### Messages between companies and the Super Admin
+### Messages between companies and the Developer Admin
 
 - `services/mail.ts`: `sendMail` never throws; every mail is logged in `email_outbox` (sent / failed / not-configured).
-  SMTP comes from Super Admin > Email settings (`platform_settings` key `mail`, password sealed with
+  SMTP comes from Developer Admin > Email settings (`platform_settings` key `mail`, password sealed with
   `lib/secret-box.ts`, AES-256-GCM keyed from `APP_SECRET` or `DATABASE_URL`), else from the `SMTP_*` env vars.
   Settings are cached for 30 s and reloaded on save. Sign-in codes are not kept in the outbox once email is set up.
 - `services/notify.ts`: `notifyCompany` (that company's admins only) and `notifyDevelopers`, each in the app
-  (`notifications`, `dedupe_key` stops repeats) and by email. `sendNotice` = Super Admin notices.
+  (`notifications`, `dedupe_key` stops repeats) and by email. `sendNotice` = Developer Admin notices.
 - `services/bugs.ts` (High / Medium / Low, replies both ways, closing tells the company, a company reply reopens),
   `services/chat.ts` (one conversation per company, attachments up to 5 MB checked by content, served by
   `/api/chat-file/[id]`), `services/platform.ts` (dashboard numbers, payments, renewal reminders 7 and 1 days before).
-- Chat and notifications are for the Super Admin (owner) only; Site HR and Division Managers do not see them.
+- Chat and notifications are for the company Super Admin (role `owner`) only; Site HR and Division Managers do not see them.
 
 ### Roles and site-only data
 
@@ -172,12 +172,12 @@ same CSV importers the screens use, uploads attendance, runs payroll twice, and 
 files, lock and reopen, and company isolation. CI (`.github/workflows/ci.yml`) runs both plus a production build.
 The database tests also include `integration-docs`, `joining` and `performance` (3,000 workers through a whole month). See `docs/TESTING.md`.
 
-### Owner, Admin and company archive
+### Roles and company archive
 
-- Company roles: `owner` (one per company; licence, payments, Admins, `transferOwnership`) and `admin` (everything else).
-  `isCompanyAdmin(role)` in `lib/roles.ts` covers both; `requireCompanyAdmin` and `requireOwner` in `lib/auth.ts` guard actions.
-  `OWNER_PATHS` keeps `/settings/licence` for the Owner. Migration 0010 turned any second Owner into an Admin.
-- The platform role `superadmin` is labelled **Super Admin** on screen.
+- Four company roles: `owner` (shown as **Super Admin**: everything, licence, final approvals), `division` (Division Manager,
+  Enterprise), `sitehr` (Site HR, Professional and Enterprise) and `employee` (portal, Enterprise). `isCompanyAdmin(role)`
+  is true for `owner`. Migration 0011 turned the old `admin`, `hr` and `viewer` logins into `owner`.
+- The platform role `superadmin` is labelled **Developer Admin** on screen.
 - `tenants.archived_at`: set by `archiveCompany` (`lib/services/companies.ts`), which also deletes the company's sessions.
   `verifyLogin` and `getCurrentUser` refuse archived companies. `deleteCompanyForever` needs the company archived and its
   name typed; the tenant row's cascades remove every record. Archived companies are left out of the dashboard, notices,

@@ -20,7 +20,7 @@ export const tenants = pgTable("tenants", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
   status: varchar("status", { length: 20 }).notNull().default("trial"), // trial | active | suspended | platform (holds the central masters)
-  /** set = archived by the Super Admin: hidden from the list, nobody can sign in; restore or delete for ever */
+  /** set = archived by the Developer Admin: hidden from the list, nobody can sign in; restore or delete for ever */
   archivedAt: timestamp("archived_at", { withTimezone: true }),
   trialEndsAt: date("trial_ends_at", { mode: "string" }),
   validTill: date("valid_till", { mode: "string" }),
@@ -46,7 +46,7 @@ export const tenants = pgTable("tenants", {
   createdAt: created(),
 });
 
-/** Plan catalogue kept by the Super Admin: the four built-in plans and any custom plan. */
+/** Plan catalogue kept by the Developer Admin: the four built-in plans and any custom plan. */
 export const plans = pgTable("plans", {
   id: serial("id").primaryKey(),
   code: varchar("code", { length: 40 }).notNull(),
@@ -66,7 +66,7 @@ export const plans = pgTable("plans", {
   createdAt: created(),
 }, (t) => [uniqueIndex("plans_code_uq").on(t.code)]);
 
-/** Add-on packages (for example 5 sites + 50 employees at 10% off), kept by the Super Admin. */
+/** Add-on packages (for example 5 sites + 50 employees at 10% off), kept by the Developer Admin. */
 export const addonPackages = pgTable("addon_packages", {
   id: serial("id").primaryKey(),
   code: varchar("code", { length: 40 }).notNull(),
@@ -92,7 +92,7 @@ export const users = pgTable("users", {
   email: text("email").notNull(),
   name: text("name").notNull(),
   passwordHash: text("password_hash").notNull(),
-  role: varchar("role", { length: 20 }).notNull().default("hr"), // owner | hr | viewer | division | sitehr | employee | superadmin (see lib/roles.ts)
+  role: varchar("role", { length: 20 }).notNull().default("hr"), // owner (Super Admin) | division | sitehr | employee | superadmin (Developer Admin) (see lib/roles.ts)
   /** Division Manager: the division whose sites they see. */
   divisionId: integer("division_id"),
   /** Employee portal login: the worker this login belongs to. */
@@ -802,7 +802,7 @@ export const emailOutbox = pgTable("email_outbox", {
 }, (t) => [index("email_outbox_created_idx").on(t.createdAt)]);
 
 /**
- * In-app notifications. tenant_id set = for that company's admins; null = for the Super Admin team.
+ * In-app notifications. tenant_id set = for that company's Super Admins; null = for the Developer Admin team.
  * dedupe_key stops the same reminder twice.
  */
 export const notifications = pgTable("notifications", {
@@ -817,7 +817,7 @@ export const notifications = pgTable("notifications", {
   createdAt: created(),
 }, (t) => [index("notifications_tenant_idx").on(t.tenantId, t.readAt), uniqueIndex("notifications_dedupe_uq").on(t.dedupeKey)]);
 
-/** Notices the Super Admin sends to client admins (in the app and by email). */
+/** Notices the Developer Admin sends to client Super Admins (in the app and by email). */
 export const developerNotices = pgTable("developer_notices", {
   id: serial("id").primaryKey(),
   title: text("title").notNull(),
@@ -850,7 +850,7 @@ export const chatFiles = pgTable("chat_files", {
   createdAt: created(),
 });
 
-/** Chat between a company's Owner or Admins and the Super Admin team: one conversation per company. */
+/** Chat between a company's Super Admin and the Developer Admin team: one conversation per company. */
 export const chatMessages = pgTable("chat_messages", {
   id: serial("id").primaryKey(),
   tenantId: integer("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
@@ -879,7 +879,7 @@ export const payments = pgTable("payments", {
 // ---------------------------------------------------------------- statutory section (acts library)
 
 /**
- * Acts in use. Rows of the platform tenant are the Super Admin's central library; a company has its own copy
+ * Acts in use. Rows of the platform tenant are the Developer Admin's central library; a company has its own copy
  * of each act it added (central_id links it, overridden = the company changed it) plus acts it made itself.
  */
 export const acts = pgTable("acts", {
@@ -972,7 +972,7 @@ export const dailyAttendance = pgTable("daily_attendance", {
   updatedAt: updated(),
 }, (t) => [uniqueIndex("daily_att_uq").on(t.placementId, t.day), index("daily_att_tenant_day_idx").on(t.tenantId, t.day)]);
 
-/** A worker moved from one site to another. Asked for by HR or Site HR, approved by an admin, head office HR or Division Manager. */
+/** A worker moved from one site to another. Asked for by a Site HR, approved by the Division Manager or Super Admin. */
 export const transfers = pgTable("transfers", {
   id: serial("id").primaryKey(),
   tenantId: tenant(),
@@ -1005,7 +1005,7 @@ export const checkins = pgTable("checkins", {
 }, (t) => [index("checkins_emp_idx").on(t.tenantId, t.employeeId, t.at)]);
 
 /**
- * Platform-wide settings set by the Super Admin on screen (one row per key), e.g. "mail" for the SMTP server.
+ * Platform-wide settings set by the Developer Admin on screen (one row per key), e.g. "mail" for the SMTP server.
  * Secrets inside value are encrypted with src/lib/secret-box.ts, never stored as plain text.
  */
 export const platformSettings = pgTable("platform_settings", {

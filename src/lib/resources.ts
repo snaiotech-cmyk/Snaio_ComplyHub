@@ -10,7 +10,7 @@ import { SITE_COLOR_NAMES } from "./site-colors";
 export type FieldType = "text" | "textarea" | "number" | "money" | "date" | "select" | "checkbox" | "email" | "ref";
 export type RefKey = "clients" | "sites" | "employees" | "salaryTemplates" | "payComponents" | "placements" | "periods";
 
-/** Shown on masters that come from the central (Super Admin) masters. */
+/** Shown on masters that come from the central (Developer Admin) masters. */
 const CENTRAL_FIELDS: FieldDef[] = [
   { name: "centralId", label: "From central masters (row no.)", type: "number", readOnly: true, section: "Source" },
   { name: "overridden", label: "Changed by this company (central updates skip it)", type: "checkbox", readOnly: true },
@@ -39,7 +39,7 @@ export interface ResourceDef {
   title: string;
   singular: string;
   group: "People" | "Clients and sites" | "Wages and pay" | "Statutory rules" | "Monthly" | "Settings";
-  /** Super Admin manages this master centrally and publishes it to companies */
+  /** Developer Admin manages this master centrally and publishes it to companies */
   central?: boolean;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   table: any;

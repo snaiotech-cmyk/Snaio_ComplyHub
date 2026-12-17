@@ -32,7 +32,7 @@ export default async function SetupWizard({ searchParams }: { searchParams: SP }
   const sp = await searchParams;
   const u = await requireUser("masters");
   const { steps, progress, completedAt } = await setupState(getDb(), u.tenantId);
-  const canWrite = u.role !== "viewer" && u.licence.canWrite;
+  const canWrite = u.licence.canWrite;
   const current = progress.next;
   return (
     <>

@@ -42,7 +42,7 @@ export default async function TenantPage({ params, searchParams }: { params: Pro
   const base = `/admin/tenants/${t.id}`;
   return (
     <>
-      <PageHead title={t.name} sub={`Company #${t.id} · created ${t.createdAt.toISOString().slice(0, 10)}${owner ? ` · Owner ${owner.name} (${owner.email})` : ""}`}
+      <PageHead title={t.name} sub={`Company #${t.id} · created ${t.createdAt.toISOString().slice(0, 10)}${owner ? ` · Super Admin ${owner.name} (${owner.email})` : ""}`}
         actions={<>
           {t.archivedAt ? <Badge tone="grey">Archived</Badge> : <Badge tone={t.status === "active" ? "ok" : t.status === "trial" ? "warn" : "bad"}>{STATUS_WORD[t.status] ?? t.status}</Badge>}
           <Link className="btn secondary small" href={`/admin/chat/${t.id}`}><Icon name="chat" size={15} />Chat</Link>

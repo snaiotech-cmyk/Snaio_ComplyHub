@@ -26,7 +26,7 @@ export default async function Guide({ searchParams }: { searchParams: SP }) {
   const setup = await setupState(db, u.tenantId);
   const periods = facts.periodIds.join(",");
   const href = (h: string) => h.replace("{periods}", periods).replace("{ym}", ym);
-  const canWrite = u.role !== "viewer" && u.licence.canWrite;
+  const canWrite = u.licence.canWrite;
 
   return (
     <>
@@ -100,7 +100,7 @@ export default async function Guide({ searchParams }: { searchParams: SP }) {
                   {canWrite && canMark(s, u.role) && s.state === "done" ? (
                     <form action={unmarkStepAction.bind(null, sel.year, sel.month, s.key)} style={{ margin: 0 }}><button className="btn secondary small">Undo</button></form>
                   ) : null}
-                  {s.ownerOnly && !isCompanyAdmin(u.role) && s.state !== "done" ? <span className="small muted">Only the Owner or an Admin can sign off.</span> : null}
+                  {s.ownerOnly && !isCompanyAdmin(u.role) && s.state !== "done" ? <span className="small muted">Only the Super Admin can sign off.</span> : null}
                 </div>
               </li>
             );

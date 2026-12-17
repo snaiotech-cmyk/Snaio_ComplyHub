@@ -17,7 +17,7 @@ export default async function ResetPage() {
       <div className="logo"><Brand product={PRODUCT} size={34} /></div>
       <h3 style={{ textAlign: "center" }}>Set a new password</h3>
       <p className="small muted" style={{ textAlign: "center" }}>If the email has an account, a 6-digit code is on its way. It works for 10 minutes. Every device signed in with the old password is signed out.</p>
-      {!mailOn ? <div className="alert info small">Email is not set up on this server yet: the Super Admin can see the code under Email outbox.</div> : null}
+      {!mailOn ? <div className="alert info small">Email is not set up on this server yet: the Developer Admin can see the code under Email outbox.</div> : null}
       <ResetForm />
       <p className="small" style={{ textAlign: "center", marginTop: 8 }}><Link href="/login">Back to sign in</Link></p>
     </div></div>

@@ -15,7 +15,7 @@ export default async function Notices({ searchParams }: { searchParams: SP }) {
   ]);
   return (
     <>
-      <PageHead title="Notices to client admins" sub="A notice reaches only the admins of the companies you choose: in the app (bell) and by email. HR and Site HR logins do not see it." />
+      <PageHead title="Notices to client Super Admins" sub="A notice reaches only the Super Admins of the companies you choose: in the app (bell) and by email. Division Managers, Site HRs and employees do not see it." />
       <Flash ok={one(sp.ok)} err={one(sp.err)} />
       <div className="card">
         <form action={noticeAction}>

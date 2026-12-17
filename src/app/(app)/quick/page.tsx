@@ -32,7 +32,7 @@ export default async function Quick({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
   const u = await requireUser("quick");
   const batches = await listBatches(getDb(), u.tenantId);
-  const canWrite = u.role !== "viewer" && u.licence.canWrite;
+  const canWrite = u.licence.canWrite;
   return (
     <>
       <PageHead title="Quick Generate" sub="Registers and returns straight from one sheet: no masters, no monthly run. PF, ESI, PT, LWF, overtime and bonus wages use your company's rules." />

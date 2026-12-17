@@ -28,7 +28,7 @@ export interface CurrentUser {
   role: Role;
   tenantName: string | null;
   licence: ReturnType<typeof licenceState>;
-  /** The company's plan name and the features and limits it can use (all features for the Super Admin). */
+  /** The company's plan name and the features and limits it can use (all features for the Developer Admin). */
   planName: string | null;
   features: string[];
   limits: Required<Limits>;
@@ -224,33 +224,32 @@ export function assertSiteAllowed(u: Pick<CurrentUser, "siteIds" | "allowedSiteI
   if (siteId == null || !u.allowedSiteIds.includes(siteId)) throw new Error("This site is not one of your sites.");
 }
 
-/** For changes. Viewers cannot change data, an expired licence is read-only, and the plan must include `feature`. */
+/** For changes. An expired licence is read-only, and the plan must include `feature`. */
 export async function requireWriter(feature?: string): Promise<CurrentUser & { tenantId: number }> {
   const u = await requireUser();
   if (feature && !hasFeature(u, feature)) throw new Error(notInPlan(feature, u.planName));
-  if (u.role === "viewer") throw new Error("Your role can only view data.");
   if (!u.licence.canWrite) throw new Error(u.licence.message);
   return u;
 }
 
-/** The company's Owner or an Admin. */
+/** The company's Super Admin. */
 export async function requireCompanyAdmin(feature?: string) {
   const u = await requireWriter(feature);
-  if (!isCompanyAdmin(u.role)) throw new Error("Only the company's Owner or an Admin can do this.");
+  if (!isCompanyAdmin(u.role)) throw new Error("Only the company's Super Admin can do this.");
   return u;
 }
 
-/** The company's Owner alone (licence, payments, Admins, handing over ownership). */
+/** The company's Super Admin (licence and payments). */
 export async function requireOwner(feature?: string) {
   const u = await requireWriter(feature);
-  if (u.role !== "owner") throw new Error("Only the company's Owner can do this.");
+  if (u.role !== "owner") throw new Error("Only the company's Super Admin can do this.");
   return u;
 }
 
-/** For changes to masters, rules and company settings: the Owner, Admins and head office HR only. */
+/** For changes to masters, rules and company settings: the Super Admin only. */
 export async function requireMasterWriter(feature?: string) {
   const u = await requireWriter(feature);
-  if (!canManageMasters(u.role)) throw new Error("Only the company's Owner or Admins or head office HR can change this.");
+  if (!canManageMasters(u.role)) throw new Error("Only the company's Super Admin can change this.");
   return u;
 }
 

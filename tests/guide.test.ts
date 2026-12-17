@@ -79,10 +79,10 @@ describe("guide map", () => {
     const steps = monthGuide(base());
     const signoff = steps.find((s) => s.key === "owner-signoff")!;
     expect(canMark(signoff, "owner")).toBe(true);
-    expect(canMark(signoff, "hr")).toBe(false);
+    expect(canMark(signoff, "division")).toBe(false);
     expect(canMark(steps.find((s) => s.key === "approve")!, "owner")).toBe(false);
-    expect(canMark(steps.find((s) => s.key === "auditor")!, "hr")).toBe(true);
-    expect(canMark(steps.find((s) => s.key === "auditor")!, "viewer")).toBe(false);
+    expect(canMark(steps.find((s) => s.key === "auditor")!, "division")).toBe(true);
+    expect(canMark(steps.find((s) => s.key === "auditor")!, "sitehr")).toBe(false);
   });
 });
 

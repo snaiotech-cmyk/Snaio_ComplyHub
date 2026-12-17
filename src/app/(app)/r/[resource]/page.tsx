@@ -23,7 +23,7 @@ export default async function ResourceList({ params, searchParams }: { params: P
   const refs = await loadRefsFor(db, u.tenantId, res, rows, u.siteIds);
   const cols = res.fields.filter((f) => f.list);
   const pages = Math.max(1, Math.ceil(total / pageSize));
-  const canWrite = u.role !== "viewer" && u.licence.canWrite;
+  const canWrite = u.licence.canWrite;
   const filterQs = Object.fromEntries(Object.entries(filter).map(([k, v]) => [`f_${k}`, v]));
 
   return (

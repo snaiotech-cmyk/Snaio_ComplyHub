@@ -19,7 +19,7 @@ export default async function Exits({ searchParams }: { searchParams: SP }) {
   const list = await db.select({ x: exits, code: employees.employeeCode, name: employees.name, site: sites.siteCode }).from(exits)
     .innerJoin(placements, eq(placements.id, exits.placementId)).innerJoin(employees, eq(employees.id, placements.employeeId)).innerJoin(sites, eq(sites.id, placements.siteId))
     .where(and(eq(exits.tenantId, u.tenantId), u.siteIds ? inArray(placements.siteId, u.siteIds.length ? u.siteIds : [-1]) : undefined)).orderBy(desc(exits.exitDate)).limit(200);
-  const canWrite = u.role !== "viewer" && u.licence.canWrite;
+  const canWrite = u.licence.canWrite;
   // preview of the full and final before it is recorded (nothing saved)
   const pv = Number(one(sp.pv)) || 0;
   const pvIn = { exitDate: one(sp.exitDate), exitReason: one(sp.exitReason), noticeDaysShort: Number(one(sp.noticeDaysShort)) || 0, remarks: one(sp.remarks) };

@@ -1,28 +1,28 @@
 # Plans, features and limits
 
-One application serves every company. Each company is on a **plan**. The Super Admin decides
+One application serves every company. Each company is on a **plan**. The Developer Admin decides
 which features and limits each plan has, and can switch single features on or off for one company
 without changing its plan. Changes apply at the company's next page; no deploy is needed.
 
 ## The four built-in plans (per licence)
 
-| Plan | Admin logins | Site HR logins | Division Managers | Sites | Employees | Features |
+| Plan | Super Admin logins | Site HR logins | Division Managers | Sites | Employees | Features |
 | --- | --- | --- | --- | --- | --- | --- |
 | Basic | 1 | 0 | 0 | no limit | no limit | Quick Generate, PDF |
 | Standard | 1 | 0 | 0 | 3 | no limit | Basic + Excel, registers, returns, CLM file, masters, monthly template upload and payroll, statutory files (bank, ECR, ESI), joining, exits, activity log |
-| Professional | 1 | 3 | 0 | 5 | no limit | Standard + Site HR logins for their own sites, daily attendance with one-button month run; coming soon: shifts, approvals, biometric import, report builder, WhatsApp |
-| Enterprise | 1 | 10 | 2 | 10 | 100 | Professional + divisions with Division Managers, employee portal, mobile check-in / check-out; coming soon: auditor portal, single sign-on, API |
+| Professional | 1 | 3 | 0 | 3 | no limit | Standard + Site HR logins for their own sites, daily attendance with one-button month run; coming soon: shifts, approvals, biometric import, report builder, WhatsApp |
+| Enterprise | 1 | 10 | 3 | 10 | 50 | Professional + divisions with Division Managers, employee portal, mobile check-in / check-out; coming soon: auditor portal, single sign-on, API |
 
-- *Admin logins* are the Super Admin, head office HR and viewers. Each kind of login has its own limit.
+- *Super Admin logins* are the company's Super Admins. Site HR and Division Manager logins have their own limits; employee portal logins count against employees.
 - A company can buy **more than one licence** of a plan: every limit multiplies (2 Standard licences = 2 admin logins, 6 sites).
 - **Add-ons** on top of the licences, one at a time: an admin login, a Site HR login, a Division Manager login, a site, or **employees in bands of 10** (10, 20, 30 …). Each plan says which add-ons it sells and their monthly and yearly price (built-in: Standard and Basic none, so they buy another licence or move up; Professional admin logins, Site HR logins and sites; Enterprise all five).
 - **Packages**: ready-made bundles of add-ons at a discount, for example *Growth pack: 5 sites + 50 employees at 10% off* (built-in, Enterprise). The price is the add-ons at the plan's prices less the discount. Name, contents, discount and plans are editable.
-- Every price starts at **0**: set them on *Super Admin > Plans* and *> Add-on packages*. All prices are before tax; no invoices are made yet.
+- Every price starts at **0**: set them on *Developer Admin > Plans* and *> Add-on packages*. All prices are before tax; no invoices are made yet.
 - Every new company gets **one free month** (`TRIAL_DAYS`, default 30) on the plan it chose at sign-up (Standard if none).
 - Features marked *coming soon* can already be put in a plan, so the plan reads right on the licence page, but they do nothing until they are built.
 - Sign-up offers only plans that are **active** and **shown on sign-up**. `/signup?plan=professional` preselects a plan.
 - A custom plan can still be priced by number of sites or employees in bands; then the number bought is that limit.
-## Super Admin
+## Developer Admin
 
 **Plans** (`/admin/plans`)
 - Lists every plan with how many companies use it.
@@ -40,10 +40,10 @@ without changing its plan. Changes apply at the company's next page; no deploy i
 - Limits: empty = as plan, a number = that limit for this company, `-` = no limit.
 - **Record payment**: amount and reference. The company becomes active and *Valid till* moves on by one month or one year from today or from the current end date, whichever is later. There is no payment gateway yet; payments are recorded by hand.
 
-**Super Admin panel** (`/admin`)
+**Developer Admin panel** (`/admin`)
 - **Dashboard**: companies (active, free month, expired, suspended, unused for 30 days), licences by plan, employees / logins / sites in use, free months and renewals ending soon, revenue (this month, this year, all time, yearly value of active licences, by month), open bugs by priority.
 - **Companies**: search and filter by status (Paid, Free demo, Suspended, Archived). Each company page has tabs: *Overview* (edit name, status, dates, contact), *Plan and features* (pick a plan and its features, limits and price fill in at once), *Billing* (record a payment, which extends the licence), *Users*, and *Archive or delete*. Archive signs everyone out and blocks sign-in, keeping the data; from the Archived list you can restore it, or delete it for ever after typing its name.
-- **Companies**, **Payments** (each company page lists its payments), **Bug reports** (filter, reply, set status; closing tells the company), **Chat** (one conversation per company, with files), **Notices** (to the admins of every company or of the ticked ones, in the app and by email), **Notifications**, **Email outbox** (every mail and whether it was sent), **Team** (more Super Admin logins), **Activity log**.
+- **Companies**, **Payments** (each company page lists its payments), **Bug reports** (filter, reply, set status; closing tells the company), **Chat** (one conversation per company, with files), **Notices** (to the admins of every company or of the ticked ones, in the app and by email), **Notifications**, **Email outbox** (every mail and whether it was sent), **Team** (more Developer Admin logins), **Activity log**.
 - Renewal reminders go to a company's admins 7 days and 1 day before the free month or licence ends, once each. No GST invoices yet.
 
 **Acts library** (`/admin/acts`): the central acts and documents (Tamil Nadu starting set: 12 acts, 32 documents, all not verified). Add an act and its documents (built-in format, template register, upload file or kept outside), then **Offer** it to every company or chosen ones (their admin chooses Add or Not now) or **Add it for** chosen companies. **Publish changes** updates companies' unchanged copies. The Statutory section is open to every plan; generating a document still needs the plan's document features.
@@ -66,4 +66,4 @@ without changing its plan. Changes apply at the company's next page; no deploy i
 - Rules (pure, tested): `src/lib/plans.ts`: `FEATURES`, `SYSTEM_PLANS`, `effectiveFeatures`, `effectiveLimits`, `priceFor`, `quote`, `addonProblems`, `packageProblem`, `limitForRole`, `featureForPath`, `featureForResource`, `featuresForDoc`.
 - Database: `plans` table and the plan columns on `tenants` (`drizzle/0002_plans.sql`), add-on prices on `plans`, `addons` and `packages` on `tenants`, and the `addon_packages` table (`drizzle/0005_licences_addons.sql`, which also moves the built-in plans to per-licence limits if they had not been priced yet). `services/plans.ts` seeds the built-in plans (`ensurePlans`, run by `db:migrate`; existing rows are never overwritten), works out a company's access and checks limits (`assertLimit`, `withinLimits` which rolls the change back if a limit is crossed).
 - Pages: `requireUser("payroll")`. Actions: `requireWriter("payroll")` / `requireOwner(...)`. API routes: `const deny = planDenied(u, "statutory-files"); if (deny) return deny;`.
-- **Adding a feature**: add its key to `FEATURES`, put it in plans in `SYSTEM_PLANS` (new installs) and on *Super Admin > Plans* (existing databases), map its pages in `featureForPath`, and guard its pages, actions and API routes. `tests/plan-guards.test.ts` fails if a page under a plan path or an API route has no guard.
+- **Adding a feature**: add its key to `FEATURES`, put it in plans in `SYSTEM_PLANS` (new installs) and on *Developer Admin > Plans* (existing databases), map its pages in `featureForPath`, and guard its pages, actions and API routes. `tests/plan-guards.test.ts` fails if a page under a plan path or an API route has no guard.

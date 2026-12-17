@@ -75,7 +75,7 @@ export default async function CompanyPage({ searchParams }: { searchParams: SP }
   const [c] = await db.select().from(companyProfile).where(eq(companyProfile.tenantId, u.tenantId));
   const lh = await loadLetterhead(db, u.tenantId);
   const ret = one(sp._return);
-  const canWrite = u.role !== "viewer";
+  const canWrite = u.licence.canWrite;
   return (
     <>
       <PageHead title="Company profile" sub="Printed on every register, wage slip and statutory file." />
