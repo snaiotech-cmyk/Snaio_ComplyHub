@@ -5,7 +5,8 @@ import { safeFile } from "@/lib/registers/model";
 import { renderPdf } from "@/lib/registers/render-pdf";
 import { renderXlsx } from "@/lib/registers/render-xlsx";
 import { toCsv } from "@/lib/services/records";
-import { buildQuickDocument, getBatch, markBatchEvent, QUICK_DOCS, type QuickError } from "@/lib/services/quick";
+import { getDocDef } from "@/lib/docs";
+import { buildQuickDocument, enabledQuickDocs, getBatch, logQuick, markBatchEvent, type QuickError } from "@/lib/services/quick";
 
 export const dynamic = "force-dynamic";
 
@@ -32,17 +33,20 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   }
   if (doc === "pack") {
     const zip = new JSZip();
-    for (const key of QUICK_DOCS) {
+    const keys = await enabledQuickDocs(db, u.tenantId);
+    for (const key of keys) {
       const r = await buildQuickDocument(db, u.tenantId, batchId, key);
       if ("error" in r) return new Response(r.error, { status: 400 });
       zip.file(`${r.model.fileName}.${format}`, await render(r.model));
     }
     await markBatchEvent(db, u.tenantId, batchId, "pack");
+    await logQuick(db, { id: u.id, name: u.name, tenantId: u.tenantId }, batchId, "pack", `All registers (${keys.length} documents)`, "zip");
     await markBatchEvent(db, u.tenantId, batchId, "documents");
     return send(`${safeFile(`quick-${b.name}`)}.zip`, await zip.generateAsync({ type: "uint8array", compression: "DEFLATE" }), "application/zip");
   }
   const r = await buildQuickDocument(db, u.tenantId, batchId, doc);
   if ("error" in r) return new Response(r.error, { status: r.error === "Unknown document." ? 404 : 400 });
   await markBatchEvent(db, u.tenantId, batchId, "documents");
+  await logQuick(db, { id: u.id, name: u.name, tenantId: u.tenantId }, batchId, doc, getDocDef(doc)?.name ?? doc, format);
   return send(`${r.model.fileName}.${format}`, await render(r.model), type);
 }

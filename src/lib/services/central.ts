@@ -5,7 +5,6 @@
  *   - rows the company has not changed are updated,
  *   - rows the company changed (overridden) are left alone and counted,
  *   - new central rows are added, central rows that were deleted are made inactive.
- * Verified flags travel with the rows, so the expert can verify once, centrally.
  */
 import { and, eq, getTableColumns, inArray, ne, sql } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";

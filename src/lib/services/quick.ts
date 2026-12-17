@@ -136,6 +136,24 @@ export async function markBatchEvent(db: DB, tenantId: number, batchId: number, 
 
 export const QUICK_DOCS = Object.keys(PERIOD_BUILDERS);
 
+/** The Quick documents the company switched on under Statutory (all of them while it has no acts at all). */
+export async function enabledQuickDocs(db: DB, tenantId: number) {
+  const { listActs } = await import("./statutory");
+  const list = await listActs(db, tenantId);
+  if (!list.length) return QUICK_DOCS;
+  const on = new Set(list.flatMap((x) => x.docs).filter((d) => d.kind === "builtin" && d.builderKey).map((d) => d.builderKey!));
+  return QUICK_DOCS.filter((k) => on.has(k));
+}
+
+/** Records a Quick document in the generated documents archive, with the wage months of the batch. */
+export async function logQuick(db: DB, u: { id: number; name: string; tenantId: number }, batchId: number, docKey: string, title: string, format: "view" | "pdf" | "xlsx" | "zip") {
+  const b = await getBatch(db, u.tenantId, batchId);
+  if (!b) return;
+  const months = batchSummary(await batchRegRows(db, u.tenantId, batchId)).flatMap((s) => s.months);
+  const { logGenerated } = await import("./statutory");
+  await logGenerated(db, u, { docKey, title, format, periodIds: [], months: [...new Set(months)].sort(), query: {}, label: `Quick Generate · ${b.name}` });
+}
+
 /** Builds a register from a batch. Year returns use the months in the batch. */
 export async function buildQuickDocument(db: DB, tenantId: number, batchId: number, doc: string): Promise<{ model: DocModel; unverified: boolean } | { error: string }> {
   const b = await getBatch(db, tenantId, batchId);

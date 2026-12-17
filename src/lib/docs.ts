@@ -17,7 +17,7 @@ export interface DocDef {
   who: string;
   /** central form number, used when the state has no row of its own */
   form: string;
-  /** state-specific form numbers known today (all to be verified by the expert) */
+  /** state-specific form numbers (the state's own rules) */
   stateForms?: Record<string, string>;
   ruleRef?: string;
   /** registers that are printed per site */
@@ -44,7 +44,7 @@ export const DOC_DEFS: DocDef[] = [
   { key: "bonus-form-d", name: "Annual return of bonus", act: "Payment of Bonus Act, 1965", scope: "fy", who: "Inspector (within 30 days of payment)", form: "Form D", ruleRef: "Rule 5" },
   {
     key: "lwf-form-d", name: "Statement of labour welfare fund contributions", act: "State Labour Welfare Fund Act", scope: "year", who: "Welfare board", form: "Form D",
-    stateForms: { [TN]: "Form A", Maharashtra: "Form A-1" }, ruleRef: "State LWF Rules",
+    stateForms: { [TN]: "Form A", Maharashtra: "Form A-1", "Andhra Pradesh": "Form F", Telangana: "Form F" }, ruleRef: "State LWF Rules",
   },
   { key: "employment-card", name: "Employment card", act: CLRA, scope: "worker", who: "Worker", form: "Form XIV", ruleRef: "Rule 76" },
   { key: "service-certificate", name: "Service certificate", act: CLRA, scope: "exit", who: "Worker on exit", form: "Form XV", ruleRef: "Rule 77" },

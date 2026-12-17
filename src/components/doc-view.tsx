@@ -57,7 +57,6 @@ function Section({ s, lh, first }: { s: DocSection; lh: Letterhead; first: boole
 export function DocView({ doc, unverified }: { doc: DocModel; unverified?: boolean }) {
   return (
     <>
-      {unverified ? <div className="unverified no-print">Form number and rule reference not yet verified by your compliance expert (Settings, Form numbers).</div> : null}
       {doc.sections.map((s, i) => <Section key={i} s={s} lh={doc.letterhead} first={i === 0} />)}
       {doc.notes?.map((n, i) => <p key={i} className="small">{n}</p>)}
     </>

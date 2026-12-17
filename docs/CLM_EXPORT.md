@@ -54,4 +54,4 @@ PT, LWF_Total, TDS, Missing_UAN, Missing_ESI`
 `Status` is the month's status (Locked, Approved, …, or Quick for a Quick Generate batch).
 `Missing_UAN` / `Missing_ESI` count workers with a deduction but no number.
 
-Statutory rates behind these figures are marked **not verified** until the compliance expert signs them off.
+The statutory rates behind these figures come from Statutory rules (per state and effective date).

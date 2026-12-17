@@ -97,8 +97,8 @@ Sign in as **owner@demo.test** unless a step says otherwise.
 
 ### 3. States and central acts
 - [ ] **Sites** has TN, KA, MH, TS, AP and KL sites.
-- [ ] **PF, ESI and LWF**, **Professional tax** and **Leave policies** have rows for all six states, each marked *not verified*.
-- [ ] **Form numbers**: the wage register is **Form XXVII** for Tamil Nadu and **Form XVII** for the other states. Rows are marked *not verified*.
+- [ ] **PF, ESI and LWF**, **Professional tax** and **Leave policies** have rows for all seven states (TN, AP, KA, KL, TS, Puducherry, MH).
+- [ ] **Form numbers**: the wage register is **Form XXVII** for Tamil Nadu and **Form XVII** for the other states.
 
 ### 4. Editable masters
 - [ ] Open **Minimum wages**, edit a row's VDA and save. The placements on that minimum wage are checked again.
@@ -173,7 +173,6 @@ On **Registers and files**, with the December sites selected:
   Each opens, and each downloads as PDF and Excel.
 - [ ] Enter an accident under **Accident reports**: worker FT-E005, date 15-12-2026, place *Loading bay*, injury *Cut on left hand*. **ESI Form 11** then shows it.
 - [ ] Enter a maternity case under **Maternity benefit**: worker FT-E002, leave from 01-12-2026, leave to 31-05-2027, event *Delivery*, event date 05-12-2026. **Maternity Form A** then shows it.
-- [ ] Form numbers the expert has not checked yet show a **not verified** badge.
 
 ### 13. Quick Generate
 - [ ] **Quick Generate**: download the Excel template. It has 24 columns.
@@ -251,4 +250,4 @@ On **Registers and files**, with the December sites selected:
 
 ---
 
-All statutory rates and form numbers are **test values marked "not verified"** until the compliance expert checks them.
+Statutory rates and form numbers are the master values; the compliance expert checks the whole application in the go-live tests (docs/TESTING.md, gate 3).

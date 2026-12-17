@@ -52,7 +52,7 @@ export default async function Compliance() {
             <tr><td>Contractor licence {c?.contractorLicenceNo ?? "(not entered)"}</td><td>{c?.licenceValidTill ? `valid till ${dmy(c.licenceValidTill)}` : <Link href="/settings/company">Enter in company profile</Link>}</td></tr>
             {contracts.map((x) => <tr key={x.id}><td>Client contract: {x.clientName}</td><td>ends {dmy(x.contractEnd)}</td></tr>)}
           </tbody></table></div>
-        <div className="card"><h3>Note</h3><p className="small">Dates are the common statutory due dates. Confirm state-specific dates with your compliance expert; rules in the Statutory rules menu are marked unverified until checked.</p></div>
+        <div className="card"><h3>Note</h3><p className="small">Dates are the common statutory due dates. Each state&apos;s own dates are on its documents under Statutory.</p></div>
       </div>
     </>
   );

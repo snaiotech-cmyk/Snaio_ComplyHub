@@ -78,7 +78,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const companyName = cp?.companyName || u.tenantName || "";
   const owner = isCompanyAdmin(u.role);
   const [notes, chats] = owner ? await Promise.all([unreadCount(db, u.tenantId), chatUnread(db, "company", u.tenantId)]) : [0, 0];
-  const approvals = await approvalCount(db, { id: u.id, tenantId: u.tenantId, role: u.role, siteIds: u.siteIds, features: u.features }).catch(() => 0);
+  // Basic keeps no data, so it has no approvals
+  const approvals = u.features.includes("masters") ? await approvalCount(db, { id: u.id, tenantId: u.tenantId, role: u.role, siteIds: u.siteIds, features: u.features }).catch(() => 0) : 0;
   const badge: Record<string, number> = { "/guide": b.guide, "/monthly": b.monthly, "/joining": b.joining, "/notifications": notes, "/chat": chats, "/approvals": approvals };
   // notifications and chat with the Developer Admin are for the company's Super Admin only
   const ownerOnly = new Set(["/notifications", "/chat"]);
@@ -118,7 +119,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <div className="topbar-user">
             {viewOpts ? <ViewAsMenu o={viewOpts} active={!!u.viewAs} /> : null}
             <SearchButton />
-            <Link href={approvals || !owner ? "/approvals" : "/notifications"} className="bell" title={`${approvals} waiting for your approval${owner ? `, ${notes} new notifications` : ""}`}><Icon name="bell" size={19} />{approvals + (owner ? notes : 0) ? <span className="bell-dot">{approvals + (owner ? notes : 0)}</span> : null}</Link>
+            <Link href={approvals || !owner ? (allowed("/approvals") ? "/approvals" : "/notifications") : "/notifications"} className="bell" title={`${approvals} waiting for your approval${owner ? `, ${notes} new notifications` : ""}`}><Icon name="bell" size={19} />{approvals + (owner ? notes : 0) ? <span className="bell-dot">{approvals + (owner ? notes : 0)}</span> : null}</Link>
             <Link href="/settings/account" className="me-chip" title="My account"><span className="avatar" style={{ background: swatch(u.name) }}>{initials(u.name)}</span><span className="me-text"><b>{u.name}</b><span>{roleLabel(u.role)}</span></span></Link>
           </div>
         </header>
@@ -130,7 +131,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         ) : null}
         {children}
       </main>
-      <Assistant name={u.name} />
+      {u.features.includes("assistant") ? <Assistant name={u.name} /> : null}
     </div>
   );
 }

@@ -4,7 +4,8 @@ import { DocView } from "@/components/doc-view";
 import { PrintButton } from "@/components/print-button";
 import { hasFeature, requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { buildQuickDocument, markBatchEvent } from "@/lib/services/quick";
+import { getDocDef } from "@/lib/docs";
+import { buildQuickDocument, logQuick, markBatchEvent } from "@/lib/services/quick";
 
 export default async function QuickPrint({ params }: { params: Promise<{ id: string; doc: string }> }) {
   const { id, doc } = await params;
@@ -21,5 +22,6 @@ export default async function QuickPrint({ params }: { params: Promise<{ id: str
   );
   if ("error" in r) return <div className="card">{bar}{r.error}</div>;
   await markBatchEvent(db, u.tenantId, Number(id), "documents");
+  await logQuick(db, u, Number(id), doc, getDocDef(doc)?.name ?? doc, "view");
   return <div className="doc">{bar}<DocView doc={r.model} unverified={r.unverified} /></div>;
 }

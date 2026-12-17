@@ -9,7 +9,6 @@
  *   file      - an upload file (PF ECR, ESI contribution file)
  *   reference - kept or filed outside the app (a nomination form, a portal return); listed so nothing is missed
  *
- * Every form number and act detail here is a starting point and starts "not verified" until the expert checks it.
  */
 import { DOC_KEYS, getDocDef } from "./docs";
 import { r2 } from "./payroll/round";
@@ -140,7 +139,7 @@ export interface SeedDoc {
   code: string; formNo: string; title: string; ruleRef?: string; frequency: (typeof FREQUENCIES)[number]; due?: string;
   kind: DocKind; builderKey?: string; fileKey?: string; template?: DocTemplate; howTo?: string;
 }
-export interface SeedAct { code: string; name: string; shortName: string; stateName: string; level: string; covers: string; appliesTo: string; docs: SeedDoc[] }
+export interface SeedAct { code: string; name: string; shortName: string; stateName: string; level: string; covers: string; appliesTo: string; source?: string; docs: SeedDoc[] }
 
 const TN = "Tamil Nadu";
 const tpl = (columns: string[], extra: Partial<DocTemplate> = {}): DocTemplate => ({ columns, perSite: true, orientation: "landscape", totals: true, ...extra });
@@ -149,10 +148,7 @@ const builtin = (key: string, frequency: SeedDoc["frequency"], due: string, form
   return { code: key, formNo: formNo ?? d.stateForms?.[TN] ?? d.form, title: d.name, ruleRef: d.ruleRef, frequency, due, kind: "builtin", builderKey: key };
 };
 
-/**
- * Twelve acts and 32 documents for a manpower contractor in Tamil Nadu. A starting point only: the
- * company's expert must confirm each act, form number and due date (all start "not verified").
- */
+/** Twelve acts and 32 documents for a manpower contractor in Tamil Nadu (the other states are in statutory-library.ts). */
 export const TN_LIBRARY: SeedAct[] = [
   {
     code: "tn-clra", name: "Contract Labour (Regulation and Abolition) Act, 1970 and Tamil Nadu Contract Labour Rules, 1975", shortName: "CLRA", stateName: TN,
@@ -258,7 +254,7 @@ export const TN_LIBRARY: SeedAct[] = [
     covers: "Registration of the establishment, hours of work, weekly holiday, leave, appointment orders and the register of employment.",
     appliesTo: "Shops and commercial establishments in Tamil Nadu, including offices of manpower contractors.",
     docs: [
-      { code: "tn-se-employment", formNo: "To be confirmed", title: "Register of employment", frequency: "Monthly", due: "Keep up to date", kind: "template",
+      { code: "tn-se-employment", formNo: "Register of employment", title: "Register of employment", frequency: "Monthly", due: "Keep up to date", kind: "template",
         template: tpl(["empCode", "name", "designation", "doj", "worked", "weeklyOffs", "holidays", "leave", "otHours", "remarks"], { totals: false }) },
       builtin("appointment-letter", "On joining", "When the employee joins", "Appointment order"),
     ],
@@ -268,7 +264,7 @@ export const TN_LIBRARY: SeedAct[] = [
     covers: "Nine paid holidays a year: Republic Day, May Day, Independence Day, Gandhi Jayanti and five festival holidays chosen with the workers.",
     appliesTo: "Industrial establishments in Tamil Nadu, including contract workers employed in them.",
     docs: [
-      { code: "tn-nfh-list", formNo: "To be confirmed", title: "List of national and festival holidays (display and intimation to the Inspector)", frequency: "Yearly", due: "Before the start of the calendar year", kind: "reference",
+      { code: "tn-nfh-list", formNo: "Holiday list", title: "List of national and festival holidays (display and intimation to the Inspector)", frequency: "Yearly", due: "Before the start of the calendar year", kind: "reference",
         howTo: "Holidays are kept under Masters > Holidays and printed on the muster roll. Display the list at the site and send it to the Inspector." },
     ],
   },

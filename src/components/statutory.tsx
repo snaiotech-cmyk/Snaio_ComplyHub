@@ -15,10 +15,6 @@ type Action = (fd: FormData) => Promise<void>;
 export const kindTone = (k: string) => (k === "builtin" || k === "template" ? "ok" : k === "file" ? "grey" : "warn") as "ok" | "grey" | "warn";
 export const KIND_SHORT: Record<string, string> = { builtin: "Generated", template: "Template", file: "Upload file", reference: "Kept outside" };
 
-export function VerifiedBadge({ ok }: { ok: boolean }) {
-  return ok ? <Badge tone="ok">verified</Badge> : <Badge tone="warn">not verified</Badge>;
-}
-
 export function ActForm({ act, action, submit, lockCode }: { act?: Partial<Act>; action: Action; submit: string; lockCode?: boolean }) {
   const a = act ?? {};
   return (
@@ -34,7 +30,6 @@ export function ActForm({ act, action, submit, lockCode }: { act?: Partial<Act>;
       </div>
       <input type="hidden" name="has_active" value="1" />
       <p className="checks">
-        <label className="check"><input type="checkbox" name="verified" defaultChecked={!!a.verified} /> Checked by the compliance expert</label>
         <label className="check"><input type="checkbox" name="active" defaultChecked={a.active ?? true} /> In use</label>
       </p>
       <div className="btnrow"><button className="btn">{submit}</button></div>
@@ -90,7 +85,6 @@ export function DocForm({ doc, action, submit }: { doc?: Doc; action: Action; su
       </details>
       <input type="hidden" name="has_active" value="1" />
       <p className="checks">
-        <label className="check"><input type="checkbox" name="verified" defaultChecked={!!d?.verified} /> Checked by the compliance expert</label>
         <label className="check"><input type="checkbox" name="active" defaultChecked={d?.active ?? true} /> In use</label>
       </p>
       <div className="btnrow"><button className="btn">{submit}</button></div>
@@ -111,7 +105,7 @@ export function DocsTable({ docs, href, formNo }: { docs: Doc[]; href: (d: Doc) 
           <td className="nowrap">{d.frequency}</td>
           <td className="small">{d.due}</td>
           <td><Badge tone={kindTone(d.kind)}>{KIND_SHORT[d.kind] ?? d.kind}</Badge></td>
-          <td className="nowrap"><VerifiedBadge ok={d.verified} />{d.active ? null : <> <Badge tone="grey">off</Badge></>}{d.overridden ? <> <Badge tone="grey">changed here</Badge></> : null}</td>
+          <td className="nowrap">{d.active ? <Badge tone="ok">on</Badge> : <Badge tone="grey">off</Badge>}{d.overridden ? <> <Badge tone="grey">changed here</Badge></> : null}</td>
         </tr>
       ))}</tbody>
     </table></div>

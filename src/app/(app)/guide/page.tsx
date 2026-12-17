@@ -188,7 +188,7 @@ export default async function Guide({ searchParams }: { searchParams: SP }) {
           <li>PF 12% of Basic + DA + components marked for PF, up to the PF wage ceiling of the state rule in force.</li>
           <li>ESI 0.75% / 3.25% when the monthly rate is within the ESI ceiling (Rs 25,000 for disabled workers); no employee share when the average daily wage is Rs 176 or less.</li>
           <li>PT from the state slab (half-yearly states test 6 months&apos; salary); LWF in the state&apos;s LWF months.</li>
-          <li>Bonus wages each month: Basic + DA earned, counted up to the higher of Rs 7,000 or the minimum wage (Payment of Bonus Act; rates to be verified by your expert).</li>
+          <li>Bonus wages each month: Basic + DA earned, counted up to the higher of Rs 7,000 or the minimum wage (Payment of Bonus Act).</li>
           <li>TDS = yearly projection of the monthly salary on the chosen regime, with standard deduction, rebate and 4% cess, divided by 12.</li>
           <li>Advances and fines are recovered within the 50% total deduction limit; fines are limited to 3% of wages.</li>
         </ul>

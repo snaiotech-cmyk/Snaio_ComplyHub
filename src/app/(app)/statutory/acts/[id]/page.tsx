@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ActForm, DocForm, DocsTable, VerifiedBadge } from "@/components/statutory";
+import { ActForm, DocForm, DocsTable } from "@/components/statutory";
 import { Badge, Flash, one, PageHead, type SP } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
@@ -29,7 +29,7 @@ export default async function ActPage({ params, searchParams }: { params: Promis
       <PageHead title={act.shortName || act.name} sub={act.name} actions={<Link className="btn secondary" href="/statutory">All acts</Link>} />
       <Flash ok={one(sp.ok)} err={one(sp.err)} />
       <div className="card">
-        <p><Badge tone="grey">{act.stateName}</Badge> {act.level ? <Badge tone="grey">{act.level}</Badge> : null} <VerifiedBadge ok={act.verified} />
+        <p><Badge tone="grey">{act.stateName}</Badge> {act.level ? <Badge tone="grey">{act.level}</Badge> : null}
           {act.centralId ? <span className="small muted"> · from the ComplyHub library{act.overridden ? ", changed by your company" : ""}</span> : <span className="small muted"> · added by your company</span>}
           {act.active ? null : <> <Badge tone="grey">switched off</Badge></>}</p>
         {act.covers ? <p><b>What it covers.</b> {act.covers}</p> : null}

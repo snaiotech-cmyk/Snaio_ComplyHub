@@ -37,6 +37,8 @@ export const FEATURES: Feature[] = [
   { key: "biometric", label: "Biometric device connection", group: "Multi-site", status: "planned" },
   { key: "report-builder", label: "Custom report builder", group: "Multi-site", status: "live" },
   { key: "whatsapp", label: "Payslips and alerts on WhatsApp", group: "Multi-site", status: "planned" },
+  // Help
+  { key: "assistant", label: "Assistant chat: next steps, how-tos and bug reports (answers follow the plan)", group: "Help", status: "live" },
   // Enterprise (roadmap)
   { key: "employee-portal", label: "Employee portal: profile, payslips, leave, tax declarations", group: "Employee self-service", status: "live" },
   { key: "mobile-checkin", label: "Check-in and check-out on the phone (with location)", group: "Employee self-service", status: "live" },
@@ -102,7 +104,7 @@ export interface PlanDef {
 }
 
 const BASIC = ["quick", "pdf"];
-const STANDARD = [...BASIC, "excel", "registers", "returns", "clm", "masters", "payroll", "statutory-files", "joining", "exits", "audit-log"];
+const STANDARD = [...BASIC, "excel", "registers", "returns", "clm", "masters", "payroll", "statutory-files", "joining", "exits", "audit-log", "assistant"];
 const PROFESSIONAL = [...STANDARD, "site-access", "daily-attendance", "shifts", "approvals", "biometric", "report-builder", "whatsapp"];
 const ENTERPRISE = [...PROFESSIONAL, "divisions", "employee-portal", "mobile-checkin", "auditor-portal", "sso", "api"];
 const one = [{ from: 1, to: null, monthly: 0, yearly: 0 }];
@@ -315,6 +317,8 @@ export function featureForPath(path: string): string | null {
     [/^\/(joining|hr)(\/|$)/, "joining"],
     [/^\/reports\/builder(\/|$)/, "report-builder"],
     [/^\/leave(\/|$)/, "payroll"],
+    // approvals need stored data (not on Basic)
+    [/^\/approvals(\/|$)/, "masters"],
     [/^\/employees(\/|$)/, "masters"],
     [/^\/(exits|revisions)(\/|$)/, "exits"],
     [/^\/reports(\/|$)/, "registers"],

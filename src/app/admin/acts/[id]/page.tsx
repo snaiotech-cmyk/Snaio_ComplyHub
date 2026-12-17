@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { sql } from "drizzle-orm";
-import { ActForm, DocForm, DocsTable, VerifiedBadge } from "@/components/statutory";
+import { ActForm, DocForm, DocsTable } from "@/components/statutory";
 import { Flash, one, PageHead, type SP } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
@@ -31,7 +31,7 @@ export default async function CentralAct({ params, searchParams }: { params: Pro
       <PageHead title={act.shortName || act.name} sub={act.name} actions={<Link className="btn secondary" href="/admin/acts">Acts library</Link>} />
       <Flash ok={one(sp.ok)} err={one(sp.err)} />
       <div className="card">
-        <p>{act.stateName} · {act.level} <VerifiedBadge ok={act.verified} /> · used by {cos.filter((c) => c.has).length} of {cos.length} companies</p>
+        <p>{act.stateName} · {act.level} · used by {cos.filter((c) => c.has).length} of {cos.length} companies</p>
         <DocsTable docs={docs} href={(d) => `/admin/acts/${act.id}/documents/${d.id}`} />
       </div>
       <div className="grid g2">

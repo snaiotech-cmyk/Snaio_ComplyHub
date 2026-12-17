@@ -901,6 +901,8 @@ export const acts = pgTable("acts", {
   level: text("level").notNull().default(""),
   covers: text("covers").notNull().default(""),
   appliesTo: text("applies_to").notNull().default(""),
+  /** the rules or notification the act's forms come from */
+  source: text("source").notNull().default(""),
   verified: boolean("verified").notNull().default(false),
   active: boolean("active").notNull().default(true),
   sortOrder: integer("sort_order").notNull().default(0),
@@ -955,6 +957,8 @@ export const generatedDocs = pgTable("generated_docs", {
   label: text("label").notNull().default(""),
   siteIds: jsonb("site_ids").$type<number[]>().notNull().default([]),
   periodIds: jsonb("period_ids").$type<number[]>().notNull().default([]),
+  /** wage months it covers (yyyy-mm), for the monthly tracker and archive (also for Quick Generate, which has no periods) */
+  months: jsonb("months").$type<string[]>().notNull().default([]),
   /** the query string that makes the same document again */
   query: text("query").notNull().default(""),
   createdAt: created(),

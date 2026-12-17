@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { VerifiedBadge } from "@/components/statutory";
 import { Flash, one, PageHead, type SP } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
@@ -28,7 +27,7 @@ export default async function ActsLibrary({ searchParams }: { searchParams: SP }
               <td><Link href={`/admin/acts/${act.id}`}><b>{act.shortName || act.name}</b></Link><div className="small muted">{act.name}</div></td>
               <td>{act.stateName}</td><td className="num">{docs.filter((d) => d.active).length}</td>
               <td className="num">{added}</td><td className="num">{declined}</td><td className="num">{Math.max(0, up.total - added - declined)}</td>
-              <td className="nowrap"><VerifiedBadge ok={act.verified} />{act.active ? null : " off"}</td>
+              <td className="nowrap">{act.active ? "on" : "off"}</td>
             </tr>
           );
         })}</tbody>

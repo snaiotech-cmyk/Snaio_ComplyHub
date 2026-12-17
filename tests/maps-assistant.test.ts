@@ -46,3 +46,28 @@ describe("assistant", () => {
     expect(quickChips("employee")).not.toContain("Raise a bug");
   });
 });
+
+describe("assistant and approvals follow the plan", () => {
+  it("is not on Basic; approvals need stored data", async () => {
+    const { SYSTEM_PLANS, featureForPath } = await import("@/lib/plans");
+    const plan = (c: string) => SYSTEM_PLANS.find((p) => p.code === c)!.features;
+    expect(plan("basic")).not.toContain("assistant");
+    for (const c of ["standard", "professional", "enterprise"]) expect(plan(c), c).toContain("assistant");
+    expect(featureForPath("/approvals")).toBe("masters");
+    expect(plan("basic")).not.toContain("masters");
+    expect(featureForPath("/statutory")).toBeNull(); // statutory on every plan
+  });
+
+  it("answers only about screens in the plan", () => {
+    const standard = ["quick", "pdf", "excel", "registers", "returns", "clm", "masters", "payroll", "statutory-files", "joining", "exits", "audit-log", "assistant"];
+    const noPayroll: AssistantContext = { role: "owner", name: "Asha", canChatTeam: true, features: ["quick", "pdf", "assistant"] };
+    expect(answer("how do I run payroll", noPayroll).text).toMatch(/not part of your plan/);
+    expect(answer("how do I run payroll", { ...noPayroll, features: standard }).links?.[0].href).toBe("/run-month");
+    expect(answer("build my own custom report", { ...noPayroll, features: standard }).text).toMatch(/not part of your plan/);
+    expect(answer("how do acts work in my state", noPayroll).links?.[0].href).toBe("/statutory");
+    expect(quickChips("owner", noPayroll.features)).not.toContain("How do I run payroll?");
+    expect(quickChips("owner", noPayroll.features)).not.toContain("What is waiting for my approval?");
+    expect(quickChips("owner", standard)).toContain("How do I run payroll?");
+    expect(answer("what is waiting for my approval", { ...noPayroll, approvals: 2 }).text).not.toMatch(/2 items/);
+  });
+});

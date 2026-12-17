@@ -27,14 +27,13 @@ export default async function ReportsPage({ searchParams }: { searchParams: SP }
   const fyNow = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
   const xl = hasFeature(u, "excel");
 
-  /** form numbers for the selected states, with a marker until the expert verifies them */
+  /** form numbers for the selected states */
   const formLabel = (key: string, list: string[]) => {
     const fs = (list.length ? list : [undefined]).map((st) => ({ st, f: forms(key, st) }));
     const uniq = [...new Map(fs.map((x) => [x.f.formNo, x])).values()];
     return (
       <>
         {uniq.map((x, i) => <span key={i}>{i ? " / " : ""}{x.f.formNo}{uniq.length > 1 && x.st ? ` (${x.st})` : ""}</span>)}
-        {fs.some((x) => !x.f.verified) ? <> <Badge tone="warn">not verified</Badge></> : null}
       </>
     );
   };

@@ -88,7 +88,7 @@ export function StatutoryPanel({ s, companyView }: { s: Stat; companyView: boole
         <Kpi tone={1} label={`Dues for ${s.month.label} wages`} value={rs(dues)} sub="PF, ESI, PT, LWF and TDS" />
         {companyView ? <Kpi tone={s.overdue ? 5 : 3} label="Filings done" value={`${s.filed} / ${s.filings.length}`} sub={s.overdue ? `${s.overdue} overdue` : "none overdue"} /> : null}
         <Kpi tone={2} label="Documents generated" value={s.generatedTotal} sub="this month" />
-        <Kpi tone={s.acts.unverified ? 4 : 3} label="Acts in use" value={s.acts.acts} sub={`${s.acts.docs} documents · ${s.acts.unverified} not verified`} />
+        <Kpi tone={3} label="Acts in use" value={s.acts.acts} sub={`${s.acts.docs} documents switched on`} />
       </div>
       <div className="grid g3" style={{ marginTop: 14 }}>
         <div className="card"><h3>Dues by type</h3><Pie data={s.dues.filter((d) => d.value > 0)} center={rs(dues)} /></div>

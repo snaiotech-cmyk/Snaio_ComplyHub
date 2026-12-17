@@ -16,7 +16,7 @@ const KIND: Record<ApprovalItem["kind"], { label: string; icon: string }> = {
 /** Everything waiting for this person's approval, grouped; the bell counts these. */
 export default async function Approvals({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
-  const u = await requireUser();
+  const u = await requireUser("masters");
   const items = await pendingApprovals(getDb(), { id: u.id, tenantId: u.tenantId, role: u.role, siteIds: u.siteIds, features: u.features });
   const kinds = (Object.keys(KIND) as ApprovalItem["kind"][]).filter((k) => items.some((i) => i.kind === k));
   const canWrite = u.licence.canWrite;

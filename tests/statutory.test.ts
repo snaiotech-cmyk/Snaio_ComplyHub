@@ -1,6 +1,6 @@
 /**
- * Step 5: the statutory section. The Tamil Nadu starting library, template registers, the history of generated
- * documents, company and central acts, offers, choices, assigning and publishing. DB part needs TEST_DATABASE_URL.
+ * The statutory section: the master (six states, the central set, the Labour Codes), Setup switches, the monthly
+ * tracker, template registers, the archive of generated documents, central acts, offers, assigning and publishing. DB part needs TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
@@ -13,9 +13,10 @@ import { buildDocument } from "@/lib/registers/load";
 import { roleAllowsPath } from "@/lib/roles";
 import { listNotifications } from "@/lib/services/notify";
 import {
-  assignAct, centralOffers, chooseCentralAct, ensureCompanyActs, ensureLibrary, getAct, listActs, listGenerated, logGenerated, offerAct, publishActs,
-  removeAct, saveAct, saveActDoc, statutoryCounts, templateDoc, type DocInput,
+  addStateActs, assignAct, centralOffers, chooseCentralAct, dueIn, ensureCompanyActs, ensureLibrary, getAct, listActs, listGenerated, logGenerated, monthTracker, offerAct, publishActs,
+  removeAct, saveAct, saveActDoc, setActOn, setDocOn, setupView, statutoryCounts, templateDoc, type DocInput,
 } from "@/lib/services/statutory";
+import { FULL_STATES, isLabourCode, LIBRARY, libraryStateFor } from "@/lib/statutory-library";
 import { docCodeProblem, FIELDS, FILE_KEYS, templateProblem, TN_LIBRARY } from "@/lib/statutory";
 import { createCompany } from "@/lib/tenant-setup";
 import { decemberCompany, freshDb, testUrl } from "./helpers/db";
@@ -52,6 +53,40 @@ describe("Tamil Nadu starting library", () => {
     expect(Object.keys(FIELDS).length).toBeGreaterThan(40);
   });
 
+  it("has the full sets for South India and Puducherry, the central set and the Labour Codes", () => {
+    for (const st of FULL_STATES) {
+      const acts = LIBRARY.filter((a) => a.stateName === st);
+      expect(acts.length, st).toBeGreaterThanOrEqual(12);
+      for (const short of ["CLRA", "Minimum Wages", "Payment of Wages", "EPF", "ESI", "Bonus", "Gratuity", "Maternity Benefit", "Shops and Establishments"]) {
+        expect(acts.some((a) => a.shortName === short), `${st} ${short}`).toBe(true);
+      }
+    }
+    expect(LIBRARY.filter((a) => a.stateName === "Central" && !isLabourCode(a.level))).toHaveLength(9);
+    expect(LIBRARY.filter((a) => isLabourCode(a.level)).map((a) => a.code)).toEqual(["lc-wages", "lc-ss", "lc-osh", "lc-ir"]);
+    // codes are unique across the whole master (a company can hold several states)
+    const docs = LIBRARY.flatMap((a) => a.docs);
+    expect(new Set(LIBRARY.map((a) => a.code)).size).toBe(LIBRARY.length);
+    expect(new Set(docs.map((d) => d.code)).size).toBe(docs.length);
+    for (const d of docs) {
+      if (d.kind === "builtin") expect(getDocDef(d.builderKey!), d.code).toBeTruthy();
+      if (d.kind === "file") expect(FILE_KEYS[d.fileKey!], d.code).toBeTruthy();
+      if (d.kind === "template") { expect(templateProblem(d.template!), d.code).toBeNull(); expect(docCodeProblem(d.code), d.code).toBeNull(); }
+      if (d.kind === "reference") expect(d.howTo, d.code).toBeTruthy();
+      expect(d.formNo, d.code).not.toMatch(/confirm|verif/i);
+    }
+    expect(LIBRARY.find((a) => a.code === "ka-mw")!.docs[0]).toMatchObject({ formNo: "Form T", title: "Combined muster roll-cum-register of wages" });
+    expect(libraryStateFor("Karnataka")).toBe("Karnataka");
+    expect(libraryStateFor("Maharashtra")).toBe("Central");
+  });
+
+  it("knows which month a document is due in", () => {
+    expect(dueIn("Monthly", 5)).toBe(true);
+    expect([1, 7].every((m) => dueIn("Half-yearly", m))).toBe(true);
+    expect(dueIn("Half-yearly", 3)).toBe(false);
+    expect(dueIn("Yearly", 1)).toBe(true);
+    expect(dueIn("On joining", 1)).toBe(false);
+  });
+
   it("opens Statutory to every role and every plan", () => {
     expect(featureForPath("/statutory")).toBeNull();
     for (const r of ["sitehr", "division"]) {
@@ -84,16 +119,72 @@ d("statutory library on Postgres", () => {
   }, 120_000);
   afterAll(async () => { await client?.end(); });
 
-  it("gives a company the starting set once", async () => {
+  it("gives each state the company has sites in its standard acts, switched on, once", async () => {
     await ensureCompanyActs(db, tid);
     await ensureCompanyActs(db, tid);
     const list = await listActs(db, tid);
-    expect(list).toHaveLength(12);
-    expect(list.flatMap((x) => x.docs)).toHaveLength(32);
-    expect(list.every((x) => x.act.centralId && !x.act.verified)).toBe(true);
-    const c = await statutoryCounts(db, tid);
-    expect(c).toMatchObject({ acts: 12, docs: 32, notVerified: 44, byKind: { builtin: 17, template: 7, file: 2, reference: 6 } });
-    expect(await listActs(db, platformId)).toHaveLength(12);
+    const states = [...new Set(list.map((x) => x.act.stateName))].sort();
+    // the pack's sites: AP, KA, KL, TN, TS in full and Maharashtra under the central acts
+    expect(states).toEqual(["Andhra Pradesh", "Central", "Karnataka", "Kerala", "Tamil Nadu", "Telangana"]);
+    const expected = LIBRARY.filter((a) => states.includes(a.stateName) && !isLabourCode(a.level));
+    expect(list).toHaveLength(expected.length);
+    expect(list.flatMap((x) => x.docs)).toHaveLength(expected.flatMap((a) => a.docs).length);
+    expect(list.every((x) => x.act.centralId && !isLabourCode(x.act.level))).toBe(true);
+    expect((await statutoryCounts(db, tid)).acts).toBe(expected.length);
+    expect(await listActs(db, platformId)).toHaveLength(LIBRARY.length);
+    // a company without sites gets nothing until it picks a state
+    await ensureCompanyActs(db, other);
+    expect(await listActs(db, other)).toHaveLength(0);
+  });
+
+  it("switches acts and documents on and off in Setup, and adds a state's acts", async () => {
+    const [owner] = await db.select().from(schema.users).where(and(eq(schema.users.tenantId, tid), eq(schema.users.role, "owner")));
+    const view = await setupView(db, tid);
+    const ka = view.states.find((s) => s.state === "Karnataka")!;
+    expect(ka.sitesHere).toContain("Karnataka");
+    expect(ka.acts.every((a) => a.on)).toBe(true);
+    expect(view.codes.every((c) => !c.on)).toBe(true);
+    expect(view.available).toEqual(["Puducherry"]);
+    const pt = ka.acts.find((a) => a.central.code === "ka-pt")!;
+    await setActOn(db, tid, pt.central.id, false, owner.id);
+    await ensureCompanyActs(db, tid); // switched off stays off
+    expect((await listActs(db, tid)).some((x) => x.act.code === "ka-pt")).toBe(false);
+    await setActOn(db, tid, pt.central.id, true, owner.id);
+    expect((await listActs(db, tid)).some((x) => x.act.code === "ka-pt")).toBe(true);
+    // a Labour Code on, then off again
+    const wages = view.codes.find((c) => c.central.code === "lc-wages")!;
+    await setActOn(db, tid, wages.central.id, true, owner.id);
+    expect((await listActs(db, tid)).find((x) => x.act.code === "lc-wages")!.docs.map((d) => d.formNo)).toEqual(["Form I", "Form IV", "Form IX", "Form V"]);
+    await setActOn(db, tid, wages.central.id, false, owner.id);
+    // one document off
+    const formT = (await listActs(db, tid)).flatMap((x) => x.docs).find((d) => d.code === "ka-form-t")!;
+    await setDocOn(db, tid, formT.id, false);
+    expect((await listActs(db, tid)).flatMap((x) => x.docs).some((d) => d.code === "ka-form-t")).toBe(false);
+    await setDocOn(db, tid, formT.id, true);
+    // Basic-style company without sites: pick Tamil Nadu
+    expect(await addStateActs(db, other, "Tamil Nadu", 1)).toBe(13);
+    expect((await setupView(db, other)).states.map((s) => s.state)).toEqual(["Tamil Nadu"]);
+  });
+
+  it("tracks the month: what is due and what was generated, per state", async () => {
+    const t0 = await monthTracker(db, tid, 2026, 12, null);
+    expect(t0.sites).toBe(6);
+    expect(t0.due).toBeGreaterThan(50);
+    const kaWages = t0.rows.find((r) => r.doc.code === "ka-form-t")!;
+    expect(kaWages).toMatchObject({ state: "Karnataka", siteCount: 1, done: false, due: true });
+    const [{ id: kaPid }] = await db.select({ id: schema.periods.id }).from(schema.periods).innerJoin(schema.sites, eq(schema.sites.id, schema.periods.siteId))
+      .where(and(eq(schema.periods.tenantId, tid), eq(schema.sites.stateName, "Karnataka")));
+    expect(kaWages.periodIds).toEqual([kaPid]);
+    await logGenerated(db, { id: 1, name: "HR", tenantId: tid }, { docKey: "ka-form-t", title: "Form T", format: "pdf", periodIds: [kaPid], query: {} });
+    const t1 = await monthTracker(db, tid, 2026, 12, null);
+    expect(t1.rows.find((r) => r.doc.code === "ka-form-t")!.done).toBe(true);
+    expect(t1.done).toBe(t0.done + 1);
+    // Quick Generate (no site-months) is kept by wage month
+    await logGenerated(db, { id: 1, name: "HR", tenantId: other }, { docKey: "wage-register", title: "Register of wages", format: "view", periodIds: [], months: ["2026-12"], query: {} });
+    const q = await monthTracker(db, other, 2026, 12, null);
+    expect(q.rows.find((r) => r.key === "wage-register")!.done).toBe(true);
+    expect(await listGenerated(db, other, { month: "2026-12" })).toHaveLength(1);
+    expect(await listGenerated(db, other, { month: "2026-11" })).toHaveLength(0);
   });
 
   it("builds a template register from the month's payroll", async () => {
@@ -115,8 +206,10 @@ d("statutory library on Postgres", () => {
     expect(fines.model.sections[0].table!.rows).toHaveLength(0);
     expect(fines.model.sections[0].table!.empty).toMatch(/nil fines/);
     // not another company's template
-    expect(await templateDoc(db, other, "tn-mw-wages")).toBeNull();
-    expect("error" in (await buildDocument(db, other, { doc: "tn-mw-wages", periods: String(p.id) }))).toBe(true);
+    expect(await templateDoc(db, other, "ka-form-t")).toBeNull(); // the other company has no Karnataka acts
+    // the other company has its own copy now, but never sees this company's months
+    const leak = await buildDocument(db, other, { doc: "tn-mw-wages", periods: String(p.id) });
+    expect("error" in leak || leak.model.sections.every((x) => !x.table?.rows.length)).toBe(true);
   });
 
   it("keeps a history per site and month, and shows a Site HR only their sites", async () => {
@@ -125,16 +218,17 @@ d("statutory library on Postgres", () => {
     const u = { id: 1, name: "HR One", tenantId: tid };
     await logGenerated(db, u, { docKey: "wage-register", title: "Register of wages", formNo: "Form XXVII", format: "pdf", periodIds: [a.p.id], query: { periods: String(a.p.id) } });
     await logGenerated(db, u, { docKey: "wage-register", title: "Register of wages", format: "xlsx", periodIds: [a.p.id, b.p.id], query: { periods: `${a.p.id},${b.p.id}` } });
-    const all = await listGenerated(db, tid);
+    const all = await listGenerated(db, tid, { docKey: "wage-register" });
     expect(all).toHaveLength(2);
     expect(all[1].label).toContain(a.s.siteCode);
     expect(all[1].query).toBe(`periods=${a.p.id}`);
-    expect(await listGenerated(db, tid, { scopeSites: [a.s.id], userId: 99 })).toHaveLength(1); // the two-site one is hidden
-    expect(await listGenerated(db, tid, { scopeSites: [b.s.id], userId: 99 })).toHaveLength(0);
-    expect(await listGenerated(db, tid, { scopeSites: [b.s.id], userId: 1 })).toHaveLength(2); // their own
-    expect(await listGenerated(db, tid, { month: `${a.p.year}-${String(a.p.month).padStart(2, "0")}` })).toHaveLength(2);
+    const wr = { docKey: "wage-register" };
+    expect(await listGenerated(db, tid, { ...wr, scopeSites: [a.s.id], userId: 99 })).toHaveLength(1); // the two-site one is hidden
+    expect(await listGenerated(db, tid, { ...wr, scopeSites: [b.s.id], userId: 99 })).toHaveLength(0);
+    expect(await listGenerated(db, tid, { ...wr, scopeSites: [b.s.id], userId: 1 })).toHaveLength(2); // their own
+    expect(await listGenerated(db, tid, { ...wr, month: `${a.p.year}-${String(a.p.month).padStart(2, "0")}` })).toHaveLength(2);
     expect(await listGenerated(db, tid, { month: "2001-01" })).toHaveLength(0);
-    expect(await listGenerated(db, other)).toHaveLength(0);
+    expect(await listGenerated(db, other, wr)).toHaveLength(1); // its own Quick Generate copy only
   });
 
   it("lets a company add its own act and template register", async () => {
@@ -152,10 +246,9 @@ d("statutory library on Postgres", () => {
   });
 
   it("offers a new central act; the Super Admin adds it or says not now", async () => {
-    await ensureCompanyActs(db, other);
     const actId = await saveAct(db, platformId, null, { code: "tn-factories", name: "Factories Act, 1948 and Tamil Nadu Factories Rules, 1950", shortName: "Factories", stateName: "Tamil Nadu", level: "Central Act", covers: "Health, safety, welfare", appliesTo: "Factories", verified: false, active: true });
     await saveActDoc(db, platformId, actId, null, doc());
-    expect((await centralOffers(db, tid)).offered.map((o) => o.act.code)).toEqual(["tn-factories"]);
+    expect((await centralOffers(db, tid)).offered.map((o) => o.act.code)).toContain("tn-factories");
 
     expect(await offerAct(db, actId)).toBe(2);
     expect(await offerAct(db, actId)).toBe(0); // told once
@@ -164,14 +257,14 @@ d("statutory library on Postgres", () => {
     const [owner] = await db.select().from(schema.users).where(and(eq(schema.users.tenantId, tid), eq(schema.users.role, "owner")));
     expect(await chooseCentralAct(db, tid, actId, "declined", owner.id)).toBeNull();
     let o = await centralOffers(db, tid);
-    expect(o.offered).toHaveLength(0);
-    expect(o.declined.map((x) => x.act.id)).toEqual([actId]);
+    expect(o.offered.some((x) => x.act.id === actId)).toBe(false);
+    expect(o.declined.map((x) => x.act.id)).toContain(actId);
     const mine = await chooseCentralAct(db, tid, actId, "added", owner.id);
     const got = await getAct(db, tid, mine!);
     expect(got!.act.centralId).toBe(actId);
     expect(got!.docs.map((x) => x.code)).toEqual(["tn-fact-adults"]);
     o = await centralOffers(db, tid);
-    expect(o.offered.length + o.declined.length).toBe(0);
+    expect([...o.offered, ...o.declined].some((x) => x.act.id === actId)).toBe(false);
 
     // the Developer Admin adds it for the other company directly
     expect(await assignAct(db, actId, [other], 1)).toBe(1);

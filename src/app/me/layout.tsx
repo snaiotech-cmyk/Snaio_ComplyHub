@@ -23,7 +23,7 @@ export default async function PortalLayout({ children }: { children: React.React
         </nav>
       </header>
       {children}
-      <Assistant name={u.viewAs ? u.viewAs.label : u.name} />
+      {u.features.includes("assistant") ? <Assistant name={u.viewAs ? u.viewAs.label : u.name} /> : null}
     </div>
   );
 }

@@ -80,8 +80,6 @@ export function buildAlerts(f: AlertFacts): Alert[] {
   for (const p of f.notApproved) a.push({ level: "warn", group: "Monthly run", text: `${p.label} not approved yet`, href: p.href });
   const kyc: [keyof AlertFacts["missing"], string][] = [["uan", "UAN"], ["esi", "ESI number"], ["bank", "bank account or IFSC"], ["aadhaar", "Aadhaar"]];
   for (const [k, label] of kyc) if (f.missing[k]) a.push({ level: k === "bank" ? "bad" : "warn", group: "Data", text: `Active workers without ${label}`, href: "/data-health", count: f.missing[k] });
-  if (f.unverifiedRules) a.push({ level: "info", group: "Statutory", text: "Statutory rules not yet verified by your expert", href: "/r/statutory", count: f.unverifiedRules });
-  if (f.unverifiedActs) a.push({ level: "info", group: "Statutory", text: "Acts and documents not yet verified by your expert", href: "/statutory", count: f.unverifiedActs });
   if (f.openBugs) a.push({ level: "info", group: "Support", text: "Open bug reports", href: "/bugs", count: f.openBugs });
   const rank = { bad: 0, warn: 1, info: 2 };
   return a.sort((x, y) => rank[x.level] - rank[y.level]);

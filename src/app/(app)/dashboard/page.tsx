@@ -47,7 +47,7 @@ export default async function Dashboard({ searchParams }: { searchParams: SP }) 
     overdueTasks: tasks.filter((t) => t.step.state === "overdue").map((t) => ({ title: t.step.title, month: monthLabel(t.year, t.month, true), href: `/guide?ym=${t.year}-${String(t.month).padStart(2, "0")}` })),
     belowMin: d.c.below_min, minUnchecked: d.c.min_unchecked,
     missing: { uan: d.c.no_uan, esi: d.c.no_esi, bank: d.c.no_bank, aadhaar: d.c.no_aadhaar },
-    unverifiedRules: companyView ? d.c.unverified_rules : 0, unverifiedActs: companyView ? st?.acts.unverified ?? 0 : 0,
+    unverifiedRules: 0, unverifiedActs: 0,
     licence: { label: u.licence.label, daysLeft: u.licence.daysLeft ?? null, canWrite: u.licence.canWrite },
     clraLicenceTill: companyView ? d.licenceTill : null,
     contracts: (p?.contractsEnding ?? d.contracts).filter((c) => Date.parse(c.end) - Date.parse(today) <= 60 * 86400000),

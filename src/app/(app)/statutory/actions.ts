@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { audit, requireCompanyAdmin, requireWriter } from "@/lib/auth";
 import { canManageActs } from "@/lib/roles";
 import { getDb } from "@/lib/db";
-import { chooseCentralAct, removeAct, saveAct, saveActDoc } from "@/lib/services/statutory";
+import { addStateActs, chooseCentralAct, removeAct, saveAct, saveActDoc, setActOn, setDocOn } from "@/lib/services/statutory";
 import { readActForm, readDocForm } from "@/lib/statutory-forms";
 
 const enc = encodeURIComponent;
@@ -67,4 +67,54 @@ export async function saveDocAction(actId: number, id: number | null, fd: FormDa
     to = `${id ? `/statutory/documents/${id}` : `/statutory/acts/${actId}`}?err=${enc(msg(e))}`;
   }
   redirect(to);
+}
+
+// ------------------------------------------------------------------ Setup: switch acts and documents on or off
+
+const back = (fd: FormData) => { const b = String(fd.get("back") ?? ""); return b.startsWith("/statutory") ? b : "/statutory?step=setup"; };
+const withMsg = (to: string, k: "ok" | "err", m: string) => `${to}${to.includes("?") ? "&" : "?"}${k}=${enc(m)}`;
+
+export async function setActOnAction(centralActId: number, fd: FormData) {
+  const to = back(fd);
+  const on = fd.get("on") === "1";
+  let dest: string;
+  try {
+    const u = await requireActManager();
+    await setActOn(getDb(), u.tenantId, centralActId, on, u.id);
+    await audit(u, on ? "act-on" : "act-off", "acts", centralActId);
+    dest = withMsg(to, "ok", on ? "Act switched on with its documents." : "Act switched off. Its history is kept.");
+  } catch (e) {
+    dest = withMsg(to, "err", msg(e));
+  }
+  redirect(dest);
+}
+
+export async function setDocOnAction(docId: number, fd: FormData) {
+  const to = back(fd);
+  const on = fd.get("on") === "1";
+  let dest: string;
+  try {
+    const u = await requireActManager();
+    await setDocOn(getDb(), u.tenantId, docId, on);
+    await audit(u, on ? "act-doc-on" : "act-doc-off", "act_documents", docId);
+    dest = withMsg(to, "ok", on ? "Document switched on." : "Document switched off.");
+  } catch (e) {
+    dest = withMsg(to, "err", msg(e));
+  }
+  redirect(dest);
+}
+
+export async function addStateAction(fd: FormData) {
+  const state = String(fd.get("state") ?? "").trim();
+  let dest: string;
+  try {
+    const u = await requireActManager();
+    if (!state) throw new Error("Pick a state.");
+    const n = await addStateActs(getDb(), u.tenantId, state, u.id);
+    await audit(u, "act-state", "acts", undefined, state);
+    dest = `/statutory?step=setup&ok=${enc(`${state}: ${n} acts switched on with their documents.`)}`;
+  } catch (e) {
+    dest = `/statutory?step=setup&err=${enc(msg(e))}`;
+  }
+  redirect(dest);
 }

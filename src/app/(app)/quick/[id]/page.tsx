@@ -5,7 +5,7 @@ import { hasFeature, requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { getDocDef } from "@/lib/docs";
 import { dmy, inr, int, monthLabel } from "@/lib/format";
-import { batchRegRows, batchSummary, getBatch, QUICK_DOCS, type QuickError } from "@/lib/services/quick";
+import { batchRegRows, batchSummary, enabledQuickDocs, getBatch, type QuickError } from "@/lib/services/quick";
 
 export const metadata = { title: "Quick Generate batch" };
 
@@ -19,6 +19,8 @@ export default async function QuickBatch({ params, searchParams }: { params: Pro
   if (!b) notFound();
   const rows = await batchRegRows(db, u.tenantId, b.id);
   const sites = batchSummary(rows);
+  // only the documents switched on under Statutory › Setup
+  const QUICK_DOCS = await enabledQuickDocs(db, u.tenantId);
   const errors = (b.errors ?? []) as QuickError[];
   const ev = b.events ?? {};
   const steps: [string, string, boolean][] = [

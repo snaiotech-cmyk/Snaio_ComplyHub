@@ -1,17 +1,18 @@
 /**
- * The acts library. The Developer Admin keeps a central library in the platform tenant (seeded with the Tamil
- * Nadu starting set). A company gets the starting set the first time it opens Statutory; acts the Developer Admin
- * adds later are offered, and the company's Super Admin chooses to add them or not. The Developer Admin can also
- * assign an act to chosen companies directly. Changes to a central act reach the company copies the company has
- * not changed ("Publish changes"), the same way as the central masters.
+ * The acts library. The Developer Admin keeps the central library (the statutory master) in the platform tenant:
+ * every act and document of Tamil Nadu, Karnataka, Kerala, Andhra Pradesh, Telangana and Puducherry, the central
+ * set for other states, and the Labour Codes. A company gets the acts of every state it has sites in, switched on
+ * (Labour Codes switched off); its Super Admin or Division Manager switches acts and documents on or off.
+ * Changes to a central act reach the company copies the company has not changed ("Publish changes").
  */
 import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { DB } from "../db";
 import { actChoices, actDocuments, acts, generatedDocs, periods, sites, tenants } from "../db/schema";
+import { isLabourCode, LIBRARY, libraryStateFor } from "../statutory-library";
 import { DOC_KEYS, getDocDef } from "../docs";
 import { monthLabel } from "../format";
 import {
-  docCodeProblem, DOC_KINDS, FILE_KEYS, FREQUENCIES, templateProblem, TN_LIBRARY, type DocKind, type DocTemplate, type TemplateDocDef,
+  docCodeProblem, DOC_KINDS, FILE_KEYS, FREQUENCIES, templateProblem, type DocKind, type DocTemplate, type TemplateDocDef,
 } from "../statutory";
 import { ensurePlatform, PLATFORM_STATUS } from "./central";
 import { UserError } from "./monthly";
@@ -19,30 +20,42 @@ import { notifyCompany } from "./notify";
 
 type Act = typeof acts.$inferSelect;
 type ActDoc = typeof actDocuments.$inferSelect;
-const ACT_FIELDS = ["code", "name", "shortName", "stateName", "level", "covers", "appliesTo", "verified", "active", "sortOrder"] as const;
+const ACT_FIELDS = ["code", "name", "shortName", "stateName", "level", "covers", "appliesTo", "source", "verified", "active", "sortOrder"] as const;
 const DOC_FIELDS = ["code", "formNo", "title", "ruleRef", "frequency", "due", "kind", "builderKey", "fileKey", "template", "howTo", "verified", "active", "sortOrder"] as const;
 const pick = <T extends Record<string, unknown>>(r: T, keys: readonly string[]) => Object.fromEntries(keys.map((k) => [k, r[k]]));
 const same = (a: Record<string, unknown>, b: Record<string, unknown>, keys: readonly string[]) => keys.every((k) => JSON.stringify(a[k] ?? null) === JSON.stringify(b[k] ?? null));
 
-/** The central library (platform tenant), seeded with the Tamil Nadu set the first time. */
+/**
+ * The central library (platform tenant). Acts and documents of the statutory master that are not there yet are
+ * added (by code), so a new release of the master reaches an existing installation; nothing there is changed.
+ */
 export async function ensureLibrary(db: DB) {
   const platformId = await ensurePlatform(db);
-  const [have] = await db.select({ n: sql<number>`count(*)::int` }).from(acts).where(eq(acts.tenantId, platformId));
-  if (have.n > 0) return platformId;
+  const haveActs = await db.select({ id: acts.id, code: acts.code }).from(acts).where(eq(acts.tenantId, platformId));
+  const haveDocs = new Set((await db.select({ code: actDocuments.code }).from(actDocuments).where(eq(actDocuments.tenantId, platformId))).map((d) => d.code));
+  const missingActs = LIBRARY.filter((a) => !haveActs.some((h) => h.code === a.code));
+  const missingDocs = LIBRARY.some((a) => a.docs.some((d) => !haveDocs.has(d.code)));
+  if (!missingActs.length && !missingDocs) return platformId;
   await db.transaction(async (tx) => {
     const t = tx as unknown as DB;
     await t.execute(sql`select pg_advisory_xact_lock(424243)`);
-    const [again] = await t.select({ n: sql<number>`count(*)::int` }).from(acts).where(eq(acts.tenantId, platformId));
-    if (again.n > 0) return;
+    const now = await t.select({ id: acts.id, code: acts.code }).from(acts).where(eq(acts.tenantId, platformId));
+    const docCodes = new Set((await t.select({ code: actDocuments.code }).from(actDocuments).where(eq(actDocuments.tenantId, platformId))).map((d) => d.code));
     let order = 0;
-    for (const a of TN_LIBRARY) {
-      const [row] = await t.insert(acts).values({
-        tenantId: platformId, code: a.code, name: a.name, shortName: a.shortName, stateName: a.stateName, level: a.level, covers: a.covers, appliesTo: a.appliesTo, sortOrder: order += 10,
-      }).returning({ id: acts.id });
-      await t.insert(actDocuments).values(a.docs.map((d, i) => ({
-        tenantId: platformId, actId: row.id, code: d.code, formNo: d.formNo, title: d.title, ruleRef: d.ruleRef ?? "", frequency: d.frequency, due: d.due ?? "",
+    for (const a of LIBRARY) {
+      order += 10;
+      let id = now.find((h) => h.code === a.code)?.id;
+      if (!id) {
+        [{ id }] = await t.insert(acts).values({
+          tenantId: platformId, code: a.code, name: a.name, shortName: a.shortName, stateName: a.stateName, level: a.level, covers: a.covers, appliesTo: a.appliesTo, source: a.source ?? "", sortOrder: order,
+        }).returning({ id: acts.id });
+      }
+      const add = a.docs.map((d, i) => ({ d, i })).filter(({ d }) => !docCodes.has(d.code));
+      if (add.length) await t.insert(actDocuments).values(add.map(({ d, i }) => ({
+        tenantId: platformId, actId: id!, code: d.code, formNo: d.formNo, title: d.title, ruleRef: d.ruleRef ?? "", frequency: d.frequency, due: d.due ?? "",
         kind: d.kind, builderKey: d.builderKey ?? null, fileKey: d.fileKey ?? null, template: d.template ?? null, howTo: d.howTo ?? "", sortOrder: (i + 1) * 10,
       })));
+      for (const { d } of add) docCodes.add(d.code);
     }
   });
   return platformId;
@@ -73,20 +86,88 @@ async function copyAct(db: DB, central: Act, tenantId: number, by?: number) {
   return id!;
 }
 
+/** The states a company works in: its sites' states, plus states whose acts it switched on (Basic has no sites). */
+export async function companyStates(db: DB, tenantId: number) {
+  const siteStates = (await db.selectDistinct({ s: sites.stateName }).from(sites).where(eq(sites.tenantId, tenantId))).map((r) => r.s).filter(Boolean);
+  const actStates = (await db.selectDistinct({ s: acts.stateName }).from(acts).where(and(eq(acts.tenantId, tenantId), eq(acts.active, true)))).map((r) => r.s);
+  return { siteStates, all: [...new Set([...siteStates, ...actStates])] };
+}
+
 /**
- * First visit of a company: it gets the whole starting library (every central act that existed before it
- * decided anything). Later central acts are offered instead.
+ * Every visit: each state the company has sites in gets its standard acts from the master, switched on (sites in
+ * other states get the central set). An act the company switched off, or one of the Labour Codes, is not added.
  */
 export async function ensureCompanyActs(db: DB, tenantId: number) {
   const platformId = await ensureLibrary(db);
-  const seedCodes = TN_LIBRARY.map((a) => a.code);
-  const seeds = await db.select().from(acts).where(and(eq(acts.tenantId, platformId), eq(acts.active, true), inArray(acts.code, seedCodes))).orderBy(asc(acts.sortOrder), asc(acts.id));
-  if (!seeds.length) return;
-  // done once: any answer (or copy) for a starting-set act means the company has had it
-  const [decided] = await db.select({ n: sql<number>`count(*)::int` }).from(actChoices)
-    .where(and(eq(actChoices.tenantId, tenantId), inArray(actChoices.centralActId, seeds.map((a) => a.id))));
-  if (decided.n > 0) return;
-  for (const a of seeds) await copyAct(db, a, tenantId);
+  const { siteStates } = await companyStates(db, tenantId);
+  const want = [...new Set(siteStates.map(libraryStateFor))];
+  if (!want.length) return;
+  await addStandardActs(db, platformId, tenantId, want);
+}
+
+/** Copies the standard (not Labour Code) acts of these library states that the company has not decided on yet. */
+async function addStandardActs(db: DB, platformId: number, tenantId: number, states: string[], by?: number) {
+  const central = await db.select().from(acts).where(and(eq(acts.tenantId, platformId), eq(acts.active, true), inArray(acts.stateName, states))).orderBy(asc(acts.sortOrder), asc(acts.id));
+  const todo = central.filter((a) => !isLabourCode(a.level));
+  if (!todo.length) return 0;
+  const decided = new Set((await db.select({ c: actChoices.centralActId }).from(actChoices).where(and(eq(actChoices.tenantId, tenantId), inArray(actChoices.centralActId, todo.map((a) => a.id))))).map((r) => r.c));
+  let n = 0;
+  for (const a of todo) if (!decided.has(a.id)) { await copyAct(db, a, tenantId, by); n++; }
+  return n;
+}
+
+/** Setup: switch on every standard act of a state (for a company without sites there, e.g. on the Basic plan). */
+export async function addStateActs(db: DB, tenantId: number, state: string, by: number) {
+  const platformId = await ensureLibrary(db);
+  const lib = libraryStateFor(state);
+  const n = await addStandardActs(db, platformId, tenantId, [lib], by);
+  // acts switched off before come back on too
+  const central = await db.select({ id: acts.id, level: acts.level }).from(acts).where(and(eq(acts.tenantId, platformId), eq(acts.stateName, lib), eq(acts.active, true)));
+  const ids = central.filter((a) => !isLabourCode(a.level)).map((a) => a.id);
+  if (ids.length) await db.update(acts).set({ active: true, updatedAt: new Date() }).where(and(eq(acts.tenantId, tenantId), inArray(acts.centralId, ids), eq(acts.active, false)));
+  return n;
+}
+
+/** Setup: switch a master act on (copied with its documents) or off for the company. */
+export async function setActOn(db: DB, tenantId: number, centralActId: number, on: boolean, by: number) {
+  const platformId = await ensureLibrary(db);
+  const [central] = await db.select().from(acts).where(and(eq(acts.tenantId, platformId), eq(acts.id, centralActId)));
+  if (!central) throw new UserError("Act not found.");
+  if (on) return copyAct(db, central, tenantId, by);
+  await db.update(acts).set({ active: false, updatedAt: new Date() }).where(and(eq(acts.tenantId, tenantId), eq(acts.centralId, centralActId)));
+  await db.insert(actChoices).values({ tenantId, centralActId, choice: "declined", byUser: by })
+    .onConflictDoUpdate({ target: [actChoices.tenantId, actChoices.centralActId], set: { choice: "declined", byUser: by, at: new Date() } });
+  return null;
+}
+
+/** Setup: switch one of the company's documents on or off. */
+export async function setDocOn(db: DB, tenantId: number, docId: number, on: boolean) {
+  const [d] = await db.select({ id: actDocuments.id }).from(actDocuments).where(and(eq(actDocuments.tenantId, tenantId), eq(actDocuments.id, docId)));
+  if (!d) throw new UserError("Document not found.");
+  await db.update(actDocuments).set({ active: on }).where(eq(actDocuments.id, docId));
+}
+
+/** The master for the Setup step: per state, every act with the company's copy (if any) and its documents. */
+export async function setupView(db: DB, tenantId: number) {
+  const platformId = await ensureLibrary(db);
+  const { siteStates, all } = await companyStates(db, tenantId);
+  const libStates = [...new Set(all.map(libraryStateFor))];
+  const central = await db.select().from(acts).where(and(eq(acts.tenantId, platformId), eq(acts.active, true))).orderBy(asc(acts.sortOrder), asc(acts.id));
+  const mine = await db.select().from(acts).where(eq(acts.tenantId, tenantId));
+  const myDocs = mine.length ? await db.select().from(actDocuments).where(and(eq(actDocuments.tenantId, tenantId), inArray(actDocuments.actId, mine.map((a) => a.id)))).orderBy(asc(actDocuments.sortOrder), asc(actDocuments.id)) : [];
+  const cdocCount = central.length ? await db.select({ actId: actDocuments.actId, n: sql<number>`count(*)::int` }).from(actDocuments).where(inArray(actDocuments.actId, central.map((a) => a.id))).groupBy(actDocuments.actId) : [];
+  const row = (c: Act) => {
+    const copy = mine.find((m) => m.centralId === c.id) ?? null;
+    return { central: c, copy, on: !!copy?.active, docs: copy ? myDocs.filter((d) => d.actId === copy.id) : [], docCount: cdocCount.find((x) => x.actId === c.id)?.n ?? 0 };
+  };
+  const states = libStates.filter((s) => central.some((c) => c.stateName === s && !isLabourCode(c.level))).map((s) => ({
+    state: s, sitesHere: s === "Central" ? siteStates.filter((x) => libraryStateFor(x) === "Central") : siteStates.filter((x) => x === s),
+    acts: central.filter((c) => c.stateName === s && !isLabourCode(c.level)).map(row),
+  }));
+  const codes = central.filter((c) => isLabourCode(c.level)).map(row);
+  const own = mine.filter((m) => !m.centralId).map((m) => ({ act: m, docs: myDocs.filter((d) => d.actId === m.id) }));
+  const available = [...new Set(central.filter((c) => !isLabourCode(c.level)).map((c) => c.stateName))].filter((s) => !libStates.includes(s));
+  return { states, codes, own, available };
 }
 
 /** A company's acts with their documents. */
@@ -119,7 +200,7 @@ export async function templateDoc(db: DB, tenantId: number, code: string): Promi
   return { code: r.d.code, title: r.d.title, formNo: r.d.formNo, actName: r.a.name, ruleRef: r.d.ruleRef, template: r.d.template };
 }
 
-/** Whether a template document (and its act) were checked by the expert. */
+/** Kept for older callers: the in-app expert check was removed (the app is tested as a whole before go-live). */
 export async function templateVerified(db: DB, tenantId: number, code: string) {
   const [r] = await db.select({ d: actDocuments.verified, a: acts.verified }).from(actDocuments).innerJoin(acts, eq(acts.id, actDocuments.actId))
     .where(and(eq(actDocuments.tenantId, tenantId), eq(actDocuments.code, code)));
@@ -312,16 +393,20 @@ export async function centralUptake(db: DB) {
 
 export interface GenLog {
   docKey: string; title: string; formNo?: string; format: "view" | "pdf" | "xlsx" | "zip" | "file" | "csv"; periodIds: number[]; query: Record<string, string | undefined>; label?: string;
+  /** wage months (yyyy-mm) when there are no site-months (Quick Generate) */
+  months?: string[];
 }
 
 /** Records a generated document. The label says which months and sites it covers. */
 export async function logGenerated(db: DB, u: { id: number; name: string; tenantId: number }, g: GenLog) {
   let siteIds: number[] = [];
+  let months = g.months ?? [];
   let label = g.label ?? "";
   if (g.periodIds.length) {
     const ps = await db.select({ y: periods.year, m: periods.month, siteId: periods.siteId, code: sites.siteCode }).from(periods).innerJoin(sites, eq(sites.id, periods.siteId))
       .where(and(eq(periods.tenantId, u.tenantId), inArray(periods.id, g.periodIds.slice(0, 500))));
     siteIds = [...new Set(ps.map((p) => p.siteId))];
+    months = [...new Set([...months, ...ps.map((p) => `${p.y}-${String(p.m).padStart(2, "0")}`)])].sort();
     if (!label) {
       const months = [...new Set(ps.sort((a, b) => a.y * 100 + a.m - (b.y * 100 + b.m)).map((p) => monthLabel(p.y, p.m, true)))];
       const codes = [...new Set(ps.map((p) => p.code))];
@@ -331,7 +416,7 @@ export async function logGenerated(db: DB, u: { id: number; name: string; tenant
   const query = new URLSearchParams(Object.entries(g.query).filter(([k, v]) => v && k !== "format") as [string, string][]).toString();
   await db.insert(generatedDocs).values({
     tenantId: u.tenantId, userId: u.id, userName: u.name, docKey: g.docKey, title: g.title.slice(0, 300), formNo: (g.formNo ?? "").slice(0, 100), format: g.format,
-    label: label.slice(0, 300), siteIds, periodIds: g.periodIds.slice(0, 500), query,
+    label: label.slice(0, 300), siteIds, periodIds: g.periodIds.slice(0, 500), months, query,
   });
 }
 
@@ -341,14 +426,12 @@ export async function listGenerated(db: DB, tenantId: number, opts: { scopeSites
     ? sql`(${generatedDocs.userId} = ${opts.userId ?? -1} or (jsonb_array_length(${generatedDocs.siteIds}) > 0 and not exists (
         select 1 from jsonb_array_elements_text(${generatedDocs.siteIds}) s where s::int <> all(${sql.raw(`ARRAY[${opts.scopeSites.length ? opts.scopeSites.map(Number).join(",") : "-1"}]::int[]`)}))))`
     : undefined;
-  const month = opts.month && /^\d{4}-\d{2}$/.test(opts.month)
-    ? sql`exists (select 1 from ${periods} p where p.id in (select (jsonb_array_elements_text(${generatedDocs.periodIds}))::int) and p.year = ${Number(opts.month.slice(0, 4))} and p.month = ${Number(opts.month.slice(5))})`
-    : undefined;
+  const month = opts.month && /^\d{4}-\d{2}$/.test(opts.month) ? sql`${generatedDocs.months} ? ${opts.month}` : undefined;
   return db.select().from(generatedDocs).where(and(eq(generatedDocs.tenantId, tenantId), scope, opts.docKey ? eq(generatedDocs.docKey, opts.docKey) : undefined, month))
     .orderBy(desc(generatedDocs.id)).limit(opts.limit ?? 300);
 }
 
-/** Counts for the Statutory overview: generated this month, and documents not verified. */
+/** Counts for the Statutory overview: acts, documents and what was generated this month. */
 export async function statutoryCounts(db: DB, tenantId: number, scopeSites?: number[] | null, userId?: number) {
   const list = await listActs(db, tenantId);
   const docs = list.flatMap((x) => x.docs);
@@ -357,8 +440,60 @@ export async function statutoryCounts(db: DB, tenantId: number, scopeSites?: num
   start.setHours(0, 0, 0, 0);
   const recent = await listGenerated(db, tenantId, { scopeSites, userId, limit: 1000 });
   return {
-    acts: list.length, docs: docs.length, notVerified: list.filter((x) => !x.act.verified).length + docs.filter((d) => !d.verified).length,
+    acts: list.length, docs: docs.length,
     generated: recent.filter((g) => g.createdAt >= start).length,
     byKind: Object.fromEntries(DOC_KINDS.map((k) => [k, docs.filter((d) => d.kind === k).length])) as Record<DocKind, number>,
   };
+}
+
+// ------------------------------------------------------------------ the monthly tracker (step 2 and 3 of the flow)
+
+/** The history key of a document (what logGenerated records for it). */
+export const docKeyOf = (d: { kind: string; builderKey: string | null; fileKey: string | null; code: string }) =>
+  d.kind === "builtin" ? d.builderKey! : d.kind === "file" ? `file-${d.fileKey}` : d.code;
+
+/** Whether a document is due in this wage month: monthly always, half-yearly returns in January and July, yearly ones in January. */
+export function dueIn(frequency: string, month: number) {
+  if (frequency === "Monthly") return true;
+  if (frequency === "Half-yearly") return month === 1 || month === 7;
+  if (frequency === "Yearly") return month === 1;
+  return false;
+}
+
+export interface TrackRow {
+  doc: ActDoc; act: Act; key: string; state: string; due: boolean;
+  /** site-months of the act's state in this month (what the document is made from) */
+  periodIds: number[]; siteCount: number;
+  /** sites already covered by a generated copy this month (Quick Generate counts for every site) */
+  doneSites: number; done: boolean; lastAt: Date | null; lastBy: string;
+}
+
+/**
+ * Every switched-on document for one wage month: due or not, made from which site-months, and generated or not.
+ * A Site HR or Division Manager sees their own sites.
+ */
+export async function monthTracker(db: DB, tenantId: number, year: number, month: number, scopeSites: number[] | null) {
+  const ym = `${year}-${String(month).padStart(2, "0")}`;
+  const list = (await listActs(db, tenantId)).filter((x) => !isLabourCode(x.act.level) || x.act.active);
+  const ps = await db.select({ id: periods.id, siteId: periods.siteId, state: sites.stateName }).from(periods).innerJoin(sites, eq(sites.id, periods.siteId))
+    .where(and(eq(periods.tenantId, tenantId), eq(periods.year, year), eq(periods.month, month), scopeSites ? inArray(periods.siteId, scopeSites.length ? scopeSites : [-1]) : undefined));
+  const gen = await listGenerated(db, tenantId, { scopeSites, month: ym, limit: 2000 });
+  const rows: TrackRow[] = [];
+  for (const { act, docs } of list) {
+    const mine = ps.filter((p) => (act.stateName === "Central" ? libraryStateFor(p.state) === "Central" || isLabourCode(act.level) : p.state === act.stateName));
+    for (const d of docs) {
+      if (d.kind === "reference") continue;
+      const key = docKeyOf(d);
+      const made = gen.filter((g) => g.docKey === key || (g.docKey === "pack" && d.kind === "builtin"));
+      const covered = new Set(made.flatMap((g) => (g.siteIds as number[]).length ? (g.siteIds as number[]) : mine.map((p) => p.siteId)));
+      const doneSites = mine.filter((p) => covered.has(p.siteId)).length;
+      const quick = made.some((g) => !(g.siteIds as number[]).length);
+      rows.push({
+        doc: d, act, key, state: act.stateName, due: dueIn(d.frequency, month), periodIds: mine.map((p) => p.id), siteCount: mine.length,
+        doneSites, done: made.length > 0 && (quick || !mine.length || doneSites === mine.length), lastAt: made[0]?.createdAt ?? null, lastBy: made[0]?.userName ?? "",
+      });
+    }
+  }
+  const due = rows.filter((r) => r.due);
+  return { ym, rows, due: due.length, done: due.filter((r) => r.done).length, sites: new Set(ps.map((p) => p.siteId)).size };
 }

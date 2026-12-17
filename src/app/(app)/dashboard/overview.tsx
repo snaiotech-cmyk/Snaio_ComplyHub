@@ -103,7 +103,6 @@ export function Overview({ d, tasks, setup, top }: {
             <tr><td><Link href="/r/placements">Paid below minimum wage</Link></td><td className="num">{c.below_min ? <Badge>{`BELOW ${c.below_min}`}</Badge> : "0"}</td></tr>
             <tr><td><Link href="/r/minimum-wages">Placements with no minimum wage row</Link></td><td className="num">{int(c.min_unchecked)}</td></tr>
             <tr><td><Link href="/data-health">Workers with missing UAN / ESI / bank / Aadhaar</Link></td><td className="num">{int(health)}</td></tr>
-            <tr><td><Link href="/r/statutory">Statutory rules not verified by expert</Link></td><td className="num">{int(c.unverified_rules)}</td></tr>
             <tr><td><Link href="/bugs">Open bug reports</Link></td><td className="num">{int(c.open_bugs)}</td></tr>
           </tbody></table>
           {d.contracts.length ? <><h3>Client contracts ending in 60 days</h3><ul className="small">{d.contracts.map((x) => <li key={x.name}>{x.name}: {x.end}</li>)}</ul></> : null}

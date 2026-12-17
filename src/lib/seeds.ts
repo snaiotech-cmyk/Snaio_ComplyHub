@@ -1,10 +1,9 @@
 /**
  * Default masters copied into every new company (same as the v19 Setup Wizard).
- * All statutory rows start with verified = false: an expert must confirm them before go-live.
  */
 import type { Calculation } from "./payroll/engine";
 
-export const STATES = ["Tamil Nadu", "Andhra Pradesh", "Karnataka", "Kerala", "Telangana", "Maharashtra"] as const;
+export const STATES = ["Tamil Nadu", "Andhra Pradesh", "Karnataka", "Kerala", "Telangana", "Puducherry", "Maharashtra"] as const;
 export const SCHEDULES = ["Security Services", "Housekeeping and Cleaning", "Engineering and Factory", "Shops and Establishments", "Other"] as const;
 export const SKILLS = ["Unskilled", "Semi-Skilled", "Skilled", "Highly Skilled"] as const;
 export const ZONES = ["All Zones", "Zone A", "Zone B", "Zone C", "Zone D"] as const;
@@ -12,7 +11,7 @@ export const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday",
 export const WAGE_BASES = ["Calendar days of period", "Fixed 26 days", "Fixed 30 days"] as const;
 export const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"] as const;
 export const STATE_CODES: Record<string, string> = {
-  "Tamil Nadu": "TN", "Andhra Pradesh": "AP", Karnataka: "KA", Kerala: "KL", Telangana: "TS", Maharashtra: "MH",
+  "Tamil Nadu": "TN", "Andhra Pradesh": "AP", Karnataka: "KA", Kerala: "KL", Telangana: "TS", Puducherry: "PY", Maharashtra: "MH",
 };
 
 export const SEED_PAY_COMPONENTS: {
@@ -38,6 +37,7 @@ export const SEED_LWF: Record<string, { employee: number; employer: number; mont
   "Andhra Pradesh": { employee: 30, employer: 70, months: [12] },
   Telangana: { employee: 2, employer: 5, months: [12] },
   Kerala: { employee: 50, employer: 50, months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] },
+  Puducherry: { employee: 0, employer: 0, months: [] },
   Maharashtra: { employee: 25, employer: 75, months: [6, 12] },
 };
 
@@ -48,13 +48,14 @@ export const SEED_PT: Record<string, { basis: "Monthly" | "Half-yearly"; months:
   "Andhra Pradesh": { basis: "Monthly", months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], localBody: "", slabs: [[0, 15000, 0, 0], [15001, 20000, 150, 0], [20001, 0, 200, 0]] },
   Telangana: { basis: "Monthly", months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], localBody: "", slabs: [[0, 15000, 0, 0], [15001, 20000, 150, 0], [20001, 0, 200, 0]] },
   Kerala: { basis: "Half-yearly", months: [9, 3], localBody: "", slabs: [[0, 11999, 0, 0], [12000, 17999, 120, 0], [18000, 29999, 180, 0], [30000, 44999, 300, 0], [45000, 99999, 450, 0], [100000, 124999, 600, 0], [125000, 0, 1250, 0]] },
+  Puducherry: { basis: "Half-yearly", months: [9, 3], localBody: "", slabs: [] },
   Maharashtra: { basis: "Monthly", months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], localBody: "", slabs: [[0, 7500, 0, 0], [7501, 10000, 175, 0], [10001, 0, 200, 300]] },
 };
 
 /** Two EPF regimes: Rs 15,000 ceiling before 17 Sep 2026, Rs 25,000 from then (as researched for v19). */
 export const SEED_STATUTORY = [
-  { effectiveFrom: "2024-04-01", regimeVersion: "Pre-17 Sep 2026", epfWageCeiling: 15000, sourceNote: "EPF ceiling Rs 15,000. Verify before use." },
-  { effectiveFrom: "2026-09-17", regimeVersion: "Labour Code 2026 Rules", epfWageCeiling: 25000, sourceNote: "EPF ceiling Rs 25,000 from 17 Sep 2026 (PIB / Gazette Sep 2026). Verify before use." },
+  { effectiveFrom: "2024-04-01", regimeVersion: "Pre-17 Sep 2026", epfWageCeiling: 15000, sourceNote: "EPF ceiling Rs 15,000." },
+  { effectiveFrom: "2026-09-17", regimeVersion: "Labour Code 2026 Rules", epfWageCeiling: 25000, sourceNote: "EPF ceiling Rs 25,000 from 17 Sep 2026 (PIB / Gazette Sep 2026)." },
 ].map((r) => ({
   ...r,
   epfEmployeePct: 12, epfEmployerPct: 12, epfCeilingApplies: true,
@@ -80,6 +81,7 @@ export const SEED_LEAVE: Record<string, Record<"CL" | "SL" | "EL", [number, Leav
   Karnataka: { CL: [12, "Monthly"], SL: [12, "Monthly"], EL: [18, "1 day per 20 days worked"] },
   Kerala: { CL: [12, "Monthly"], SL: [12, "Monthly"], EL: [12, "1 day per 20 days worked"] },
   Telangana: { CL: [12, "Monthly"], SL: [12, "Monthly"], EL: [15, "1 day per 20 days worked"] },
+  Puducherry: { CL: [12, "Monthly"], SL: [12, "Monthly"], EL: [12, "1 day per 20 days worked"] },
   Maharashtra: { CL: [8, "Monthly"], SL: [7, "Monthly"], EL: [18, "1 day per 20 days worked"] },
 };
 
@@ -99,7 +101,7 @@ export const SEED_HOLIDAYS = [
 
 /**
  * Form numbers per state, built from the document catalogue. Per-site registers get a row for every state
- * (the state's own rules name), the rest one "Central" row. All start unverified.
+ * (the state's own rules name), the rest one "Central" row.
  */
 export function seedFormNumbers(defs: { key: string; name: string; act: string; form: string; stateForms?: Record<string, string>; ruleRef?: string; perSite?: boolean; scope: string }[]) {
   const out: { docKey: string; stateName: string; formNo: string; title: string; actName: string; ruleRef: string | null }[] = [];

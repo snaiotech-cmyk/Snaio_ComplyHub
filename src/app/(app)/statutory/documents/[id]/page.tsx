@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { DocForm, kindTone, KIND_SHORT, VerifiedBadge } from "@/components/statutory";
+import { DocForm, kindTone, KIND_SHORT } from "@/components/statutory";
 import { Badge, Flash, one, PageHead, type SP } from "@/components/ui";
 import { hasFeature, requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
@@ -12,6 +12,7 @@ import { canManageActs } from "@/lib/roles";
 import { latestPeriods } from "@/lib/services/monthly";
 import { getActDoc, listGenerated } from "@/lib/services/statutory";
 import { FILE_KEYS } from "@/lib/statutory";
+import { isLabourCode, libraryStateFor } from "@/lib/statutory-library";
 import { saveDocAction } from "../../actions";
 import { HistoryTable } from "../../history/table";
 
@@ -37,12 +38,15 @@ export default async function DocPage({ params, searchParams }: { params: Promis
   const scope = d.kind === "template" || d.kind === "file" ? "period" : def?.scope;
   const key = d.kind === "builtin" ? d.builderKey! : d.kind === "template" ? d.code : d.kind === "file" ? `file-${d.fileKey}` : d.code;
   const forms = await formResolver(db, u.tenantId);
-  const formNo = def ? forms(def.key, a.stateName === "Central" ? undefined : a.stateName).formNo : d.formNo;
+  // Labour Code documents print the Code's own form number
+  const formNo = def && !isLabourCode(a.level) ? forms(def.key, a.stateName === "Central" ? undefined : a.stateName).formNo : d.formNo;
   const can = (format: string) => (d.kind === "file" ? hasFeature(u, "statutory-files") : !!scope && featuresForDoc(scope, format).every((f) => hasFeature(u, f)));
 
   const pid = sp.pid ? (Array.isArray(sp.pid) ? sp.pid : [sp.pid]).filter((x) => /^\d+$/.test(x)) : [];
   const periodsQs = pid.join(",");
-  const all = scope === "period" ? await latestPeriods(db, u.tenantId, 120, u.siteIds) : [];
+  // only the sites the act applies to: its state (central acts: sites in other states; Labour Codes: every site)
+  const all = scope === "period" ? (await latestPeriods(db, u.tenantId, 200, u.siteIds))
+    .filter((x) => isLabourCode(a.level) || (a.stateName === "Central" ? libraryStateFor(x.state) === "Central" : x.state === a.stateName)).slice(0, 120) : [];
   const years = [...new Set(all.map((x) => x.p.year))];
   if (!years.length) years.push(new Date().getFullYear());
   const history = await listGenerated(db, u.tenantId, { scopeSites: u.siteIds, userId: u.id, docKey: key, limit: 50 });
@@ -53,7 +57,7 @@ export default async function DocPage({ params, searchParams }: { params: Promis
       <Flash ok={one(sp.ok)} err={one(sp.err)} />
       <div className="card">
         <table className="data"><tbody>
-          <tr><th style={{ width: 180 }}>Form number</th><td>{formNo || "-"} <VerifiedBadge ok={d.verified && a.verified} /></td></tr>
+          <tr><th style={{ width: 180 }}>Form number</th><td>{formNo || "-"}</td></tr>
           <tr><th>Act</th><td>{a.name}</td></tr>
           {d.ruleRef ? <tr><th>Rule / section</th><td>{d.ruleRef}</td></tr> : null}
           <tr><th>How often</th><td>{d.frequency}</td></tr>
@@ -65,7 +69,9 @@ export default async function DocPage({ params, searchParams }: { params: Promis
 
       <div className="card">
         <h3>Generate</h3>
-        {d.kind === "reference" ? <p>{d.howTo || "This document is kept or filed outside the app."}</p>
+        {!hasFeature(u, "registers") && d.kind !== "reference" ? (
+          <p>Your plan makes this document from one uploaded sheet. {hasFeature(u, "quick") ? <Link href="/quick">Open Quick Generate</Link> : null}</p>
+        ) : d.kind === "reference" ? <p>{d.howTo || "This document is kept or filed outside the app."}</p>
           : scope === "period" ? (
             <>
               <form method="get">
@@ -77,7 +83,7 @@ export default async function DocPage({ params, searchParams }: { params: Promis
                     </label>
                   ))}
                 </div>
-                {!all.length ? <p className="muted">No months yet. Open a month in Monthly run first.</p> : null}
+                {!all.length ? <p className="muted">No months yet for {a.stateName === "Central" ? "sites under the central acts" : `sites in ${a.stateName}`}. Open a month in Monthly run first.</p> : null}
                 <div className="btnrow"><button className="btn secondary">Use these months</button></div>
               </form>
               {pid.length ? (

@@ -26,7 +26,7 @@ Four roles inside a company: **Super Admin**, **Division Manager** (Enterprise),
 The **Setup wizard** (left menu) shows these steps, ticks each one that is done and links to the screen for the next one. Each screen brings you back to the wizard after you save.
 
 1. **Settings > Company profile**: name, address, PF and ESI codes, CLRA licence and validity, PAN, TAN, GSTIN, PT and LWF registrations, signatory, and the company logo (PNG or JPEG, up to 500 KB). These print on every register's letterhead, and the preview on the same page shows how.
-2. **Statutory rules**: PF, ESI and LWF per state, professional tax slabs, leave policies and TDS slabs are filled in for TN, AP, KA, KL, TS and MH. Ask your compliance expert to check each row and tick *Verified*. When a rate changes, add a new row with a new *Effective from* date instead of editing the old row, so earlier months stay correct.
+2. **Statutory rules**: PF, ESI and LWF per state, professional tax slabs, leave policies and TDS slabs are filled in for TN, AP, KA, KL, TS, Puducherry and MH. When a rate changes, add a new row with a new *Effective from* date instead of editing the old row, so earlier months stay correct.
 3. **Masters > Minimum wages**: one row per state, zone, schedule of employment and skill, with Basic and VDA per month. Use *Import CSV* for many rows. When a new notification comes, add rows with the new effective date: every active placement is re-checked automatically.
 4. **Masters > Pay components**: arrears, bonus, incentive, night shift, washing, canteen and so on come ready. Add your own: choose Earning or Deduction, how it is calculated, and whether it counts for PF, ESI and TDS.
 5. **Masters > Salary templates** (optional): a salary structure per designation. Basic + DA follows the minimum wage (equal, plus a top-up, or fixed); HRA as a % ; conveyance and special allowance fixed. Add allowances under *Template lines*.
@@ -59,7 +59,7 @@ On **Registers and files**, the *Returns* card makes these returns:
 - Maternity Benefit Form A
 - ESI Form 11 (accident register)
 
-Bonus is 8.33% of the higher of Rs 7,000 or the minimum wage. Enter accidents under *Accident reports* and maternity cases under *Maternity benefit* first. Form numbers the compliance expert has not checked yet carry a *not verified* badge.
+Bonus is 8.33% of the higher of Rs 7,000 or the minimum wage. Enter accidents under *Accident reports* and maternity cases under *Maternity benefit* first.
 
 ## Quick Generate
 
@@ -131,35 +131,37 @@ The dashboard depends on your role:
   *Employees* (by site, state, skill, gender and age; missing UAN / ESI / bank / Aadhaar / PAN; client contracts ending),
   *Statutory* (the month's PF, ESI, PT, LWF and TDS dues, filings done and pending, documents generated), *Licence*
   (plan, renewal, limits used against allowed, add-ons) and *Alerts* (overdue filings, minimum wage problems, licences
-  and contracts ending, limits nearly used, missing details, items not verified).
+  and contracts ending, limits nearly used, missing details).
 - **Division Manager**: the same tabs for the division's sites, plus the sites side by side.
 - **Site HR**: one simple page for their sites: workers, the month's progress (opened, attendance, payroll, approved,
   locked), the month's registers to download, and what needs attention.
 
 The charts show the latest wage month with payroll (last month, or this month if it was run early) and the 11 before it.
 
-## Statutory: acts and documents
+## Statutory: setup, documents, generate, archive
 
-*Statutory > Acts and documents* lists every act your company follows, grouped by state. The first time it opens you
-get the Tamil Nadu starting set: 12 acts and 32 documents (CLRA, Minimum Wages, Payment of Wages, EPF, ESI, Bonus,
-Gratuity, Maternity Benefit, Equal Remuneration, TN Shops and Establishments, TN National and Festival Holidays, TN
-Labour Welfare Fund). **Every act and form number starts "not verified"** until your compliance expert checks it.
+Generating the statutory documents of each state is the heart of ComplyHub, on **every plan**. The *Statutory* page
+works in four steps:
 
-- Open an act to read what it covers and who it applies to, and see its documents: form number, rule, how often and
-  when it is due.
-- Open a document, tick the site-months and view, print, or download it as PDF or Excel. Half-yearly and yearly
-  returns ask for the period. Documents kept outside the app (nomination forms, portal registrations) say how they
-  are kept.
-- *Generated documents* shows everything viewed, printed or downloaded: what, which months and sites, who and when,
-  with links to make it again. Approved months come out the same, because their details were frozen at approval.
-- The Super Admin can add an act, add documents to an act, change them, or switch them off. A new
-  register can be made from a template: tick the columns (employee, attendance, wages, deductions, blank signature
-  column), set their order, and choose one page per site-month and a totals row. Documents with special calculations
-  still need the ComplyHub team.
-- When the ComplyHub team adds an act, your Super Admin gets a notification and email, and chooses **Add** or
-  **Not now** at the top of the Statutory page.
-- Site HR and Division Managers see the acts and documents and generate them for their own sites; their history shows
-  their sites only.
+1. **Setup.** Every state where you have a site gets its standard acts and documents from the ComplyHub master,
+   switched on: **Tamil Nadu, Karnataka, Kerala, Andhra Pradesh, Telangana and Puducherry** in full (CLRA, Minimum
+   Wages, Payment of Wages, EPF, ESI, Bonus, Gratuity, Maternity Benefit, Equal Remuneration, Shops and
+   Establishments, National and Festival Holidays, Labour Welfare Fund, Professional Tax), and the central acts for
+   sites in any other state. Switch off an act or a single document that does not apply to you. *Add a state*
+   switches on a state's acts when you have no site there yet (on the Basic plan, which keeps no sites, this is how you
+   choose your states). The four **Labour Codes** are listed switched off: switch one on when your state notifies its
+   rules under it; until then the old Acts' registers apply.
+2. **Documents.** Pick the wage month: every switched-on document that is due (monthly ones each month, half-yearly
+   returns in January and July, yearly ones in January) with its state, how many sites it is made from, and whether it
+   is done. The percentage shows how much of the month is complete.
+3. **Generate.** One ZIP per state with every register of the month (PDF or Excel), and each document still to do with
+   View, PDF and Excel links. On the Basic plan the documents come from one uploaded sheet (Quick Generate).
+4. **Archive.** Every document opened or downloaded, kept by wage month: who made it, when, for which sites, with links
+   to make it again. Approved months come out the same, because their details were frozen at approval.
+
+Open an act to read what it covers, who it applies to and which rules its forms come from. The Super Admin and Division
+Managers switch acts and documents on or off, add their own acts and template registers (tick the columns, one page per
+site-month, a totals row). Site HRs see and generate the documents of their own sites.
 
 ## Reporting a bug
 

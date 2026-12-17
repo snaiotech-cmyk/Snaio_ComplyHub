@@ -18,16 +18,14 @@ export default async function CentralMasters({ searchParams }: { searchParams: S
       <Flash ok={one(sp.ok)} err={one(sp.err)} />
       <div className="alert info">
         New companies start with a copy of these masters. Publishing updates every company&apos;s copy, except rows a company has changed itself (those are kept and counted).
-        Rows stay marked <b>not verified</b> until your compliance expert ticks Verified.
       </div>
       <div className="grid g2">
         <div className="card">
           <h3>Masters</h3>
           <table className="data">
-            <thead><tr><th>Master</th><th className="num">Rows</th><th className="num">Not verified</th></tr></thead>
+            <thead><tr><th>Master</th><th className="num">Rows</th></tr></thead>
             <tbody>{status.map((s) => (
-              <tr key={s.key}><td><Link href={`/admin/masters/${s.key}`}>{s.title}</Link></td><td className="num">{s.rows}</td>
-                <td className="num">{s.unverified ? <span className="badge warn">{s.unverified}</span> : 0}</td></tr>
+              <tr key={s.key}><td><Link href={`/admin/masters/${s.key}`}>{s.title}</Link></td><td className="num">{s.rows}</td></tr>
             ))}</tbody>
           </table>
         </div>
