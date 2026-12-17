@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { sql } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { Flash, one, type SP } from "@/components/ui";
 import { hasFeature, requireUser } from "@/lib/auth";
@@ -57,6 +58,14 @@ export default async function Dashboard({ searchParams }: { searchParams: SP }) 
   // licence and payments are the Super Admin's: others are not sent to a page they cannot open
   const alerts = u.role === "owner" ? alertsAll : alertsAll.filter((a) => a.href !== "/settings/licence");
 
+  // site view: documents built this month per site
+  const docsBuilt: Record<number, number> = {};
+  if (tab === "site" && d.sites.length) {
+    const monthStart = `${today.slice(0, 7)}-01`;
+    const rows = (await db.execute(sql`select s.id, (select count(*) from generated_docs g where g.tenant_id = ${u.tenantId} and g.created_at >= ${monthStart}::date
+      and g.site_ids @> to_jsonb(array[s.id]))::int as n from sites s where s.tenant_id = ${u.tenantId} and s.id in (${sql.join(d.sites.map((x) => sql`${x.id}`), sql`, `)})`)) as unknown as { id: number; n: number }[];
+    for (const r of rows) docsBuilt[r.id] = r.n;
+  }
   return (
     <>
       <div className="hero">
@@ -71,7 +80,7 @@ export default async function Dashboard({ searchParams }: { searchParams: SP }) 
           </Link>
         ))}</nav>
       ) : null}
-      {tab === "site" ? <SiteHrHome d={d} p={p!} alerts={alerts} />
+      {tab === "site" ? <SiteHrHome d={d} p={p!} alerts={alerts} docsBuilt={docsBuilt} />
         : tab === "strategy" ? <StrategyPanel s={s!} />
           : tab === "people" ? <PeoplePanel p={p!} />
             : tab === "statutory" ? <StatutoryPanel s={st!} companyView={companyView} />

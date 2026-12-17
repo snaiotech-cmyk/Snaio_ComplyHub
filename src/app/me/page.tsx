@@ -28,7 +28,7 @@ export default async function PortalHome({ searchParams }: { searchParams: SP })
         <div className="card" style={{ textAlign: "center" }}>
           <h3>Today, {dmy(h.today)}</h3>
           {h.todays.length ? <p className="small">{h.todays.map((c) => `${c.kind === "in" ? "In" : "Out"} ${time(c.at)}`).join(" · ")}</p> : <p className="small muted">Not checked in yet.</p>}
-          {h.cur ? (h.checkedIn
+          {u.viewAs ? <p className="small muted">Check-in buttons are for the employee; you are only viewing.</p> : h.cur ? (h.checkedIn
             ? <CheckForm key={`out-${h.todays.length}`} action={checkAction.bind(null, "out")} label="Check out" tone="danger" />
             : <CheckForm key={`in-${h.todays.length}`} action={checkAction.bind(null, "in")} label="Check in" tone="ok" />)
             : <p className="muted">Ask your HR to place you at a site before checking in.</p>}

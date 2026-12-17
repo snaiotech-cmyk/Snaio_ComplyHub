@@ -1,12 +1,13 @@
 import Link from "next/link";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { swatch } from "@/components/brand";
 import { Icon } from "@/components/icons";
 import { SearchButton, SideNav, type NavGroup } from "@/components/nav";
 import { initials, UserFoot } from "@/components/user-foot";
+import { ViewAsBanner, ViewAsMenu, type ViewOptions } from "@/components/view-as";
 import { requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { companyProfile } from "@/lib/db/schema";
+import { companyProfile, divisions, divisionSites, sites } from "@/lib/db/schema";
 import { isCompanyAdmin, roleAllowsPath, roleLabel } from "@/lib/roles";
 import { siteForBanner } from "@/lib/site-context";
 import { unreadCount } from "@/lib/services/notify";
@@ -75,6 +76,17 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const ownerOnly = new Set(["/notifications", "/chat"]);
   const allowed = (href: string) => { const f = featureForPath(href); return (!f || u.features.includes(f)) && roleAllowsPath(u.role, href) && (owner || !ownerOnly.has(href)); };
   const nav = (u.role === "sitehr" ? SITE_HR_NAV : NAV).map((g) => ({ ...g, items: g.items.filter((i) => allowed(i.href)).map((i) => ({ ...i, badge: badge[i.href] || undefined })) })).filter((g) => g.items.length);
+  // "View as": the Super Admin picks a division, a site or an employee; a Division Manager one of their own sites
+  let viewOpts: ViewOptions | null = null;
+  if (u.realRole === "owner" || u.realRole === "division") {
+    const divs = u.realRole === "owner" && u.features.includes("divisions") ? await db.select({ id: divisions.id, name: divisions.name }).from(divisions).where(eq(divisions.tenantId, u.tenantId)).orderBy(divisions.name) : [];
+    const mySites = u.realRole === "division"
+      ? (u.divisionId ? (await db.select({ s: divisionSites.siteId }).from(divisionSites).where(and(eq(divisionSites.tenantId, u.tenantId), eq(divisionSites.divisionId, u.divisionId)))).map((r) => r.s) : [])
+      : null;
+    const siteRows = u.features.includes("site-access") ? await db.select({ id: sites.id, name: sites.siteName, code: sites.siteCode }).from(sites)
+      .where(and(eq(sites.tenantId, u.tenantId), mySites ? inArray(sites.id, mySites.length ? mySites : [-1]) : undefined)).orderBy(sites.siteCode) : [];
+    viewOpts = { divisions: divs, sites: siteRows, employees: u.realRole === "owner" && u.features.includes("employee-portal") };
+  }
   return (
     <div className="shell">
       <SideNav groups={nav} product={PRODUCT} company={u.tenantName ?? ""} licence={`${u.planName ? `${u.planName} · ` : ""}${u.licence.label}`}
@@ -96,11 +108,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             </div>
           </div>
           <div className="topbar-user">
+            {viewOpts ? <ViewAsMenu o={viewOpts} active={!!u.viewAs} /> : null}
             <SearchButton />
             {owner ? <Link href="/notifications" className="bell" title="Notifications"><Icon name="bell" size={19} />{notes ? <span className="bell-dot">{notes}</span> : null}</Link> : null}
             <Link href="/settings/account" className="me-chip" title="My account"><span className="avatar" style={{ background: swatch(u.name) }}>{initials(u.name)}</span><span className="me-text"><b>{u.name}</b><span>{roleLabel(u.role)}</span></span></Link>
           </div>
         </header>
+        {u.viewAs ? <ViewAsBanner kind={u.viewAs.kind} label={u.viewAs.label} /> : null}
         {!u.licence.canWrite ? (
           <div className="alert warn no-print">{u.licence.message} {u.role === "owner" ? <Link href="/settings/licence">Licence details</Link> : "Your company's Super Admin can renew it."}</div>
         ) : u.licence.daysLeft != null && u.licence.daysLeft <= 7 ? (

@@ -175,7 +175,7 @@ const MONTH_STEPS = ["Open", "Attendance Validated", "Payroll Processed", "Appro
 const STEP_LABEL: Record<string, string> = { Open: "Opened", "Attendance Validated": "Attendance in", "Payroll Processed": "Payroll run", Approved: "Approved", Locked: "Locked" };
 
 /** Site HR: their sites only, kept simple. */
-export function SiteHrHome({ d, p, alerts }: { d: Dash; p: People; alerts: Alert[] }) {
+export function SiteHrHome({ d, p, alerts, docsBuilt = {} }: { d: Dash; p: People; alerts: Alert[]; docsBuilt?: Record<number, number> }) {
   const ym = monthLabel(d.lastMonth.y, d.lastMonth.m, true);
   const periods = d.sites.filter((x) => x.period_id).map((x) => x.period_id).join(",");
   return (
@@ -192,6 +192,21 @@ export function SiteHrHome({ d, p, alerts }: { d: Dash; p: People; alerts: Alert
         <Kpi tone={2} label="Joined this month" value={int(d.c.joiners)} sub={`${int(d.c.exits)} left`} />
         <Kpi tone={p.kycComplete === p.total ? 3 : 4} label="KYC complete" value={`${p.total ? Math.round((p.kycComplete / p.total) * 100) : 0}%`} />
         <Kpi tone={alerts.some((a) => a.level === "bad") ? 5 : 3} label="Alerts" value={alerts.length} />
+      </div>
+      <div className="card" style={{ marginTop: 14 }}>
+        <h3>Site overview</h3>
+        <div className="table-wrap" style={{ boxShadow: "none" }}><table className="data">
+          <thead><tr><th>Site</th><th>Client</th><th>State</th><th className="num">Employees</th><th className="num">Documents built this month</th><th>{ym} tasks done</th></tr></thead>
+          <tbody>{d.sites.map((x) => {
+            const at = x.status ? MONTH_STEPS.indexOf(x.status) : -1;
+            const pct = Math.round(((at + 1) / MONTH_STEPS.length) * 100);
+            return (
+              <tr key={x.id}><td><b>{x.name}</b><div className="small muted">{x.code}</div></td><td>{x.client}</td><td>{x.state}</td>
+                <td className="num">{int(x.heads)}</td><td className="num">{docsBuilt[x.id] ?? 0}</td>
+                <td><div className="pct"><span style={{ width: `${pct}%` }} /></div><span className="small">{pct}% · {at + 1} of {MONTH_STEPS.length} steps</span></td></tr>
+            );
+          })}</tbody>
+        </table></div>
       </div>
       <div className="card" style={{ marginTop: 14 }}>
         <h3>{ym} progress</h3>

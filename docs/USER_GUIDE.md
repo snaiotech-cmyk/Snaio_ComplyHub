@@ -14,6 +14,7 @@ Four roles inside a company: **Super Admin**, **Division Manager** (Enterprise),
 - **Email is the login** and is unique across the whole application.
 - Someone above can switch off anyone below. Nobody can switch themself off.
 - The ComplyHub team's own login is the **Developer Admin**: it runs the whole product (every company, plan and setting) and is not part of any company.
+- **View as** (top bar, Super Admin): see the app exactly as a **Division Manager** (pick a division), a **Site** (pick a site: its dashboard, employees, site details, documents built this month and % of this month's tasks done) or an **Employee** (type the Employee ID: their portal) sees it. A dark strip shows what you are viewing; **Back to my view** returns. A Division Manager can view each of their own sites the same way. Changes made while viewing are recorded under your own name; an employee's check-in and declaration stay with the employee.
 - **Finding a screen:** press **Ctrl K** (or the Search box at the top of the menu) and type part of its name, for example *PF* or *attendance*. Menu sections fold away; the one you are in stays open.
 - A Site HR who has one site is always inside it. Data from other sites (lists, uploads, months, documents, dashboard) is never shown to them, even if a link asks for it.
 - **Divisions** (*Settings > Users > Divisions*, Enterprise): group sites by state or any mix. A site is in one division at most. Then add the Division Manager on the Users page and pick the division.

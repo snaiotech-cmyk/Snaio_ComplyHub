@@ -10,6 +10,7 @@ const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 /** Check in or out; the phone's location is sent by the browser when the worker allows it. */
 export async function checkAction(kind: "in" | "out", fd: FormData) {
   const u = await requireEmployee();
+  if (u.viewAs) redirect(`/me?err=${encodeURIComponent("You are only viewing this employee's portal; check-in is for the employee.")}`);
   const loc = { lat: Number(fd.get("lat")) || null, lng: Number(fd.get("lng")) || null };
   let text = "";
   try {
@@ -25,6 +26,7 @@ export async function checkAction(kind: "in" | "out", fd: FormData) {
 
 export async function declarationAction(fd: FormData) {
   const u = await requireEmployee();
+  if (u.viewAs) redirect(`/me/profile?err=${encodeURIComponent("You are only viewing this employee's portal; the employee fills in the declaration.")}`);
   try {
     await saveDeclaration(getDb(), u.tenantId, u.employeeId, {
       taxRegime: String(fd.get("taxRegime") ?? ""), declared80C: Number(fd.get("declared80C") ?? 0), otherDeclarations: Number(fd.get("otherDeclarations") ?? 0),

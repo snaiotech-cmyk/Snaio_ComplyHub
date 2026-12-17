@@ -6,7 +6,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { getDb } from "./db";
-import { auditLog, divisionSites, plans, sessions, sites, tenants, userSites, users } from "./db/schema";
+import { auditLog, divisions, divisionSites, employees, plans, sessions, sites, tenants, users, userSites } from "./db/schema";
 import { licenceState } from "./licence";
 import { effectiveFeatures, effectiveLimits, NO_LIMITS, SYSTEM_PLANS, type Limits } from "./plans";
 import { canManageMasters, effectiveSites, isCompanyAdmin, isScopedRole, roleAllowsPath, scopedBlock, type CompanyRole } from "./roles";
@@ -14,6 +14,8 @@ import { SITE_COOKIE } from "./site-context";
 import { listPackages, notInPlan, tenantPlanOf, toPlanDef } from "./services/plans";
 
 const COOKIE = "ch_session";
+/** "View as" choice of a Super Admin / Division Manager: div:<id>, site:<id> or emp:<id>. */
+export const VIEW_COOKIE = "ch_view";
 const SESSION_DAYS = 7;
 const MAX_FAILED = 5;
 const LOCK_MINUTES = 15;
@@ -41,6 +43,10 @@ export interface CurrentUser {
   currentSiteId: number | null;
   /** Sites every list, download and change on this request is limited to (null = all sites). */
   siteIds: number[] | null;
+  /** The role the person really has; `role` differs only while viewing as another level. */
+  realRole: Role;
+  /** "View as": the Super Admin looking at a division, a site or an employee; a Division Manager at one of their sites. */
+  viewAs: { kind: "division" | "site" | "employee"; id: number; label: string } | null;
 }
 
 export const hasFeature = (u: Pick<CurrentUser, "features">, feature: string) => u.features.includes(feature);
@@ -143,13 +149,38 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   if (!row || !row.u.active || row.t?.archivedAt) return null;
   const plan = row.p ? toPlanDef(row.p) : row.t ? SYSTEM_PLANS.find((p) => p.code === row.t!.planCode) ?? null : null;
   const tp = row.t ? tenantPlanOf(row.t) : null;
-  const role = row.u.role as Role;
+  const realRole = row.u.role as Role;
+  let role = realRole;
   let allowed: number[] | null = null;
   if (row.u.tenantId != null && role === "sitehr") {
     allowed = (await db.select({ s: userSites.siteId }).from(userSites).where(and(eq(userSites.tenantId, row.u.tenantId), eq(userSites.userId, row.u.id)))).map((r) => r.s);
   } else if (row.u.tenantId != null && role === "division") {
     allowed = row.u.divisionId == null ? [] : (await db.select({ s: divisionSites.siteId }).from(divisionSites)
       .where(and(eq(divisionSites.tenantId, row.u.tenantId), eq(divisionSites.divisionId, row.u.divisionId)))).map((r) => r.s);
+  }
+  // "view as": narrows what a Super Admin (or a Division Manager) sees, without signing in as anyone else
+  let viewAs: CurrentUser["viewAs"] = null;
+  let divisionId = row.u.divisionId ?? null;
+  let employeeId = row.u.employeeId ?? null;
+  const view = jar.get(VIEW_COOKIE)?.value ?? "";
+  const vm = /^(div|site|emp):(\d+)$/.exec(view);
+  if (vm && row.u.tenantId != null && (realRole === "owner" || realRole === "division")) {
+    const id = Number(vm[2]);
+    const tid = row.u.tenantId;
+    if (vm[1] === "div" && realRole === "owner") {
+      const [d] = await db.select({ id: divisions.id, name: divisions.name }).from(divisions).where(and(eq(divisions.tenantId, tid), eq(divisions.id, id)));
+      if (d) {
+        role = "division"; divisionId = d.id;
+        allowed = (await db.select({ s: divisionSites.siteId }).from(divisionSites).where(and(eq(divisionSites.tenantId, tid), eq(divisionSites.divisionId, d.id)))).map((r) => r.s);
+        viewAs = { kind: "division", id: d.id, label: d.name };
+      }
+    } else if (vm[1] === "site" && (allowed == null || allowed.includes(id))) {
+      const [s] = await db.select({ id: sites.id, name: sites.siteName, code: sites.siteCode }).from(sites).where(and(eq(sites.tenantId, tid), eq(sites.id, id)));
+      if (s) { role = "sitehr"; allowed = [s.id]; viewAs = { kind: "site", id: s.id, label: `${s.name} (${s.code})` }; }
+    } else if (vm[1] === "emp" && realRole === "owner") {
+      const [e] = await db.select({ id: employees.id, name: employees.name, code: employees.employeeCode }).from(employees).where(and(eq(employees.tenantId, tid), eq(employees.id, id)));
+      if (e) { role = "employee"; employeeId = e.id; viewAs = { kind: "employee", id: e.id, label: `${e.code} ${e.name}` }; }
+    }
   }
   const rawSite = Number(jar.get(SITE_COOKIE)?.value);
   let current = Number.isInteger(rawSite) && rawSite > 0 ? rawSite : null;
@@ -162,8 +193,10 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   }
   return {
     allowedSiteIds: allowed,
-    divisionId: row.u.divisionId ?? null,
-    employeeId: row.u.employeeId ?? null,
+    divisionId,
+    employeeId,
+    realRole,
+    viewAs,
     currentSiteId: current,
     siteIds: effectiveSites(allowed, current),
     planName: plan?.name ?? null,
