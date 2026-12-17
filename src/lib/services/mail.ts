@@ -158,7 +158,6 @@ export function mailProblem(c: { host: string; user: string; fromAddr: string })
   if (/yourdomain\.com$/.test(c.fromAddr)) return "The From address is still the example. Enter the address the emails come from.";
   const gmailUser = /@(gmail|googlemail)\.com$/i.test(c.user);
   if (gmailUser && h !== "smtp.gmail.com") return "For a Gmail address the mail server is smtp.gmail.com (port 465, SSL / TLS).";
-  if (h === "smtp.gmail.com" && gmailUser && c.fromAddr !== c.user.toLowerCase()) return `Gmail sends only from your own address: set the From address to ${c.user}.`;
   return null;
 }
 

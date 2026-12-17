@@ -41,7 +41,8 @@ describe("mail set-up mistakes", () => {
   });
   it("checks Gmail's server and From address, and the example From", () => {
     expect(mailProblem({ host: "smtp.office365.com", user: "a@gmail.com", fromAddr: "a@gmail.com" })).toMatch(/smtp\.gmail\.com/);
-    expect(mailProblem({ host: "smtp.gmail.com", user: "a@gmail.com", fromAddr: "no-reply@x.in" })).toMatch(/From address to a@gmail\.com/);
+    // a "Send mail as" alias verified in Gmail is allowed
+    expect(mailProblem({ host: "smtp.gmail.com", user: "a@gmail.com", fromAddr: "no-reply@x.in" })).toBeNull();
     expect(mailProblem({ host: "smtp.hostinger.com", user: "a@b.in", fromAddr: "no-reply@yourdomain.com" })).toMatch(/still the example/);
     expect(mailProblem({ host: "smtp.gmail.com", user: "a@gmail.com", fromAddr: "a@gmail.com" })).toBeNull();
   });

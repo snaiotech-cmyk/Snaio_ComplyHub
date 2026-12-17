@@ -50,7 +50,8 @@ export function MailForm({ providers, values, passSaved, product, action }: {
           <input type="password" name="pass" autoComplete="new-password" placeholder={passSaved ? "Saved. Leave blank to keep it" : prov === "gmail" ? "abcd efgh ijkl mnop" : "Mailbox password"} />
           {prov === "gmail" ? <div className="help">Not your Gmail password. Create one at <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">myaccount.google.com/apppasswords</a> (needs 2-Step Verification).</div> : null}
         </div>
-        <div className="field"><label>From address</label><input type="text" name="from" required value={v.from} onChange={set("from")} placeholder={`${product} <you@yourdomain.com>`} /></div>
+        <div className="field"><label>From address</label><input type="text" name="from" required value={v.from} onChange={set("from")} placeholder={`${product} <you@yourdomain.com>`} />
+          {prov === "gmail" ? <div className="help">The name before &lt;…&gt; is what people see. To send from another address (for example no-reply@yourcompany.com), first add it in Gmail: Settings &gt; Accounts &gt; Send mail as. Otherwise Gmail shows your Gmail address.</div> : null}</div>
         <div className="field"><label>Developer email (optional)</label><input type="text" name="developerEmail" value={v.developerEmail} onChange={set("developerEmail")} placeholder="support@yourdomain.com" />
           <div className="help">Bug reports, chats and renewals go here. Blank = every Super Admin.</div></div>
       </div>
