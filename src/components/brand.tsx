@@ -1,24 +1,19 @@
 /**
- * The ComplyHub mark: an open "C" ring (compliance) around a solid hub, flat colours, no gradients.
- * `tile` puts it on the dark navy square used for the favicon and small badges.
+ * The brand logo (public/brand/logo.png, transparent). `tile` sets it on a small white rounded square,
+ * used on dark backgrounds such as the side menu.
  */
-export function BrandMark({ size = 28, tile = false, ring = "currentColor" }: { size?: number; tile?: boolean; ring?: string }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" className="brand-mark">
-      {tile ? <rect width="32" height="32" rx="8" fill="#0b1020" /> : null}
-      <path d="M23.4 8.6A10.5 10.5 0 1 0 23.4 23.4" fill="none" stroke={tile ? "#2dd4bf" : ring} strokeWidth="4.2" strokeLinecap="round" />
-      <circle cx="16" cy="16" r="3.6" fill="#f59e0b" />
-      <circle cx="23.4" cy="8.6" r="2.1" fill={tile ? "#2dd4bf" : ring} />
-    </svg>
-  );
+export function BrandMark({ size = 28, tile = false }: { size?: number; tile?: boolean; ring?: string }) {
+  // eslint-disable-next-line @next/next/no-img-element
+  const img = <img src="/brand/logo.png" alt="" width={tile ? Math.round(size * 0.78) : size} height={tile ? Math.round(size * 0.78) : size} className="brand-img" />;
+  return tile ? <span className="brand-tile" style={{ width: size, height: size }}>{img}</span> : img;
 }
 
 /** Mark and name together. */
-export function Brand({ product, size = 28, className = "" }: { product: string; size?: number; className?: string }) {
+export function Brand({ product, size = 28, className = "", tile = false }: { product: string; size?: number; className?: string; tile?: boolean }) {
   const m = product.match(/^(.*?)(hub)$/i);
   return (
     <span className={`brand-lockup ${className}`}>
-      <BrandMark size={size} />
+      <BrandMark size={size} tile={tile} />
       <span className="wordmark">{m ? <><b>{m[1]}</b>{m[2]}</> : <b>{product}</b>}</span>
     </span>
   );

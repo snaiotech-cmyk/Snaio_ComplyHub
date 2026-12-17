@@ -11,7 +11,7 @@ export default async function PortalLayout({ children }: { children: React.React
     <div className="portal">
       <header className="portal-top no-print">
         <div>
-          <Brand product={PRODUCT} size={28} />
+          <Brand product={PRODUCT} size={32} tile />
           <div className="small" style={{ opacity: 0.9 }}>{u.name} · {u.tenantName}</div>
         </div>
         <nav className="small">

@@ -37,7 +37,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       <main className="main">
         <header className="topbar no-print">
           <div className="topbar-co">
-            <span className="topbar-logo mark"><BrandMark size={40} tile /></span>
+            <span className="topbar-logo mark"><BrandMark size={40} /></span>
             <div><div className="topbar-name">Super Admin</div><div className="topbar-site muted">Every company, plan and message</div></div>
           </div>
           <div className="topbar-user">

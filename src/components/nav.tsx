@@ -47,7 +47,7 @@ export function SideNav({ groups, product, company, licence, footer, coIcon }: {
       <button className="menu-toggle" onClick={() => setOpen(!open)} aria-label="Menu"><Icon name="list" size={20} /></button>
       <nav className={`side${open ? " open" : ""}`}>
         <div className="side-glow" aria-hidden="true" />
-        <div className="brand"><Brand product={product} size={30} /></div>
+        <div className="brand"><Brand product={product} size={34} tile /></div>
         <div className="side-co">
           {coIcon ?? <span className="side-co-avatar" style={{ background: swatch(company) }}>{(company || "?").slice(0, 1).toUpperCase()}</span>}
           <span className="side-co-text"><b>{company}</b><span>{licence}</span></span>

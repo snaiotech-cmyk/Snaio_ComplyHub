@@ -5,7 +5,7 @@ export const metadata: Metadata = {
   title: { default: process.env.PRODUCT_NAME || "ComplyHub", template: `%s | ${process.env.PRODUCT_NAME || "ComplyHub"}` },
   description: "Payroll, attendance and labour-law compliance for manpower vendors",
   manifest: "/manifest.webmanifest",
-  icons: { icon: "/icon.svg", apple: "/icon.svg" },
+  icons: { icon: [{ url: "/brand/favicon-64.png", type: "image/png" }], apple: "/apple-touch-icon.png" },
 };
 
 export const viewport: Viewport = { themeColor: "#0b1020", width: "device-width", initialScale: 1 };
