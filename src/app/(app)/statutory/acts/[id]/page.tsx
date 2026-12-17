@@ -5,7 +5,7 @@ import { Badge, Flash, one, PageHead, type SP } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { formResolver } from "@/lib/registers/load";
-import { canManageMasters } from "@/lib/roles";
+import { canManageActs } from "@/lib/roles";
 import { getAct } from "@/lib/services/statutory";
 import { removeActAction, saveActAction, saveDocAction } from "../../actions";
 
@@ -20,7 +20,7 @@ export default async function ActPage({ params, searchParams }: { params: Promis
   const r = await getAct(db, u.tenantId, Number(id));
   if (!r) notFound();
   const { act, docs } = r;
-  const manage = canManageMasters(u.role);
+  const manage = canManageActs(u.role);
   const forms = await formResolver(db, u.tenantId);
   const state = act.stateName === "Central" ? undefined : act.stateName;
   const shown = manage ? docs : docs.filter((d) => d.active);

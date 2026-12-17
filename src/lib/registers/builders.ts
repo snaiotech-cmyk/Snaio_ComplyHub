@@ -3,7 +3,7 @@
  * (per state), so each site block prints its own state's form and rules.
  */
 import { daysInMonth } from "../attendance";
-import { dmy, monthLabel } from "../format";
+import { dmy, monthLabel, rupeesInWords } from "../format";
 import { getDocDef } from "../docs";
 import { r0, r2 } from "../payroll/round";
 import type { Letterhead } from "../services/snapshot";
@@ -126,7 +126,7 @@ export function wageSlips(ctx: BuildCtx): DocModel {
         ],
         footer: ["Gross", r.pay.gross, "Total deductions", r.pay.totalDeductions],
       },
-      paragraphs: [`Net pay: Rs ${r.pay.netPay.toLocaleString("en-IN", { minimumFractionDigits: 2 })}${r.pay.componentBreakup ? `   (components: ${r.pay.componentBreakup})` : ""}`],
+      paragraphs: [`Net pay: Rs ${r.pay.netPay.toLocaleString("en-IN", { minimumFractionDigits: 2 })} (${rupeesInWords(r.pay.netPay)})${r.pay.componentBreakup ? `   (components: ${r.pay.componentBreakup})` : ""}`],
     };
   });
   return doc("wage-slips", ctx, sections, { orientation: "portrait" });

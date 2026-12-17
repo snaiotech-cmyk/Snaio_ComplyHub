@@ -4,18 +4,20 @@ import { notFound } from "next/navigation";
 import { Badge, Flash, one, PageHead, type SP } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { attendance, employees, periods, placements, sites } from "@/lib/db/schema";
+import { attendance, employees, payComponents, periods, placements, sites } from "@/lib/db/schema";
+import { IdPicker } from "@/components/id-picker";
 import { inr, monthLabel } from "@/lib/format";
 import { canApprove, isCompanyAdmin } from "@/lib/roles";
 import { PERIOD_FLOW } from "@/lib/services/monthly";
 import { duesSummary, payrollRows } from "@/lib/services/outputs";
-import { periodStatusAction, runPayrollAction } from "../actions";
+import { addComponentAction, periodStatusAction, runPayrollAction } from "../actions";
 
 export default async function PeriodPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SP }) {
   const { id } = await params;
   const sp = await searchParams;
   if (!/^\d+$/.test(id)) notFound();
   const u = await requireUser("payroll");
+  const comps = await getDb().select({ id: payComponents.id, code: payComponents.code, name: payComponents.name, type: payComponents.type }).from(payComponents).where(eq(payComponents.tenantId, u.tenantId)).orderBy(payComponents.type, payComponents.name);
   const db = getDb();
   const [row] = await db.select({ p: periods, s: sites }).from(periods).innerJoin(sites, eq(sites.id, periods.siteId))
     .where(and(eq(periods.tenantId, u.tenantId), eq(periods.id, Number(id))));
@@ -75,6 +77,18 @@ export default async function PeriodPage({ params, searchParams }: { params: Pro
             </form>
           ) : null}
           {p.reopenLog ? <pre className="small muted" style={{ whiteSpace: "pre-wrap" }}>{p.reopenLog}</pre> : null}
+          {["Attendance Validated", "Payroll Processed"].includes(p.status) ? (
+            <details style={{ marginTop: 12 }}><summary className="btn secondary small">+ Add an earning or deduction</summary>
+              <form action={addComponentAction.bind(null, p.id)} style={{ marginTop: 10 }}><div className="fields">
+                <div className="field"><label>Worker</label><IdPicker name="placementId" refKind="placements" required /></div>
+                <div className="field"><label>Component</label><select name="componentId" required defaultValue="">
+                  <option value="" disabled>Pick from the master</option>
+                  {comps.map((c) => <option key={c.id} value={c.id}>{c.type === "Deduction" ? "− " : "+ "}{c.name} ({c.code})</option>)}</select></div>
+                <div className="field"><label>Amount (Rs)</label><input type="number" min={0} step="0.01" name="amount" required /></div>
+                <div className="field"><label>Remarks</label><input type="text" name="remarks" /></div>
+              </div><div className="btnrow"><button className="btn small">Add</button><span className="small muted">New components are added on Masters › Pay components.</span></div></form>
+            </details>
+          ) : null}
         </div>
       ) : null}
       {pay.length ? (

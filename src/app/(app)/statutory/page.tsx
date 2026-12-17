@@ -4,7 +4,7 @@ import { KIND_SHORT, VerifiedBadge } from "@/components/statutory";
 import { Badge, Flash, Kpi, one, PageHead, type SP } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { canManageMasters, isCompanyAdmin } from "@/lib/roles";
+import { canManageActs, isCompanyAdmin } from "@/lib/roles";
 import { centralOffers, ensureCompanyActs, listActs, listGenerated, statutoryCounts } from "@/lib/services/statutory";
 import { chooseActAction } from "./actions";
 
@@ -19,7 +19,7 @@ export default async function Statutory({ searchParams }: { searchParams: SP }) 
     listActs(db, u.tenantId), statutoryCounts(db, u.tenantId, u.siteIds, u.id), centralOffers(db, u.tenantId),
     listGenerated(db, u.tenantId, { scopeSites: u.siteIds, userId: u.id, limit: 8 }),
   ]);
-  const manage = canManageMasters(u.role);
+  const manage = canManageActs(u.role);
   const owner = isCompanyAdmin(u.role);
   const states = [...new Set(list.map((x) => x.act.stateName))];
   return (

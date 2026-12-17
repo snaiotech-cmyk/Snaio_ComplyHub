@@ -8,7 +8,7 @@ import { getDocDef } from "@/lib/docs";
 import { monthLabel } from "@/lib/format";
 import { featuresForDoc } from "@/lib/plans";
 import { formResolver } from "@/lib/registers/load";
-import { canManageMasters } from "@/lib/roles";
+import { canManageActs } from "@/lib/roles";
 import { latestPeriods } from "@/lib/services/monthly";
 import { getActDoc, listGenerated } from "@/lib/services/statutory";
 import { FILE_KEYS } from "@/lib/statutory";
@@ -32,7 +32,7 @@ export default async function DocPage({ params, searchParams }: { params: Promis
   const r = await getActDoc(db, u.tenantId, Number(id));
   if (!r) notFound();
   const { d, a } = r;
-  const manage = canManageMasters(u.role);
+  const manage = canManageActs(u.role);
   const def = d.kind === "builtin" && d.builderKey ? getDocDef(d.builderKey) : undefined;
   const scope = d.kind === "template" || d.kind === "file" ? "period" : def?.scope;
   const key = d.kind === "builtin" ? d.builderKey! : d.kind === "template" ? d.code : d.kind === "file" ? `file-${d.fileKey}` : d.code;

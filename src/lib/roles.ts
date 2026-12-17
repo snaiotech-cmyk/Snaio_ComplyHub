@@ -68,6 +68,8 @@ export const roleAllowsResource = (role: string, key: string) =>
 
 /** Who may change masters, statutory rules, company profile and plan-level settings. */
 export const canManageMasters = (role: string) => isCompanyAdmin(role);
+/** Who may add, switch off or change acts and their documents (not a Site HR). */
+export const canManageActs = (role: string) => isCompanyAdmin(role) || role === "division";
 /** Who may approve and lock a month (reopening stays with the Super Admin). */
 export const canApprove = (role: string) => isCompanyAdmin(role) || role === "division";
 /** Who may approve a transfer between sites (a Division Manager only inside their own sites). */

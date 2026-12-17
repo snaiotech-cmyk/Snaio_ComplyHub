@@ -6,6 +6,8 @@ import { approvePayrollStep, submitPayroll, tellApprovers } from "@/lib/services
 import { getDb } from "@/lib/db";
 import { canApprove, isCompanyAdmin } from "@/lib/roles";
 import { assertPeriodInSites, importAttendance, openMonth, runPayroll, setPeriodStatus, UserError } from "@/lib/services/monthly";
+import { getResource } from "@/lib/resources";
+import { parseValues, refsForSubmit, saveRecord } from "@/lib/services/records";
 
 const back = (path: string, kind: "ok" | "err", msg: string) => redirect(`${path}?${kind}=${encodeURIComponent(msg)}`);
 const msg = (e: unknown) => (e instanceof UserError || e instanceof Error ? e.message : String(e));
@@ -96,4 +98,24 @@ export async function periodStatusAction(periodId: number, action: "submit" | "a
   }
   revalidatePath(path);
   back(path, "ok", text);
+}
+
+/** Adds an earning or a deduction (a component from the master) to one worker's pay for this month; run payroll again to include it. */
+export async function addComponentAction(periodId: number, fd: FormData) {
+  const u = await requireWriter("payroll");
+  const path = `/monthly/${periodId}`;
+  try {
+    const db = getDb();
+    await assertPeriodInSites(db, u.tenantId, periodId, u.siteIds);
+    const res = getResource("monthly-inputs")!;
+    const raw = { periodId: String(periodId), placementId: String(fd.get("placementId") ?? ""), componentId: String(fd.get("componentId") ?? ""), amount: String(fd.get("amount") ?? ""), remarks: String(fd.get("remarks") ?? "") };
+    const { values, errors } = parseValues(res, raw, await refsForSubmit(db, u.tenantId, res, raw, u.siteIds));
+    if (errors.length) throw new UserError(errors.join(" "));
+    const row = await saveRecord(db, u.tenantId, res, null, values, { siteIds: u.siteIds });
+    await audit(u, "create", "monthly-inputs", row.id as number);
+  } catch (e) {
+    back(path, "err", msg(e));
+  }
+  revalidatePath(path);
+  back(path, "ok", "Added. Run payroll again to include it.");
 }

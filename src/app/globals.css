@@ -672,3 +672,15 @@ ul.errors { margin: 6px 0 0 18px; padding: 0; }
 .approval-text { display: flex; flex-direction: column; gap: 2px; min-width: 240px; flex: 1; }
 .approval-text span { font-size: 13px; color: var(--ink-2); }
 .approval-text small { font-size: 11.5px; color: var(--muted); }
+
+/* wage slip: clean, professional layout (official form content unchanged) */
+.doc .slip { border: 1px solid #cbd5e1; border-radius: 10px; padding: 0; overflow: hidden; margin-bottom: 22px; }
+.doc .slip > div:first-child, .doc .slip > .lh { background: #f8fafc; border-bottom: 1px solid #cbd5e1; padding: 10px 14px; margin: 0; }
+.doc .slip .formno { background: #0b1020; color: #fff; padding: 6px 14px; text-align: left; font-size: 12px; letter-spacing: 0.04em; }
+.doc .slip .subtitle { text-align: left; padding: 4px 14px 0; color: #475569; }
+.doc .slip .meta { padding: 8px 14px; grid-template-columns: 1fr 1fr; gap: 4px 24px; }
+.doc .slip table { margin: 0 14px 10px; width: calc(100% - 28px); }
+.doc .slip th { background: #eef2ff; }
+.doc .slip tfoot td { background: #f1f5f9; }
+.doc .slip p { margin: 0 14px 12px; padding: 10px 12px; border-radius: 8px; background: #ecfdf5; border: 1px solid #bbf0d4; font-size: 13px; font-weight: 700; color: #065f46; }
+@media print { .doc .slip { border-radius: 0; } }

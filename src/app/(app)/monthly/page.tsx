@@ -40,7 +40,7 @@ export default async function MonthlyPage({ searchParams }: { searchParams: SP }
         <div className="grid g2">
           <div className="card">
             <h3>1. Open a month</h3>
-            <p className="small muted">{u.siteIds ? "Creates the month for your site(s)." : "Creates the month for every active site."}</p>
+            <p className="small muted">{u.siteIds ? "Creates the month for your site(s)." : "Creates the month for every active site."} Earlier months work the same way: open a past month to run its payroll and keep its records (for example a client who joined mid-year).</p>
             <form action={openMonthAction} className="btnrow">
               <input type="month" name="month" defaultValue={thisMonth} style={{ maxWidth: 200 }} required />
               <button className="btn">Open month</button>
