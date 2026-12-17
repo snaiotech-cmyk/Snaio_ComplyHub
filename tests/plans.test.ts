@@ -9,16 +9,18 @@ const plan = (code: string) => SYSTEM_PLANS.find((p) => p.code === code)!;
 const none = { featuresOn: [], featuresOff: [] };
 
 describe("plan catalogue", () => {
-  it("has the four built-in plans, each valid, each containing the one below", () => {
+  it("has the four built-in plans, each valid, each containing the one below (Standard's figures upload aside)", () => {
     expect(SYSTEM_PLANS.map((p) => p.code)).toEqual(["basic", "standard", "professional", "enterprise"]);
     for (const p of SYSTEM_PLANS) expect(validatePlan(p)).toEqual([]);
-    for (let i = 1; i < SYSTEM_PLANS.length; i++) for (const f of SYSTEM_PLANS[i - 1].features) expect(SYSTEM_PLANS[i].features).toContain(f);
+    // Professional runs the payroll itself, so it does not need Standard's upload of payroll figures
+    for (let i = 1; i < SYSTEM_PLANS.length; i++) for (const f of SYSTEM_PLANS[i - 1].features) if (f !== "payroll-import") expect(SYSTEM_PLANS[i].features).toContain(f);
     expect(new Set(FEATURES.map((f) => f.key)).size).toBe(FEATURES.length);
   });
 
-  it("Basic is PDFs from Quick Generate only; Standard stores data and runs payroll", () => {
-    expect(plan("basic").features.sort()).toEqual(["pdf", "quick"]);
-    for (const f of ["excel", "masters", "payroll", "registers", "returns", "clm", "statutory-files", "joining"]) expect(plan("standard").features).toContain(f);
+  it("Basic is documents from Quick Generate; Standard keeps the employee master and uploads payroll figures", () => {
+    expect([...plan("basic").features].sort()).toEqual(["excel", "pdf", "quick"]);
+    for (const f of ["excel", "masters", "payroll-import", "registers", "returns", "clm", "statutory-files"]) expect(plan("standard").features).toContain(f);
+    for (const f of ["payroll", "joining", "exits"]) expect(plan("standard").features).not.toContain(f);
     expect(plan("professional").features).toContain("site-access");
     expect(plan("enterprise").features).toContain("employee-portal");
     for (const p of SYSTEM_PLANS) expect(p.priceUnit).toBe("licence");
@@ -27,7 +29,7 @@ describe("plan catalogue", () => {
 
 describe("what a company can use", () => {
   it("plan features plus switched on minus switched off", () => {
-    expect(effectiveFeatures(plan("basic"), none)).toEqual(["quick", "pdf"]);
+    expect(effectiveFeatures(plan("basic"), none)).toEqual(["quick", "pdf", "excel"]);
     const f = effectiveFeatures(plan("professional"), { featuresOn: ["employee-portal"], featuresOff: ["shifts", "whatsapp"] });
     expect(f).toContain("employee-portal");
     expect(f).not.toContain("shifts");
@@ -35,21 +37,21 @@ describe("what a company can use", () => {
     expect(effectiveFeatures(null, { featuresOn: ["quick"], featuresOff: [] })).toEqual(["quick"]);
   });
 
-  it("limits per licence: Standard 1 Super Admin and 3 sites, Professional 3 sites and 3 Site HRs, Enterprise 10/10/3/50", () => {
-    expect(effectiveLimits(plan("standard"), { quantity: 1, limitsOverride: {} })).toEqual({ users: 1, siteHrs: 0, divisionManagers: 0, sites: 3, employees: null });
+  it("limits per licence: Standard 1 Super Admin and 1 site, Professional 3 sites and 3 Site HRs, Enterprise 10/10/3/50", () => {
+    expect(effectiveLimits(plan("standard"), { quantity: 1, limitsOverride: {} })).toEqual({ users: 1, siteHrs: 0, divisionManagers: 0, sites: 1, employees: null });
     expect(effectiveLimits(plan("professional"), { quantity: 1, limitsOverride: {} })).toEqual({ users: 1, siteHrs: 3, divisionManagers: 0, sites: 3, employees: null });
     expect(effectiveLimits(plan("enterprise"), { quantity: 1, limitsOverride: {} })).toEqual({ users: 1, siteHrs: 10, divisionManagers: 3, sites: 10, employees: 50 });
   });
 
   it("more licences multiply the limits; add-ons and packages add to them; overrides win", () => {
-    expect(effectiveLimits(plan("standard"), { quantity: 2, limitsOverride: {} }).sites).toBe(6);
+    expect(effectiveLimits(plan("standard"), { quantity: 2, limitsOverride: {} }).sites).toBe(2);
     const pkg = { ...SYSTEM_PACKAGES[0] };
     const l = effectiveLimits(plan("enterprise"), { quantity: 1, limitsOverride: {}, addons: { sites: 2, employees: 30, siteHrs: 1 }, packages: [{ code: pkg.code, count: 2 }] }, [pkg]);
     expect(l).toEqual({ users: 1, siteHrs: 11, divisionManagers: 3, sites: 10 + 2 + 10, employees: 50 + 30 + 100 });
     // no limit stays no limit
     expect(effectiveLimits(plan("professional"), { quantity: 1, limitsOverride: {}, addons: { employees: 10 } }).employees).toBeNull();
     const o = effectiveLimits(plan("standard"), { quantity: 1, limitsOverride: { users: null, employees: 40 } });
-    expect(o).toMatchObject({ users: null, sites: 3, employees: 40 });
+    expect(o).toMatchObject({ users: null, sites: 1, employees: 40 });
     expect(limitForRole("sitehr")).toBe("siteHrs");
     expect(limitForRole("division")).toBe("divisionManagers");
     expect(limitForRole("hr")).toBe("users");

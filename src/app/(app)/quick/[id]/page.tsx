@@ -78,7 +78,7 @@ export default async function QuickBatch({ params, searchParams }: { params: Pro
               {QUICK_DOCS.map((k) => (
                 <tr key={k}>
                   <td><Link href={`/quick/${b.id}/print/${k}`}>{getDocDef(k)?.name ?? k}</Link><div className="small muted">{getDocDef(k)?.act}</div></td>
-                  <td className="nowrap small"><a href={`/api/quick/${b.id}/${k}?format=pdf`}>PDF</a>{hasFeature(u, "excel") ? <> · <a href={`/api/quick/${b.id}/${k}?format=xlsx`}>Excel</a></> : null}</td>
+                  <td className="nowrap small"><Link href={`/quick/${b.id}/print/${k}`}>View</Link> · <a href={`/api/quick/${b.id}/${k}?format=pdf`}>PDF</a>{hasFeature(u, "excel") ? <> · <a href={`/api/quick/${b.id}/${k}?format=xlsx`}>Excel</a></> : null}</td>
                 </tr>
               ))}
             </tbody></table>

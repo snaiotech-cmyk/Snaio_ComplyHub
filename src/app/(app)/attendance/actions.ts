@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { audit, hasFeature, requireWriter } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import { importRange } from "@/lib/services/attendance-range";
 import { saveDay } from "@/lib/services/daily";
 
 const back = (q: string, kind: "ok" | "err", msg: string) => redirect(`/attendance?${q}&${kind}=${encodeURIComponent(msg)}`);
@@ -32,4 +33,30 @@ export async function saveDayAction(fd: FormData) {
   }
   revalidatePath("/attendance");
   back(q, "ok", text);
+}
+
+/** Uploads the filled attendance sheet of a period (day, week, half-month or month) for one site. */
+export async function uploadRangeAction(fd: FormData) {
+  const u = await requireWriter("daily-attendance");
+  const siteId = Number(fd.get("site"));
+  const q = `site=${siteId}`;
+  const file = fd.get("file");
+  let kind: "ok" | "err" = "err";
+  let text = "Choose the filled attendance sheet.";
+  if (file instanceof File && file.size > 0) {
+    try {
+      const r = await importRange(getDb(), u.tenantId, u.id, siteId, file.name, new Uint8Array(await file.arrayBuffer()), u.allowedSiteIds);
+      if (r.errors.length) {
+        text = `Nothing was saved. Fix these and upload again:\n${r.errors.slice(0, 12).join("\n")}${r.errors.length > 12 ? `\n…and ${r.errors.length - 12} more` : ""}`;
+      } else {
+        await audit(u, "attendance-upload", "sites", siteId, `${r.days} days, ${r.saved} marks`);
+        kind = "ok";
+        text = `Saved ${r.saved} marks over ${r.days} day(s).`;
+      }
+    } catch (e) {
+      text = e instanceof Error ? e.message : String(e);
+    }
+  }
+  revalidatePath("/attendance");
+  back(q, kind, text);
 }

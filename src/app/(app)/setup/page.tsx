@@ -30,7 +30,7 @@ async function finishSetup() {
 
 export default async function SetupWizard({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
-  const u = await requireUser("masters");
+  const u = await requireUser("payroll");
   const { steps, progress, completedAt } = await setupState(getDb(), u.tenantId);
   const canWrite = u.licence.canWrite;
   const current = progress.next;

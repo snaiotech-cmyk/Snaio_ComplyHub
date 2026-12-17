@@ -120,7 +120,21 @@ Your logo (Settings > Company profile) prints on every register, return, wage sl
 
 *Settings > Licence* shows your plan, the free month end, the licence end, your licences, add-ons and packages, the price line by line, the limits (how many admin logins, Site HR logins, Division Managers, sites and employees you use and are allowed) and which features your plan has. Pages outside your plan are not in the menu; if you open one, this page tells you which feature is missing.
 
-Need more? Buy another licence of your plan (every limit doubles), add-ons one at a time (a login, a site, or employees in bands of 10), or a package of add-ons at a discount. Standard has no add-ons: buy another Standard licence or move to Professional. Contact us to add them.
+What each plan does:
+
+- **Basic**: upload one sheet (Quick Generate) and view or download every document as PDF or Excel.
+- **Standard** (one site): keep your employee master; each month download the *Payroll upload* sheet (your employees
+  are filled in), enter the figures from your own payroll (paid days, earnings, deductions, net pay) and upload it.
+  ComplyHub calculates nothing; it makes every register, return and file from your figures under Statutory.
+- **Professional**: every HR, payroll and statutory module, run by your Site HRs. Attendance: mark each day, or on
+  *Attendance › Upload attendance for a period* pick one day, a week, half a month or the whole month, download the
+  sheet (one column per day), fill the codes and upload it.
+- **Enterprise**: Professional plus the employee portal (check-in and check-out, leave requests, payslips) and
+  Division Managers.
+
+Every document can be viewed and downloaded as PDF or Excel. *Sites › Add a site* shows how many sites your plan allows.
+
+Need more? Buy another licence of your plan (every limit doubles), add-ons one at a time (a login, a site, or employees in bands of 10), or a package of add-ons at a discount. Standard has one site and no add-ons: move to Professional for more sites. Contact us to add them.
 
 ## Dashboards
 

@@ -4,7 +4,8 @@ import { Flash, one, PageHead, type SP } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { clients, placements, sites } from "@/lib/db/schema";
-import { canColourSites } from "@/lib/roles";
+import { canColourSites, roleAllowsResource } from "@/lib/roles";
+import { tenantAccess, usage } from "@/lib/services/plans";
 import { SITE_COLOR_NAMES, siteColor } from "@/lib/site-colors";
 import { enterSiteAction, leaveSiteAction, siteColourAction } from "./actions";
 
@@ -25,11 +26,20 @@ export default async function SitesPage({ searchParams }: { searchParams: SP }) 
     .where(and(eq(sites.tenantId, u.tenantId), mine ? inArray(sites.id, mine) : undefined))
     .orderBy(asc(sites.status), asc(sites.siteCode));
   const colour = canColourSites(u.role) && u.licence.canWrite;
+  // add a site from here (Super Admin; a Division Manager's new site waits for approval) while the plan allows more
+  const canAdd = u.licence.canWrite && roleAllowsResource(u.role, "sites") && u.role !== "sitehr";
+  const [access, used] = await Promise.all([tenantAccess(db, u.tenantId), usage(db, u.tenantId)]);
+  const max = access.limits.sites ?? null;
+  const full = max != null && used.sites >= max;
 
   return (
     <>
       <PageHead title={mine ? "Your sites" : "Choose a site"} sub="Open a site to see only that site's employees, attendance, payroll and documents. The overall view shows every site together."
-        actions={u.currentSiteId && (!mine || mine.length > 1) ? <form action={leaveSiteAction}><button className="btn secondary">Overall view ({mine ? "your sites" : "all sites"})</button></form> : null} />
+        actions={<>
+          {canAdd ? (full ? <span className="small muted">{used.sites} of {max} sites used: your plan is full</span>
+            : <><span className="small muted">{used.sites}{max != null ? ` of ${max}` : ""} sites</span> <Link className="btn" href="/r/sites/new">Add a site</Link></>) : null}
+          {u.currentSiteId && (!mine || mine.length > 1) ? <form action={leaveSiteAction}><button className="btn secondary">Overall view ({mine ? "your sites" : "all sites"})</button></form> : null}
+        </>} />
       <Flash ok={one(sp.ok)} err={one(sp.err)} />
       {!rows.length ? <div className="alert info">{mine ? "No site is assigned to you yet." : <>No sites yet. <Link href="/r/sites/new">Add a site</Link>.</>}</div> : null}
       <div className="site-grid">

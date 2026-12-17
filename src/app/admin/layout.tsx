@@ -28,6 +28,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     { title: "System", icon: "settings", items: [
       { href: "/admin/email", label: "Email settings", icon: "mail" }, { href: "/admin/outbox", label: "Email outbox", icon: "inbox" },
       { href: "/admin/activity", label: "Activity", icon: "activity" }, { href: "/admin/account", label: "My account", icon: "user" },
+      { href: "/admin/cleanup", label: "Delete test data", icon: "trash" },
     ] },
   ];
   return (

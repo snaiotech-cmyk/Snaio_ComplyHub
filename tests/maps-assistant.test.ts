@@ -53,8 +53,9 @@ describe("assistant and approvals follow the plan", () => {
     const plan = (c: string) => SYSTEM_PLANS.find((p) => p.code === c)!.features;
     expect(plan("basic")).not.toContain("assistant");
     for (const c of ["standard", "professional", "enterprise"]) expect(plan(c), c).toContain("assistant");
-    expect(featureForPath("/approvals")).toBe("masters");
-    expect(plan("basic")).not.toContain("masters");
+    expect(featureForPath("/approvals")).toBe("payroll");
+    expect(plan("basic")).not.toContain("payroll");
+    expect(plan("standard")).not.toContain("payroll");
     expect(featureForPath("/statutory")).toBeNull(); // statutory on every plan
   });
 

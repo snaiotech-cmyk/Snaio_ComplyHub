@@ -151,7 +151,7 @@ export async function logQuick(db: DB, u: { id: number; name: string; tenantId: 
   if (!b) return;
   const months = batchSummary(await batchRegRows(db, u.tenantId, batchId)).flatMap((s) => s.months);
   const { logGenerated } = await import("./statutory");
-  await logGenerated(db, u, { docKey, title, format, periodIds: [], months: [...new Set(months)].sort(), query: {}, label: `Quick Generate · ${b.name}` });
+  await logGenerated(db, u, { docKey, title, format, periodIds: [], months: [...new Set(months)].sort(), query: { batch: String(batchId) }, label: `Quick Generate · ${b.name}` });
 }
 
 /** Builds a register from a batch. Year returns use the months in the batch. */

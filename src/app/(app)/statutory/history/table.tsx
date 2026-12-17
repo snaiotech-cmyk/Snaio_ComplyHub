@@ -6,6 +6,13 @@ const FORMAT_LABEL: Record<string, string> = { view: "viewed / printed", pdf: "P
 
 /** Links that make the same document again from today's data (approved months keep their frozen details). */
 function again(r: Row) {
+  // Quick Generate: made again from the same uploaded batch
+  const batch = /^batch=(\d+)$/.exec(r.query)?.[1];
+  if (batch) return r.docKey === "pack"
+    ? [[`/api/quick/${batch}/pack?format=pdf`, "PDFs"], [`/api/quick/${batch}/pack?format=xlsx`, "Excel"]]
+    : [[`/quick/${batch}/print/${r.docKey}`, "View"], [`/api/quick/${batch}/${r.docKey}?format=pdf`, "PDF"], [`/api/quick/${batch}/${r.docKey}?format=xlsx`, "Excel"]];
+  // nothing kept to make it from (older Quick Generate entries)
+  if (!r.query) return [];
   if (r.docKey.startsWith("file-")) return [[`/api/files/${r.docKey.slice(5)}?${r.query}`, "Download again"]];
   if (r.docKey === "pack") return [[`/api/docs/pack?${r.query}&format=pdf`, "PDFs"], [`/api/docs/pack?${r.query}&format=xlsx`, "Excel"]];
   return [[`/reports/print/${r.docKey}?${r.query}`, "View"], [`/api/docs/${r.docKey}?${r.query}&format=pdf`, "PDF"], [`/api/docs/${r.docKey}?${r.query}&format=xlsx`, "Excel"]];
@@ -23,7 +30,7 @@ export function HistoryTable({ rows }: { rows: Row[] }) {
           <td className="small">{r.label}</td>
           <td><Badge tone="grey">{FORMAT_LABEL[r.format] ?? r.format}</Badge></td>
           <td className="small">{r.userName}</td>
-          <td className="nowrap small">{again(r).map(([href, l], i) => <span key={href}>{i ? " · " : ""}<a href={href}>{l}</a></span>)}</td>
+          <td className="nowrap small">{again(r).length ? again(r).map(([href, l], i) => <span key={href}>{i ? " · " : ""}<a href={href}>{l}</a></span>) : <span className="muted">—</span>}</td>
         </tr>
       ))}</tbody>
     </table></div>

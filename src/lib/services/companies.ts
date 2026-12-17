@@ -4,7 +4,8 @@
  */
 import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import type { DB } from "../db";
-import { sessions, tenants, users } from "../db/schema";
+import { auditLog, emailOutbox, sessions, tenants, users } from "../db/schema";
+import { PLATFORM_STATUS } from "./central";
 import { UserError } from "./monthly";
 
 export interface CompanyEdit { name: string; contactEmail: string; contactPhone: string; status: string; trialEndsAt: string | null; validTill: string | null; notes: string }
@@ -57,4 +58,26 @@ export async function deleteCompanyForever(db: DB, id: number, typedName: string
   if (typedName.trim().toLowerCase() !== t.name.trim().toLowerCase()) throw new UserError("Type the company name exactly to delete it for ever.");
   await db.delete(tenants).where(eq(tenants.id, id));
   return t.name;
+}
+
+/**
+ * Developer Admin, before go-live: deletes whole companies with all their data (employees, sites, payroll,
+ * documents, files, logins, chats, bugs, history). The central masters, plans and the Developer Admin login stay.
+ * Every company table hangs off the company with "on delete cascade", so one delete per company removes it all.
+ */
+export async function deleteCompanies(db: DB, ids: number[]) {
+  const list = ids.filter((n) => Number.isInteger(n) && n > 0);
+  if (!list.length) throw new UserError("Tick the companies to delete.");
+  return db.transaction(async (tx) => {
+    const t = tx as unknown as DB;
+    const found = await t.select({ id: tenants.id, name: tenants.name, status: tenants.status }).from(tenants).where(inArray(tenants.id, list));
+    if (found.some((f) => f.status === PLATFORM_STATUS)) throw new UserError("The central masters cannot be deleted.");
+    const real = found.map((f) => f.id);
+    if (!real.length) throw new UserError("Those companies no longer exist.");
+    // rows that keep the company id without a cascading link
+    await t.delete(auditLog).where(inArray(auditLog.tenantId, real));
+    await t.delete(emailOutbox).where(inArray(emailOutbox.tenantId, real));
+    await t.delete(tenants).where(inArray(tenants.id, real));
+    return found.map((f) => f.name);
+  });
 }

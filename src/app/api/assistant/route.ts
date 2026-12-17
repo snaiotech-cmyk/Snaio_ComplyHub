@@ -35,7 +35,7 @@ export async function POST(req: Request) {
     const cur = await currentMonth(db, who);
     const p = await monthProgress(db, who, cur.year, cur.month);
     ctx.progress = { label: p.label, done: p.done, total: p.total, pct: p.pct, overdue: p.overdue, next: p.next ? { label: p.next.title, href: p.next.href } : null };
-    if (u.features.includes("masters")) ctx.approvals = await approvalCount(db, { id: u.id, tenantId: u.tenantId, role: u.role, siteIds: u.siteIds, features: u.features });
+    if (u.features.includes("payroll")) ctx.approvals = await approvalCount(db, { id: u.id, tenantId: u.tenantId, role: u.role, siteIds: u.siteIds, features: u.features });
   }
   const r = answer(String(body.q ?? ""), ctx);
   return Response.json(r);

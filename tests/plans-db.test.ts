@@ -47,7 +47,7 @@ d("plans on Postgres", () => {
     expect(a.tenant.status).toBe("trial");
     expect(a.price.amount).toBe(15000);
     const t2 = await company("Basic Co", "basic");
-    expect((await tenantAccess(db, t2)).features).toEqual(["quick", "pdf"]);
+    expect((await tenantAccess(db, t2)).features).toEqual(["quick", "pdf", "excel"]);
     await expect(assertFeature(db, t2, "payroll")).rejects.toThrow(/not included in your Basic plan/);
     await assertFeature(db, t2, "quick");
   });

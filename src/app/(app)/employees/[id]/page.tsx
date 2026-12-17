@@ -176,6 +176,11 @@ export default async function EmployeeRecord({ params, searchParams }: { params:
               <div className="btnrow"><Link className="btn secondary small" href={`/joining/${r.joining.id}`}>Open the joining file (letters and forms)</Link></div>
             </>
           ) : <p className="small muted">No joining file for this employee.</p>}
+          <h3 style={{ marginTop: 14 }}>Documents for this employee</h3>
+          <table className="data"><tbody>
+            <tr><td>Employment card <span className="small muted">Form XIV</span></td>
+              <td className="nowrap small"><Link href={`/reports/print/employment-card?employee=${e.id}`}>View</Link> · <a href={`/api/docs/employment-card?employee=${e.id}&format=pdf`}>PDF</a> · <a href={`/api/docs/employment-card?employee=${e.id}&format=xlsx`}>Excel</a></td></tr>
+          </tbody></table>
         </div>
       ) : null}
     </>

@@ -8,9 +8,9 @@ without changing its plan. Changes apply at the company's next page; no deploy i
 
 | Plan | Super Admin logins | Site HR logins | Division Managers | Sites | Employees | Features |
 | --- | --- | --- | --- | --- | --- | --- |
-| Basic | 1 | 0 | 0 | no limit | no limit | Statutory setup and archive, Quick Generate, PDF (no approvals, no assistant) |
-| Standard | 1 | 0 | 0 | 3 | no limit | Basic + Excel, registers, returns, CLM file, masters, monthly template upload and payroll, statutory files (bank, ECR, ESI), joining, exits, activity log, assistant |
-| Professional | 1 | 3 | 0 | 3 | no limit | Standard + Site HR logins for their own sites, daily attendance with one-button month run; coming soon: shifts, approvals, biometric import, report builder, WhatsApp |
+| Basic | 1 | 0 | 0 | no limit | no limit | Upload one sheet, download every document (View, PDF, Excel); statutory setup and archive. Nothing else kept; no approvals, no assistant |
+| Standard | 1 | 0 | 0 | 1 | no limit | One site: the employee master, the month's **payroll figures uploaded** from the company's own payroll (no payroll run in ComplyHub), every register, return and file, statutory flow, assistant. No HR modules, placements, leave, attendance or approvals |
+| Professional | 1 | 3 | 0 | 3 | no limit | Every HR, payroll and statutory module, run by the Site HRs: bulk imports, attendance uploads by day, week, half-month or month (or daily marking), payroll, approvals, custom reports |
 | Enterprise | 1 | 10 | 3 | 10 | 50 | Professional + divisions with Division Managers, employee portal, mobile check-in / check-out; coming soon: auditor portal, single sign-on, API |
 
 - *Super Admin logins* are the company's Super Admins. Site HR and Division Manager logins have their own limits; employee portal logins count against employees.

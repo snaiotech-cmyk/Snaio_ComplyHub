@@ -24,6 +24,7 @@ export const FEATURES: Feature[] = [
   // Payroll
   { key: "masters", label: "Employee database and masters (clients, sites, wages, rules)", group: "Payroll", status: "live" },
   { key: "payroll", label: "Monthly run: attendance upload, payroll, approve, lock, guide map", group: "Payroll", status: "live" },
+  { key: "payroll-import", label: "Monthly payroll figures upload (payroll run outside ComplyHub; documents made from the figures)", group: "Payroll", status: "live" },
   { key: "statutory-files", label: "Bank file, PF ECR and ESI file", group: "Payroll", status: "live" },
   { key: "joining", label: "Joining workflow with document checklist", group: "Payroll", status: "live" },
   { key: "exits", label: "Exits, full and final, salary revision", group: "Payroll", status: "live" },
@@ -103,9 +104,13 @@ export interface PlanDef {
   addonPrices?: AddonPrices;
 }
 
-const BASIC = ["quick", "pdf"];
-const STANDARD = [...BASIC, "excel", "registers", "returns", "clm", "masters", "payroll", "statutory-files", "joining", "exits", "audit-log", "assistant"];
-const PROFESSIONAL = [...STANDARD, "site-access", "daily-attendance", "shifts", "approvals", "biometric", "report-builder", "whatsapp"];
+/** Basic: upload one sheet, download every document (PDF and Excel). Nothing else is kept. */
+const BASIC = ["quick", "pdf", "excel"];
+/** Standard: one site, the employee master, and the month's payroll figures uploaded (payroll is run elsewhere). */
+const STANDARD = [...BASIC, "registers", "returns", "clm", "masters", "payroll-import", "statutory-files", "audit-log", "assistant"];
+/** Professional: every HR, payroll and statutory module, run by the Site HRs (bulk imports, attendance uploads). */
+const PROFESSIONAL = [...BASIC, "registers", "returns", "clm", "masters", "payroll", "statutory-files", "joining", "exits", "audit-log", "assistant",
+  "site-access", "daily-attendance", "shifts", "approvals", "biometric", "report-builder", "whatsapp"];
 const ENTERPRISE = [...PROFESSIONAL, "divisions", "employee-portal", "mobile-checkin", "auditor-portal", "sso", "api"];
 const one = [{ from: 1, to: null, monthly: 0, yearly: 0 }];
 const zero = { monthly: 0, yearly: 0 };
@@ -115,11 +120,11 @@ const zero = { monthly: 0, yearly: 0 };
  * Prices are 0 until the Developer Admin sets them on the Plans screen.
  */
 export const SYSTEM_PLANS: PlanDef[] = [
-  { code: "basic", name: "Basic", description: "Compliance documents as PDF from one uploaded sheet. Nothing is stored.", features: BASIC,
+  { code: "basic", name: "Basic", description: "Upload one sheet and download every compliance document as PDF or Excel. Nothing else is kept.", features: BASIC,
     limits: { users: 1, siteHrs: 0, divisionManagers: 0 }, priceUnit: "licence", priceBands: one, addonPrices: {} },
-  { code: "standard", name: "Standard", description: "One Super Admin login, up to 3 sites: employee master, monthly template upload, payroll, statutory files and every compliance document.", features: STANDARD,
-    limits: { users: 1, siteHrs: 0, divisionManagers: 0, sites: 3 }, priceUnit: "licence", priceBands: one, addonPrices: {} },
-  { code: "professional", name: "Professional", description: "Standard plus up to 3 sites, each with its own Site HR login who manages that site's employees and daily data; one button runs the month.", features: PROFESSIONAL,
+  { code: "standard", name: "Standard", description: "One Super Admin login and one site: the employee master, the month's payroll figures uploaded from your own payroll, and every compliance document.", features: STANDARD,
+    limits: { users: 1, siteHrs: 0, divisionManagers: 0, sites: 1 }, priceUnit: "licence", priceBands: one, addonPrices: {} },
+  { code: "professional", name: "Professional", description: "Every HR, payroll and statutory module for up to 3 sites, each run by its own Site HR: bulk imports, attendance uploads by day, week or month, payroll and documents.", features: PROFESSIONAL,
     limits: { users: 1, siteHrs: 3, divisionManagers: 0, sites: 3 }, priceUnit: "licence", priceBands: one, addonPrices: { users: zero, siteHrs: zero, sites: zero } },
   { code: "enterprise", name: "Enterprise", description: "1 Super Admin, 3 Division Managers, 10 Site HRs and 10 sites, with up to 50 employees on their own portal and check-in.", features: ENTERPRISE,
     limits: { users: 1, siteHrs: 10, divisionManagers: 3, sites: 10, employees: 50 }, priceUnit: "licence", priceBands: one,
@@ -310,22 +315,28 @@ export function validatePlan(p: PlanDef): string[] {
 /** Which feature a screen needs. null = always available (dashboard, settings, licence, bugs). */
 export function featureForPath(path: string): string | null {
   const p = path.split("?")[0];
+  // generic masters: the payroll-only ones need the payroll feature
+  const res = /^\/r\/([a-z-]+)/.exec(p);
+  if (res) return featureForResource(res[1]);
+  // Standard uploads the month's payroll figures
+  if (/^\/payroll-upload(\/|$)/.test(p)) return "payroll-import";
   const rules: [RegExp, string][] = [
     [/^\/quick(\/|$)/, "quick"],
     [/^\/(monthly|guide|compliance)(\/|$)/, "payroll"],
-    [/^\/r\/(monthly-inputs|advances)(\/|$)/, "payroll"],
     [/^\/(joining|hr)(\/|$)/, "joining"],
     [/^\/reports\/builder(\/|$)/, "report-builder"],
     [/^\/leave(\/|$)/, "payroll"],
-    // approvals need stored data (not on Basic)
-    [/^\/approvals(\/|$)/, "masters"],
+    // approvals come with the payroll modules (not on Basic or Standard)
+    [/^\/approvals(\/|$)/, "payroll"],
     [/^\/employees(\/|$)/, "masters"],
     [/^\/(exits|revisions)(\/|$)/, "exits"],
     [/^\/reports(\/|$)/, "registers"],
     [/^\/settings\/audit(\/|$)/, "audit-log"],
     [/^\/settings\/divisions(\/|$)/, "divisions"],
     // /settings/licence, /settings/account, /settings/users: always open
-    [/^\/(setup|data-health|r|sites)(\/|$)/, "masters"],
+    // the setup wizard and data health check the payroll masters (not on Standard)
+    [/^\/(setup|data-health)(\/|$)/, "payroll"],
+    [/^\/(r|sites)(\/|$)/, "masters"],
     [/^\/(attendance|run-month|documents)(\/|$)/, "payroll"],
     [/^\/transfers(\/|$)/, "exits"],
   ];
@@ -333,7 +344,10 @@ export function featureForPath(path: string): string | null {
 }
 
 /** Feature a generic resource screen (/r/<key>) needs. */
-export const featureForResource = (key: string) => (key === "monthly-inputs" || key === "advances" ? "payroll" : "masters");
+/** Masters used only when ComplyHub runs the payroll (not on Standard, which uploads the figures). */
+const PAYROLL_RESOURCES = new Set(["monthly-inputs", "advances", "placements", "minimum-wages", "pay-components", "salary-templates", "template-components",
+  "leave-policies", "leave-balances", "departments", "leave-types", "pt-slabs", "statutory", "tds-settings", "tds-slabs"]);
+export const featureForResource = (key: string) => (PAYROLL_RESOURCES.has(key) ? "payroll" : "masters");
 
 /** Features a document from stored data needs: by its scope, plus "excel" for Excel. */
 export function featuresForDoc(scope: string, format: string): string[] {

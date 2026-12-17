@@ -21,7 +21,7 @@ import { logoutAction } from "../(auth)/actions";
 
 const NAV: NavGroup[] = [
   { title: "Home", items: [
-    { href: "/dashboard", label: "Dashboard", icon: "home" }, { href: "/sites", label: "Sites", icon: "pin" }, { href: "/guide", label: "Guide map", icon: "map" },
+    { href: "/dashboard", label: "Dashboard", icon: "home" }, { href: "/sites", label: "Sites", icon: "pin" }, { href: "/payroll-upload", label: "Payroll upload", icon: "database" }, { href: "/guide", label: "Guide map", icon: "map" },
     { href: "/setup", label: "Setup wizard", icon: "wand" }, { href: "/quick", label: "Quick Generate", icon: "bolt" }, { href: "/approvals", label: "Approvals", icon: "check" },
   ] },
   { title: "Monthly run", icon: "calendar", items: [
@@ -78,8 +78,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const companyName = cp?.companyName || u.tenantName || "";
   const owner = isCompanyAdmin(u.role);
   const [notes, chats] = owner ? await Promise.all([unreadCount(db, u.tenantId), chatUnread(db, "company", u.tenantId)]) : [0, 0];
-  // Basic keeps no data, so it has no approvals
-  const approvals = u.features.includes("masters") ? await approvalCount(db, { id: u.id, tenantId: u.tenantId, role: u.role, siteIds: u.siteIds, features: u.features }).catch(() => 0) : 0;
+  // approvals come with the payroll modules (not Basic or Standard)
+  const approvals = u.features.includes("payroll") ? await approvalCount(db, { id: u.id, tenantId: u.tenantId, role: u.role, siteIds: u.siteIds, features: u.features }).catch(() => 0) : 0;
   const badge: Record<string, number> = { "/guide": b.guide, "/monthly": b.monthly, "/joining": b.joining, "/notifications": notes, "/chat": chats, "/approvals": approvals };
   // notifications and chat with the Developer Admin are for the company's Super Admin only
   const ownerOnly = new Set(["/notifications", "/chat"]);

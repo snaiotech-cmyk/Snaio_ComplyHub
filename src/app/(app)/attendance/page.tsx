@@ -7,7 +7,8 @@ import { sites } from "@/lib/db/schema";
 import { dmy, monthLabel } from "@/lib/format";
 import { DAY_CODES, DAY_LABELS, dayRoster, localToday, monthGrid, totalsFromCodes } from "@/lib/services/daily";
 import { uploadAttendanceAction } from "../monthly/actions";
-import { saveDayAction } from "./actions";
+import { RANGE_KINDS } from "@/lib/services/attendance-range";
+import { saveDayAction, uploadRangeAction } from "./actions";
 
 export const metadata = { title: "Attendance" };
 
@@ -124,6 +125,23 @@ export default async function AttendancePage({ searchParams }: { searchParams: S
         </form>
       )}
       <p className="small muted">Codes: {DAY_CODES.map((c) => `${c} = ${DAY_LABELS[c]}`).join(" · ")}. At month end, press Run month: the days are added up and payroll runs.</p>
+      {canWrite ? (
+        <div className="card">
+          <h3>Upload attendance for a period</h3>
+          <p className="small">For many workers at once: pick the period, download the sheet (one row per worker, one column per day, marks already made are filled in), enter the codes and upload it.</p>
+          <form method="get" action="/api/attendance-range" className="btnrow">
+            <input type="hidden" name="site" value={site.id} />
+            <select name="kind" defaultValue="month">{RANGE_KINDS.map((k) => <option key={k.key} value={k.key}>{k.label}</option>)}</select>
+            <label className="small">starting <input type="date" name="start" defaultValue={`${today.slice(0, 8)}01`} max={today} /></label>
+            <button className="btn secondary">Download sheet</button>
+          </form>
+          <form action={uploadRangeAction} className="btnrow" style={{ marginTop: 8 }}>
+            <input type="hidden" name="site" value={site.id} />
+            <input type="file" name="file" accept=".xlsx,.csv" required style={{ maxWidth: 320 }} />
+            <button className="btn">Upload and save</button>
+          </form>
+        </div>
+      ) : null}
     </>
   );
 }
