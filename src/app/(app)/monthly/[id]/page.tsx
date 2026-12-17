@@ -30,6 +30,7 @@ export default async function PeriodPage({ params, searchParams }: { params: Pro
   const canWrite = u.role !== "viewer" && u.licence.canWrite;
   const mayApprove = canApprove(u.role);
   const warnings = pay.filter((x) => x.r.warnings);
+  const hasRemarks = att.some(({ a }) => !!a.remarks?.trim());
   return (
     <>
       <PageHead
@@ -98,11 +99,12 @@ export default async function PeriodPage({ params, searchParams }: { params: Pro
         </table></div>
       )}
       <h2>Attendance ({att.length})</h2>
+      {/* the Remarks column shows only when some row has a remark */}
       <div className="table-wrap"><table className="data">
-        <thead><tr><th>Employee</th><th>Designation</th><th className="num">Worked</th><th className="num">WO</th><th className="num">PH</th><th className="num">CL</th><th className="num">SL</th><th className="num">EL</th><th className="num">LOP</th><th className="num">Paid days</th><th className="num">OT hrs</th><th>Remarks</th></tr></thead>
+        <thead><tr><th>Employee</th><th>Designation</th><th className="num">Worked</th><th className="num">WO</th><th className="num">PH</th><th className="num">CL</th><th className="num">SL</th><th className="num">EL</th><th className="num">LOP</th><th className="num">Paid days</th><th className="num">OT hrs</th>{hasRemarks ? <th>Remarks</th> : null}</tr></thead>
         <tbody>{att.map(({ a, code, name, des }) => (
           <tr key={a.id}><td className="nowrap">{code} {name}</td><td>{des}</td><td className="num">{a.worked}</td><td className="num">{a.weeklyOffs}</td><td className="num">{a.holidays}</td>
-            <td className="num">{a.cl}</td><td className="num">{a.sl}</td><td className="num">{a.el}</td><td className="num">{a.lop}</td><td className="num">{a.paidDays}</td><td className="num">{a.otHours}</td><td className="small">{a.remarks}</td></tr>
+            <td className="num">{a.cl}</td><td className="num">{a.sl}</td><td className="num">{a.el}</td><td className="num">{a.lop}</td><td className="num">{a.paidDays}</td><td className="num">{a.otHours}</td>{hasRemarks ? <td className="small">{a.remarks}</td> : null}</tr>
         ))}</tbody>
       </table></div>
     </>

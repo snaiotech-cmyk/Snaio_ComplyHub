@@ -15,6 +15,12 @@ export async function exitAction(fd: FormData) {
   const placementId = Number(fd.get("placementId"));
   const exitDate = parseDate(String(fd.get("exitDate") ?? ""));
   if (!placementId || !exitDate || exitDate === "invalid") fail("/exits", "Pick the worker and the last working date.");
+  if (fd.get("intent") === "preview") {
+    // show the full and final first; nothing is saved until "Record exit"
+    const q = new URLSearchParams({ pv: String(placementId), exitDate: exitDate!, exitReason: String(fd.get("exitReason") ?? ""),
+      noticeDaysShort: String(Number(fd.get("noticeDaysShort") || 0)), remarks: String(fd.get("remarks") ?? "") });
+    redirect(`/exits?${q}`);
+  }
   let id = 0;
   try {
     await assertPlacementInSites(getDb(), u.tenantId, placementId, u.siteIds);

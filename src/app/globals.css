@@ -468,3 +468,20 @@ ul.errors { margin: 6px 0 0 18px; padding: 0; }
 .brand-img { display: block; object-fit: contain; }
 .brand-tile { display: inline-grid; place-items: center; flex: none; border-radius: 10px; background: #fff; box-shadow: 0 0 0 1px rgba(255,255,255,0.12), 0 6px 18px -8px rgba(0,0,0,0.6); }
 .auth .logo .brand-lockup { gap: 12px; }
+
+/* phones: the menu button sits inside the top bar's left padding, never over its content */
+@media (max-width: 900px) {
+  .main { padding-top: 12px; }
+  .topbar { top: 8px; padding-left: 62px; min-height: 60px; }
+  .menu-toggle { top: 18px; left: 22px; }
+  .pagehead-sub { -webkit-line-clamp: 2; }
+  .portal-top { padding-left: 18px; }
+}
+@media (max-width: 900px) {
+  .topbar-co { flex: 1; min-width: 0; }
+  .topbar-co > div { min-width: 0; }
+  .topbar-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .topbar-site { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; }
+  .topbar-logo, .topbar-logo.none { height: 34px; width: 34px; }
+}
+.topbar-logo { flex: none; }

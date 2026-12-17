@@ -29,7 +29,7 @@ export async function exitPreview(db: DB, tenantId: number, placementId: number,
     dateOfJoining: new Date(p.dateOfJoining + "T00:00:00Z"), exitDate: new Date(exitDate + "T00:00:00Z"), exitReason,
     monthlyBasicDa: wage, elBalance: Math.max(el?.closing ?? 0, 0), pendingAdvance: pending, noticeDaysShort,
   });
-  return { p, wage, calc };
+  return { p, wage, calc, advances: adv.map((a) => ({ id: a.id, kind: a.kind, date: a.entryDate, amount: a.totalAmount, balance: a.balance })) };
 }
 
 export async function recordExit(db: DB, tenantId: number, input: { placementId: number; exitDate: string; exitReason: string; noticeDaysShort: number; remarks?: string }) {

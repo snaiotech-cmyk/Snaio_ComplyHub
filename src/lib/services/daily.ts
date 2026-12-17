@@ -172,7 +172,7 @@ export async function rollUpMonth(db: DB, tenantId: number, siteId: number, y: n
       tenantId, periodId: per.id, placementId: r.placementId, worked: t.worked, weeklyOffs: t.weeklyOffs, holidays: t.holidays,
       cl: t.cl, sl: t.sl, el: t.el, paidLeave, lop: t.lop, otHours: r.otHours,
       paidDays: paidDaysOf({ worked: t.worked, weeklyOffs: t.weeklyOffs, holidays: t.holidays, cl: t.cl, sl: t.sl, el: t.el, paidLeave, lop: t.lop, otHours: r.otHours }, grid.days),
-      musterCodes: r.codes.map((c) => (c === "" ? "A" : c === "~" ? "-" : c === "HD" ? "P/2" : c)).join(","), remarks: "From daily attendance",
+      musterCodes: r.codes.map((c) => (c === "" ? "A" : c === "~" ? "-" : c === "HD" ? "P/2" : c)).join(","), remarks: t.unmarked ? `From daily attendance; ${t.unmarked} unmarked day(s) counted as absent` : "From daily attendance",
     };
     await db.insert(attendance).values(values).onConflictDoUpdate({
       target: [attendance.periodId, attendance.placementId],

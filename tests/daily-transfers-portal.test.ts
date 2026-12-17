@@ -11,7 +11,7 @@ import { countsAsLogin, featureForPath, FEATURES, limitForRole } from "@/lib/pla
 import { canApproveTransfer, creatableRoles, homeFor, roleAllowsPath, roleLabel } from "@/lib/roles";
 import { dayRoster, localToday, monthGrid, rollUpMonth, runMonth, saveDay, totalsFromCodes } from "@/lib/services/daily";
 import { setPeriodStatus } from "@/lib/services/monthly";
-import { recordExit } from "@/lib/services/people";
+import { exitPreview, recordExit } from "@/lib/services/people";
 import { setTenantPlan, usage } from "@/lib/services/plans";
 import { checkInOut, myPayslip, myPayslips, portalHome, saveDeclaration } from "@/lib/services/portal";
 import { decideTransfer, listTransfers, mayDecide, requestTransfer } from "@/lib/services/transfers";
@@ -195,6 +195,11 @@ d("daily attendance, transfers and portal on Postgres", () => {
 
     // a leaver's portal login is switched off
     const p1 = await placementOf("FT-E001");
+    // the preview lists the advance still to recover before anything is saved (bug #3)
+    await db.insert(schema.advances).values({ tenantId, placementId: p1.id, kind: "Salary Advance", entryDate: "2026-12-05", totalAmount: 3000, installment: 1000, balance: 2000 });
+    const pv = await exitPreview(db, tenantId, p1.id, "2026-12-31", "Resigned", 0);
+    expect(pv.advances).toEqual([expect.objectContaining({ kind: "Salary Advance", amount: 3000, balance: 2000 })]);
+    expect(pv.calc.pendingAdvance).toBe(2000);
     await recordExit(db, tenantId, { placementId: p1.id, exitDate: "2026-12-31", exitReason: "Resigned", noticeDaysShort: 0 });
     const [after] = await db.select().from(schema.users).where(eq(schema.users.id, uid));
     expect(after.active).toBe(false);
