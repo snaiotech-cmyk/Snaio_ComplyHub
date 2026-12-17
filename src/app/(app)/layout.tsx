@@ -15,28 +15,31 @@ import { chatUnread } from "@/lib/services/chat";
 import { PRODUCT } from "@/lib/format";
 import { featureForPath } from "@/lib/plans";
 import { navBadges } from "@/lib/services/guide";
+import { approvalCount } from "@/lib/services/approvals";
 import { logoutAction } from "../(auth)/actions";
 
 const NAV: NavGroup[] = [
   { title: "Home", items: [
     { href: "/dashboard", label: "Dashboard", icon: "home" }, { href: "/sites", label: "Sites", icon: "pin" }, { href: "/guide", label: "Guide map", icon: "map" },
-    { href: "/setup", label: "Setup wizard", icon: "wand" }, { href: "/quick", label: "Quick Generate", icon: "bolt" },
+    { href: "/setup", label: "Setup wizard", icon: "wand" }, { href: "/quick", label: "Quick Generate", icon: "bolt" }, { href: "/approvals", label: "Approvals", icon: "check" },
   ] },
   { title: "Monthly run", icon: "calendar", items: [
     { href: "/monthly", label: "Monthly run", icon: "list" }, { href: "/attendance", label: "Daily attendance", icon: "calendar" }, { href: "/run-month", label: "Run month", icon: "play" },
     { href: "/r/monthly-inputs", label: "Monthly inputs", icon: "layers" }, { href: "/r/advances", label: "Advances and fines", icon: "wallet" }, { href: "/compliance", label: "Compliance calendar", icon: "alarm" },
   ] },
-  { title: "People", icon: "users", items: [
-    { href: "/joining", label: "New joining", icon: "userPlus" }, { href: "/r/employees", label: "Employees", icon: "users" }, { href: "/r/placements", label: "Placements", icon: "briefcase" },
+  { title: "HR Management", icon: "users", items: [
+    { href: "/hr", label: "Employee lifecycle", icon: "userPlus" }, { href: "/r/employees", label: "Employees", icon: "users" }, { href: "/r/placements", label: "Placements", icon: "briefcase" },
+    { href: "/leave", label: "Leave and corrections", icon: "calendar" }, { href: "/r/leave-balances", label: "Leave balances", icon: "leaf" },
     { href: "/revisions", label: "Salary revision", icon: "trend" }, { href: "/transfers", label: "Transfers", icon: "swap" }, { href: "/exits", label: "Exits and F&F", icon: "logout" },
-    { href: "/r/leave-balances", label: "Leave balances", icon: "leaf" }, { href: "/r/accidents", label: "Accident reports", icon: "alert" }, { href: "/r/maternity", label: "Maternity benefit", icon: "baby" },
+    { href: "/joining", label: "Direct joining", icon: "file" }, { href: "/r/accidents", label: "Accident reports", icon: "alert" }, { href: "/r/maternity", label: "Maternity benefit", icon: "baby" },
   ] },
   { title: "Statutory", icon: "scale", items: [{ href: "/statutory", label: "Acts and documents", icon: "scale" }, { href: "/statutory/history", label: "Generated documents", icon: "file" }] },
-  { title: "Reports", icon: "chart", items: [{ href: "/reports", label: "Registers and files", icon: "chart" }, { href: "/data-health", label: "Data health", icon: "heart" }] },
+  { title: "Reports", icon: "chart", items: [{ href: "/reports", label: "Registers and files", icon: "chart" }, { href: "/reports/builder", label: "Custom reports", icon: "layers" }, { href: "/data-health", label: "Data health", icon: "heart" }] },
   { title: "Clients and sites", icon: "building", items: [{ href: "/r/clients", label: "Clients", icon: "building" }, { href: "/r/sites", label: "Site list", icon: "pin" }] },
   { title: "Masters", icon: "layers", items: [
     { href: "/r/minimum-wages", label: "Minimum wages", icon: "tag" }, { href: "/r/pay-components", label: "Pay components", icon: "layers" },
     { href: "/r/salary-templates", label: "Salary templates", icon: "file" }, { href: "/r/template-components", label: "Template lines", icon: "list" }, { href: "/r/holidays", label: "Holidays", icon: "calendar" },
+    { href: "/r/departments", label: "Departments", icon: "building" }, { href: "/r/leave-types", label: "Leave types", icon: "leaf" },
   ] },
   { title: "Statutory rules", icon: "shield", items: [
     { href: "/r/statutory", label: "PF, ESI and LWF", icon: "shield" }, { href: "/r/pt-slabs", label: "Professional tax", icon: "shield" }, { href: "/r/leave-policies", label: "Leave policies", icon: "leaf" },
@@ -55,7 +58,10 @@ const SITE_HR_NAV: NavGroup[] = [
     { href: "/dashboard", label: "Home", icon: "home" }, { href: "/r/employees", label: "Employees", icon: "users" }, { href: "/attendance", label: "Attendance", icon: "calendar" },
     { href: "/run-month", label: "Run month", icon: "play" }, { href: "/documents", label: "Documents", icon: "file" },
   ] },
-  { title: "More", icon: "grid", items: [{ href: "/transfers", label: "Transfers", icon: "swap" }, { href: "/joining", label: "New joining", icon: "userPlus" }, { href: "/settings/account", label: "My account", icon: "user" }] },
+  { title: "More", icon: "grid", items: [
+    { href: "/approvals", label: "Approvals", icon: "check" }, { href: "/leave", label: "Leave and corrections", icon: "calendar" }, { href: "/hr", label: "Employee lifecycle", icon: "userPlus" },
+    { href: "/transfers", label: "Transfers", icon: "swap" }, { href: "/reports/builder", label: "My reports", icon: "chart" }, { href: "/settings/account", label: "My account", icon: "user" },
+  ] },
 ];
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -71,7 +77,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const companyName = cp?.companyName || u.tenantName || "";
   const owner = isCompanyAdmin(u.role);
   const [notes, chats] = owner ? await Promise.all([unreadCount(db, u.tenantId), chatUnread(db, "company", u.tenantId)]) : [0, 0];
-  const badge: Record<string, number> = { "/guide": b.guide, "/monthly": b.monthly, "/joining": b.joining, "/notifications": notes, "/chat": chats };
+  const approvals = await approvalCount(db, { id: u.id, tenantId: u.tenantId, role: u.role, siteIds: u.siteIds, features: u.features }).catch(() => 0);
+  const badge: Record<string, number> = { "/guide": b.guide, "/monthly": b.monthly, "/joining": b.joining, "/notifications": notes, "/chat": chats, "/approvals": approvals };
   // notifications and chat with the Developer Admin are for the company's Super Admin only
   const ownerOnly = new Set(["/notifications", "/chat"]);
   const allowed = (href: string) => { const f = featureForPath(href); return (!f || u.features.includes(f)) && roleAllowsPath(u.role, href) && (owner || !ownerOnly.has(href)); };
@@ -110,7 +117,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <div className="topbar-user">
             {viewOpts ? <ViewAsMenu o={viewOpts} active={!!u.viewAs} /> : null}
             <SearchButton />
-            {owner ? <Link href="/notifications" className="bell" title="Notifications"><Icon name="bell" size={19} />{notes ? <span className="bell-dot">{notes}</span> : null}</Link> : null}
+            <Link href={approvals || !owner ? "/approvals" : "/notifications"} className="bell" title={`${approvals} waiting for your approval${owner ? `, ${notes} new notifications` : ""}`}><Icon name="bell" size={19} />{approvals + (owner ? notes : 0) ? <span className="bell-dot">{approvals + (owner ? notes : 0)}</span> : null}</Link>
             <Link href="/settings/account" className="me-chip" title="My account"><span className="avatar" style={{ background: swatch(u.name) }}>{initials(u.name)}</span><span className="me-text"><b>{u.name}</b><span>{roleLabel(u.role)}</span></span></Link>
           </div>
         </header>

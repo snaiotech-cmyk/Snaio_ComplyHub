@@ -46,7 +46,7 @@ export function RecordForm({ fields, values, refs, action, readOnly, submitLabel
             input = (
               <select id={id} name={f.name} defaultValue={(v as string) ?? ""} disabled={readOnly || f.readOnly} required={f.required}>
                 {!f.required ? <option value="">(none)</option> : null}
-                {f.options?.map((o) => <option key={o} value={o}>{o}</option>)}
+                {(f.optionsRef && refs[f.optionsRef] ? refs[f.optionsRef]!.map((o) => ({ v: o.code, l: o.label })) : (f.options ?? []).map((o) => ({ v: o, l: o }))).map((o) => <option key={o.v} value={o.v}>{o.l}</option>)}
               </select>
             );
           } else if (f.type === "ref" && (f.ref === "employees" || f.ref === "placements")) {

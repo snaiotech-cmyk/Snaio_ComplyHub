@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { audit, requireWriter } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import { divisionSites } from "@/lib/db/schema";
+import { tellApprovers } from "@/lib/services/approvals";
 import { featureForResource } from "@/lib/plans";
 import { getResource } from "@/lib/resources";
 import { roleAllowsResource } from "@/lib/roles";
@@ -30,8 +32,19 @@ export async function saveRecordAction(key: string, id: number | null, _: SaveSt
   const { values, errors } = parseValues(res, raw, refs);
   if (errors.length) return { errors, values: raw };
   let saved;
+  // a Division Manager's new site joins their division and waits for the Super Admin's approval
+  const divisionSite = key === "sites" && id == null && u.role === "division";
   try {
-    saved = await withinLimits(db, u.tenantId, limitKeys(key), (tx) => saveRecord(tx, u.tenantId, res, id, values, { siteIds: u.siteIds }));
+    if (key === "sites" && u.role === "division" && id != null && values.status && values.status !== "Pending approval") delete values.status;
+    saved = divisionSite
+      ? await db.transaction(async (tx) => {
+        const t = tx as unknown as typeof db;
+        const row = await saveRecord(t, u.tenantId, res, null, { ...values, status: "Pending approval" });
+        if (u.divisionId) await t.insert(divisionSites).values({ tenantId: u.tenantId, divisionId: u.divisionId, siteId: row.id as number });
+        return row;
+      })
+      : await withinLimits(db, u.tenantId, limitKeys(key), (tx) => saveRecord(tx, u.tenantId, res, id, values, { siteIds: u.siteIds }));
+    if (divisionSite) await tellApprovers(db, u.tenantId, `New site ${String(values.siteName ?? "")} added by ${u.name}: approval needed`, "/approvals");
   } catch (e) {
     return { errors: [(e as Error).message], values: raw };
   }
@@ -39,7 +52,7 @@ export async function saveRecordAction(key: string, id: number | null, _: SaveSt
   revalidatePath(`/r/${key}`);
   const extra = key === "placements" && typeof saved.minWageCheck === "string" ? ` Minimum wage: ${saved.minWageCheck}.` : "";
   const to = raw._return === "/setup" ? "/setup" : `/r/${key}`;
-  redirect(`${to}?ok=${encodeURIComponent(`${res.singular} saved.${extra}`)}`);
+  redirect(`${to}?ok=${encodeURIComponent(divisionSite ? "Site added. It waits for the Super Admin's approval before it can be used." : `${res.singular} saved.${extra}`)}`);
 }
 
 export async function deleteRecordAction(key: string, id: number) {

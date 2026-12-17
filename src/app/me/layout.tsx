@@ -17,7 +17,7 @@ export default async function PortalLayout({ children }: { children: React.React
           <div className="small" style={{ opacity: 0.9 }}>{u.viewAs ? u.viewAs.label : u.name} · {u.tenantName}</div>
         </div>
         <nav className="small">
-          <Link href="/me">Home</Link><Link href="/me/payslips">Payslips</Link><Link href="/me/profile">My details</Link>
+          <Link href="/me">Home</Link><Link href="/me/payslips">Payslips</Link><Link href="/me/requests">Leave</Link><Link href="/me/profile">My details</Link>
           {u.viewAs ? null : <form action={logoutAction} className="inline"><button className="btn secondary small">Sign out</button></form>}
         </nav>
       </header>

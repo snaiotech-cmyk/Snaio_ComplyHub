@@ -62,7 +62,7 @@ export async function createJoining(db: DB, tenantId: number, raw: Record<string
   const plRes = getResource("placements")!;
   const empFields = empRes.fields.filter((f) => !EMP_SKIP.has(f.name));
   const plFields = plRes.fields.filter((f) => !PL_SKIP.has(f.name));
-  const e = parseValues({ ...empRes, fields: empFields }, raw, {});
+  const e = parseValues({ ...empRes, fields: empFields }, raw, await refsForSubmit(db, tenantId, { ...empRes, fields: empFields }, raw, siteIds));
   const p = parseValues({ ...plRes, fields: plFields }, raw, await refsForSubmit(db, tenantId, plRes, raw, siteIds));
   const errors = [...e.errors, ...p.errors];
   const doj = p.values.dateOfJoining as string | null;

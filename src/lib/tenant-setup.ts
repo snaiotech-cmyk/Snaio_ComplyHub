@@ -1,6 +1,6 @@
 import type { DB } from "./db";
 import {
-  bankLayouts, companyProfile, formNumbers, holidays, leavePolicies, payComponents, ptSlabs, statutoryConfigs, taxConfigs, taxSlabs, tenants, users,
+  bankLayouts, companyProfile, formNumbers, holidays, leavePolicies, leaveTypes, payComponents, ptSlabs, statutoryConfigs, taxConfigs, taxSlabs, tenants, users,
 } from "./db/schema";
 import { DOC_DEFS } from "./docs";
 import {
@@ -8,6 +8,13 @@ import {
 } from "./seeds";
 import { copyCentralToCompany, ensurePlatform } from "./services/central";
 import { ensurePlans } from "./services/plans";
+
+/** Leave types every company starts with; more can be added on the Leave types master. */
+export const DEFAULT_LEAVE_TYPES = [
+  { code: "CL", name: "Casual leave", paid: true, forGender: "All" }, { code: "SL", name: "Sick leave", paid: true, forGender: "All" },
+  { code: "EL", name: "Earned leave", paid: true, forGender: "All" }, { code: "ML", name: "Maternity leave", paid: true, forGender: "Female" },
+  { code: "PL", name: "Paternity leave", paid: true, forGender: "Male" }, { code: "LOP", name: "Leave without pay", paid: false, forGender: "All" },
+];
 
 export function addDays(iso: string, days: number) {
   const d = new Date(iso + "T00:00:00Z");
@@ -43,6 +50,7 @@ export async function seedMasters(db: DB, tenantId: number, year = new Date().ge
   await db.insert(taxConfigs).values({ tenantId, ...SEED_TAX_CONFIG });
   await db.insert(taxSlabs).values(SEED_TAX_SLABS.map((s) => ({ tenantId, financialYear: SEED_TAX_CONFIG.financialYear, ...s })));
   await db.insert(bankLayouts).values({ tenantId, ...SEED_BANK_LAYOUT });
+  await db.insert(leaveTypes).values(DEFAULT_LEAVE_TYPES.map((l) => ({ tenantId, ...l })));
   const hol: (typeof holidays.$inferInsert)[] = [];
   for (const y of [year, year + 1]) for (const h of SEED_HOLIDAYS) hol.push({ tenantId, stateName: h.stateName, holidayDate: `${y}${h.date}`, name: h.name, type: h.type });
   await db.insert(holidays).values(hol);

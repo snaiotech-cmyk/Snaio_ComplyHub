@@ -277,7 +277,8 @@ export async function runPayroll(db: DB, tenantId: number, periodId: number) {
       const balance = r2(Math.max(adv.totalAmount - done, 0));
       await tx.update(advances).set({ balance, status: balance <= 0 ? "Closed" : "Active" }).where(eq(advances.id, adv.id));
     }
-    await tx.update(periods).set({ status: "Payroll Processed" }).where(eq(periods.id, periodId));
+    // a new run starts the approval chain again
+    await tx.update(periods).set({ status: "Payroll Processed", submittedAt: null, submittedBy: null, divisionApprovedAt: null, divisionApprovedBy: null }).where(eq(periods.id, periodId));
   });
   return { workers: records.length, gross: r2(records.reduce((s, r) => s + (r.gross ?? 0), 0)), net: r2(records.reduce((s, r) => s + (r.netPay ?? 0), 0)) };
 }
@@ -299,7 +300,7 @@ export async function setPeriodStatus(db: DB, tenantId: number, periodId: number
       if (!reason || reason.trim().length < 5) throw new UserError("Give a reason (at least 5 characters) to reopen a month.");
       if (!CLOSED.includes(per.status) && per.status !== "Payroll Processed") throw new UserError("Only processed, approved or locked months can be reopened.");
       const log = `${new Date().toISOString().slice(0, 16).replace("T", " ")} ${by}: reopened from ${per.status}. Reason: ${reason.trim()}`;
-      await t.update(periods).set({ status: "Attendance Validated", lockedAt: null, approvedAt: null, reopenLog: per.reopenLog ? per.reopenLog + "\n" + log : log }).where(eq(periods.id, periodId));
+      await t.update(periods).set({ status: "Attendance Validated", lockedAt: null, approvedAt: null, submittedAt: null, submittedBy: null, divisionApprovedAt: null, divisionApprovedBy: null, reopenLog: per.reopenLog ? per.reopenLog + "\n" + log : log }).where(eq(periods.id, periodId));
       await unfreezePeriod(t, tenantId, periodId);
     }
   });

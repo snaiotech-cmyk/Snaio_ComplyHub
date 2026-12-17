@@ -5,7 +5,7 @@
  */
 import { sql } from "drizzle-orm";
 import {
-  boolean, date, index, integer, jsonb, numeric, pgTable, serial, text, timestamp, uniqueIndex, varchar,
+  boolean, date, index, integer, jsonb, numeric, pgTable, serial, text, timestamp, uniqueIndex, varchar, type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import type { AddonPrices, Limits, PackageRef, Units } from "../plans";
 
@@ -229,6 +229,8 @@ export const employees = pgTable("employees", {
   id: serial("id").primaryKey(),
   tenantId: tenant(),
   employeeCode: text("employee_code").notNull(),
+  /** Department (master); set at onboarding. */
+  departmentId: integer("department_id").references((): AnyPgColumn => departments.id, { onDelete: "set null" }),
   salutation: text("salutation"),
   name: text("name").notNull(),
   fatherSpouseName: text("father_spouse_name"),
@@ -534,6 +536,11 @@ export const periods = pgTable("periods", {
   approvedAt: timestamp("approved_at", { withTimezone: true }),
   /** Company, client and site details frozen when the month is approved (registers print these). */
   snapshot: jsonb("snapshot"),
+  /** Approval chain: the Site HR sends the processed payroll for approval, the Division Manager approves, the Super Admin gives the final approval (status Approved). */
+  submittedAt: timestamp("submitted_at", { withTimezone: true }),
+  submittedBy: text("submitted_by"),
+  divisionApprovedAt: timestamp("division_approved_at", { withTimezone: true }),
+  divisionApprovedBy: text("division_approved_by"),
   createdAt: created(),
 }, (t) => [uniqueIndex("periods_uq").on(t.tenantId, t.siteId, t.year, t.month), index("periods_month_idx").on(t.tenantId, t.year, t.month)]);
 
@@ -1014,3 +1021,109 @@ export const platformSettings = pgTable("platform_settings", {
   updatedBy: integer("updated_by").references(() => users.id, { onDelete: "set null" }),
   updatedAt: updated(),
 });
+
+// ---------------------------------------------------------------- HR management (change #5)
+
+/** Departments (master, Super Admin). */
+export const departments = pgTable("departments", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  name: text("name").notNull(),
+  code: varchar("code", { length: 20 }),
+  active: boolean("active").notNull().default(true),
+  createdAt: created(),
+}, (t) => [uniqueIndex("departments_uq").on(t.tenantId, t.name)]);
+
+/** Leave types (master): CL, SL, EL, maternity, paternity and any the company adds. Codes are used in attendance and balances. */
+export const leaveTypes = pgTable("leave_types", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  code: varchar("code", { length: 4 }).notNull(),
+  name: text("name").notNull(),
+  paid: boolean("paid").notNull().default(true),
+  daysPerYear: dec("days_per_year"),
+  forGender: varchar("for_gender", { length: 10 }).notNull().default("All"), // All | Female | Male
+  active: boolean("active").notNull().default(true),
+}, (t) => [uniqueIndex("leave_types_uq").on(t.tenantId, t.code)]);
+
+/**
+ * Recruitment and onboarding. A candidate moves Recruitment (offer letter released and accepted) -> Onboarding
+ * (full details, department, site, policies and NDA accepted, documents) -> Converted (an employee and placement are made).
+ */
+export const candidates = pgTable("candidates", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  stage: varchar("stage", { length: 20 }).notNull().default("Recruitment"), // Recruitment | Onboarding | Converted | Dropped
+  name: text("name").notNull(),
+  email: text("email"),
+  contactNo: text("contact_no"),
+  source: text("source"),
+  position: text("position"),
+  departmentId: integer("department_id").references(() => departments.id, { onDelete: "set null" }),
+  siteId: integer("site_id").references(() => sites.id, { onDelete: "set null" }),
+  expectedJoining: date("expected_joining", { mode: "string" }),
+  /** Offered monthly pay: basic, da, hra, conveyance, special. */
+  offer: jsonb("offer").$type<Record<string, number>>().notNull().default({}),
+  offerStatus: varchar("offer_status", { length: 20 }).notNull().default("Draft"), // Draft | Released | Accepted | Declined
+  offerReleasedAt: timestamp("offer_released_at", { withTimezone: true }),
+  offerAcceptedAt: timestamp("offer_accepted_at", { withTimezone: true }),
+  /** Every joining-form field filled during onboarding (same names as the joining form). */
+  data: jsonb("data").$type<Record<string, string>>().notNull().default({}),
+  checklist: jsonb("checklist").$type<Record<string, boolean>>().notNull().default({}),
+  policiesAcceptedAt: timestamp("policies_accepted_at", { withTimezone: true }),
+  ndaAcceptedAt: timestamp("nda_accepted_at", { withTimezone: true }),
+  notes: text("notes"),
+  employeeId: integer("employee_id").references(() => employees.id, { onDelete: "set null" }),
+  createdBy: integer("created_by"),
+  createdAt: created(),
+  updatedAt: updated(),
+}, (t) => [index("candidates_stage_idx").on(t.tenantId, t.stage)]);
+
+/** Leave asked for by an employee (portal) or entered by HR; approved by the Site HR (or above). */
+export const leaveRequests = pgTable("leave_requests", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  employeeId: integer("employee_id").notNull().references(() => employees.id, { onDelete: "cascade" }),
+  placementId: integer("placement_id").references(() => placements.id, { onDelete: "set null" }),
+  leaveType: varchar("leave_type", { length: 4 }).notNull(),
+  fromDate: date("from_date", { mode: "string" }).notNull(),
+  toDate: date("to_date", { mode: "string" }).notNull(),
+  days: dec("days"),
+  reason: text("reason"),
+  status: varchar("status", { length: 20 }).notNull().default("Pending"), // Pending | Approved | Rejected
+  requestedBy: integer("requested_by"),
+  decidedBy: integer("decided_by"),
+  decidedAt: timestamp("decided_at", { withTimezone: true }),
+  decisionNote: text("decision_note"),
+  createdAt: created(),
+}, (t) => [index("leave_requests_idx").on(t.tenantId, t.status)]);
+
+/** Attendance correction (regularisation) for one day; approved by the Site HR (or above). */
+export const attendanceRequests = pgTable("attendance_requests", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  employeeId: integer("employee_id").notNull().references(() => employees.id, { onDelete: "cascade" }),
+  placementId: integer("placement_id").references(() => placements.id, { onDelete: "set null" }),
+  day: date("day", { mode: "string" }).notNull(),
+  code: varchar("code", { length: 4 }).notNull(),
+  reason: text("reason"),
+  status: varchar("status", { length: 20 }).notNull().default("Pending"),
+  requestedBy: integer("requested_by"),
+  decidedBy: integer("decided_by"),
+  decidedAt: timestamp("decided_at", { withTimezone: true }),
+  decisionNote: text("decision_note"),
+  createdAt: created(),
+}, (t) => [index("attendance_requests_idx").on(t.tenantId, t.status)]);
+
+/** A custom report someone built and saved (report builder). */
+export const savedReports = pgTable("saved_reports", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  userId: integer("user_id"),
+  name: text("name").notNull(),
+  dataset: varchar("dataset", { length: 30 }).notNull(),
+  columns: jsonb("columns").$type<string[]>().notNull().default([]),
+  filters: jsonb("filters").$type<Record<string, string>>().notNull().default({}),
+  createdAt: created(),
+});
+

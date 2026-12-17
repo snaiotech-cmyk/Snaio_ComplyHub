@@ -3,7 +3,7 @@ import { and, asc, desc, eq, ilike, inArray, lte, or, sql, type SQL } from "driz
 import Papa from "papaparse";
 import type { DB } from "../db";
 import {
-  accidentReports, advances, clients, employees, leaveBalances, maternityRecords, minimumWages, monthlyInputs, payComponents, periods, placements, salaryTemplates, sites,
+  accidentReports, advances, clients, employees, leaveBalances, maternityRecords, minimumWages, monthlyInputs, payComponents, periods, placements, salaryTemplates, sites, departments, leaveTypes,
 } from "../db/schema";
 import { r2 } from "../payroll/round";
 import type { FieldDef, RefKey, ResourceDef } from "../resources";
@@ -109,6 +109,12 @@ export async function refOptions(db: DB, tenantId: number, ref: RefKey, ids?: nu
         .from(placements).innerJoin(employees, eq(employees.id, placements.employeeId)).innerJoin(sites, eq(sites.id, placements.siteId))
         .where(and(eq(placements.tenantId, tenantId), only(placements.id), siteCondition("placements", siteIds))).orderBy(employees.employeeCode))
         .map((p) => ({ id: p.id, code: p.code, label: `${p.name} (${p.code}) | ${p.site} | ${p.des}${p.st === "Active" ? "" : " | ended"}` }));
+    case "departments":
+      return (await db.select().from(departments).where(and(eq(departments.tenantId, tenantId), only(departments.id))).orderBy(departments.name))
+        .map((d) => ({ id: d.id, code: d.code ?? d.name, label: d.name }));
+    case "leaveTypes":
+      return (await db.select().from(leaveTypes).where(and(eq(leaveTypes.tenantId, tenantId), only(leaveTypes.id), eq(leaveTypes.active, true))).orderBy(leaveTypes.code))
+        .map((l) => ({ id: l.id, code: l.code, label: `${l.code} · ${l.name}` }));
     case "periods":
       return (await db.select({ id: periods.id, y: periods.year, m: periods.month, site: sites.siteCode, st: periods.status })
         .from(periods).innerJoin(sites, eq(sites.id, periods.siteId)).where(and(eq(periods.tenantId, tenantId), only(periods.id), scoped(siteIds) ? inArray(periods.siteId, siteIds.length ? siteIds : [-1]) : undefined))
@@ -177,6 +183,7 @@ export async function lookupWorkers(db: DB, tenantId: number, ref: "employees" |
 export async function refsForSubmit(db: DB, tenantId: number, res: ResourceDef, raw: Record<string, string | undefined>, siteIds?: SiteIds) {
   const refs: Partial<Record<RefKey, RefOption[]>> = {};
   for (const f of res.fields) {
+    if (f.optionsRef) refs[f.optionsRef] ??= await refOptions(db, tenantId, f.optionsRef, undefined, siteIds);
     if (!f.ref) continue;
     if (!PICKER_REFS.includes(f.ref)) { refs[f.ref] ??= await refOptions(db, tenantId, f.ref, undefined, siteIds); continue; }
     const v = (raw[f.name] ?? "").trim();
@@ -383,7 +390,10 @@ export async function getRecord(db: DB, tenantId: number, res: ResourceDef, id: 
 
 export async function loadRefs(db: DB, tenantId: number, res: ResourceDef, siteIds?: SiteIds) {
   const refs: Partial<Record<RefKey, RefOption[]>> = {};
-  for (const f of res.fields) if (f.ref && !refs[f.ref]) refs[f.ref] = await refOptions(db, tenantId, f.ref, undefined, siteIds);
+  for (const f of res.fields) {
+    if (f.ref && !refs[f.ref]) refs[f.ref] = await refOptions(db, tenantId, f.ref, undefined, siteIds);
+    if (f.optionsRef && !refs[f.optionsRef]) refs[f.optionsRef] = await refOptions(db, tenantId, f.optionsRef, undefined, siteIds);
+  }
   return refs;
 }
 
@@ -394,7 +404,9 @@ export function parseValues(res: ResourceDef, raw: Record<string, string | undef
   for (const f of res.fields) {
     if (f.readOnly) continue;
     if (partial && raw[f.name] === undefined) continue;
-    const { value, error } = coerce(f, raw[f.name], f.ref ? refs[f.ref] : undefined);
+    // a select whose choices come from a master (leave types): its codes are the allowed values
+    const fd = f.optionsRef && refs[f.optionsRef] ? { ...f, options: refs[f.optionsRef]!.map((o) => o.code) } : f;
+    const { value, error } = coerce(fd, raw[f.name], f.ref ? refs[f.ref] : undefined);
     if (error) errors.push(error);
     else values[f.name] = value;
   }

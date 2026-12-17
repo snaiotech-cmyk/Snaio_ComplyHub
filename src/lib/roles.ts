@@ -40,13 +40,15 @@ const SCOPED_PATHS: Record<"division" | "sitehr", RegExp[]> = {
   sitehr: [
     /^\/dashboard$/, /^\/sites$/, /^\/monthly(\/|$)/, /^\/joining(\/|$)/, /^\/exits(\/|$)/, /^\/reports(\/|$)/, /^\/statutory(\/|$)/,
     /^\/(attendance|run-month|documents|transfers)(\/|$)/,
+    /^\/(hr|employees|approvals|leave|reports\/builder)(\/|$)/,
     /^\/r\/(employees|placements|monthly-inputs|advances|leave-balances|accidents|maternity)(\/|$)/,
     /^\/settings\/account$/,
   ],
   division: [
     /^\/dashboard$/, /^\/sites$/, /^\/monthly(\/|$)/, /^\/joining(\/|$)/, /^\/exits(\/|$)/, /^\/revisions(\/|$)/, /^\/reports(\/|$)/, /^\/statutory(\/|$)/, /^\/data-health$/,
     /^\/(attendance|run-month|documents|transfers)(\/|$)/,
-    /^\/r\/(employees|placements|monthly-inputs|advances|leave-balances|accidents|maternity)(\/|$)/,
+    /^\/(hr|employees|approvals|leave|reports\/builder)(\/|$)/,
+    /^\/r\/(employees|placements|monthly-inputs|advances|leave-balances|accidents|maternity|sites)(\/|$)/,
     /^\/settings\/(users|account)$/,
   ],
 };
@@ -61,7 +63,8 @@ export function roleAllowsPath(role: string, path: string): boolean {
 
 /** Resources (/r/<key>) a scoped role may read and change; they are limited to the user's sites. */
 export const SCOPED_RESOURCES = ["employees", "placements", "monthly-inputs", "advances", "leave-balances", "accidents", "maternity"];
-export const roleAllowsResource = (role: string, key: string) => !isScopedRole(role) || SCOPED_RESOURCES.includes(key);
+export const roleAllowsResource = (role: string, key: string) =>
+  !isScopedRole(role) || SCOPED_RESOURCES.includes(key) || (role === "division" && key === "sites");
 
 /** Who may change masters, statutory rules, company profile and plan-level settings. */
 export const canManageMasters = (role: string) => isCompanyAdmin(role);

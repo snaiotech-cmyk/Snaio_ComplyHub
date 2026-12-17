@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { audit, requireEmployee } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { checkInOut, saveDeclaration } from "@/lib/services/portal";
+import { requestAttendance, requestLeave } from "@/lib/services/approvals";
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -37,4 +38,20 @@ export async function declarationAction(fd: FormData) {
   }
   revalidatePath("/me/profile");
   redirect(`/me/profile?ok=${encodeURIComponent("Saved. Payroll uses it for tax from the next month's run.")}`);
+}
+
+/** The employee asks for leave or a corrected day; it waits in the Site HR's approvals. */
+export async function portalRequestAction(kind: "leave" | "attendance", fd: FormData) {
+  const u = await requireEmployee();
+  if (u.viewAs) redirect(`/me/requests?err=${encodeURIComponent("You are only viewing this employee's portal.")}`);
+  const s = (k: string) => String(fd.get(k) ?? "");
+  try {
+    if (kind === "leave") await requestLeave(getDb(), u.tenantId, { employeeId: u.employeeId, leaveType: s("leaveType"), from: s("from"), to: s("to") || s("from"), reason: s("reason") }, u.id, { approveNow: false, siteIds: null });
+    else await requestAttendance(getDb(), u.tenantId, { employeeId: u.employeeId, day: s("day"), code: s("code"), reason: s("reason") }, u.id, { approveNow: false, siteIds: null });
+    await audit(u, kind === "leave" ? "leave-request" : "attendance-request", kind);
+  } catch (e) {
+    redirect(`/me/requests?err=${encodeURIComponent(msg(e))}`);
+  }
+  revalidatePath("/me/requests");
+  redirect(`/me/requests?ok=${encodeURIComponent("Sent. Your HR will approve it; you will see the answer here.")}`);
 }

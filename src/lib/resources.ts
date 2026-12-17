@@ -8,7 +8,7 @@ import { DOC_KEYS } from "./docs";
 import { SITE_COLOR_NAMES } from "./site-colors";
 
 export type FieldType = "text" | "textarea" | "number" | "money" | "date" | "select" | "checkbox" | "email" | "ref";
-export type RefKey = "clients" | "sites" | "employees" | "salaryTemplates" | "payComponents" | "placements" | "periods";
+export type RefKey = "clients" | "sites" | "employees" | "salaryTemplates" | "payComponents" | "placements" | "periods" | "departments" | "leaveTypes";
 
 /** Shown on masters that come from the central (Developer Admin) masters. */
 const CENTRAL_FIELDS: FieldDef[] = [
@@ -22,6 +22,8 @@ export interface FieldDef {
   type: FieldType;
   required?: boolean;
   options?: readonly string[];
+  /** a select whose choices are the codes of a master (e.g. leave types) */
+  optionsRef?: RefKey;
   ref?: RefKey;
   help?: string;
   default?: string | number | boolean;
@@ -38,7 +40,7 @@ export interface ResourceDef {
   key: string;
   title: string;
   singular: string;
-  group: "People" | "Clients and sites" | "Wages and pay" | "Statutory rules" | "Monthly" | "Settings";
+  group: "HR Management" | "Clients and sites" | "Wages and pay" | "Statutory rules" | "Monthly" | "Settings";
   /** Developer Admin manages this master centrally and publishes it to companies */
   central?: boolean;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -58,13 +60,14 @@ const states = STATES as readonly string[];
 
 export const RESOURCES: ResourceDef[] = [
   {
-    key: "employees", title: "Employees", singular: "Employee", group: "People", table: s.employees, labelField: "name",
+    key: "employees", title: "Employees", singular: "Employee", group: "HR Management", table: s.employees, labelField: "name",
     help: "Every worker once. Place them at a site under Placements.", importable: yes, search: ["employeeCode", "name", "uan", "aadhaar"], orderBy: "employeeCode",
     fields: [
       { name: "employeeCode", label: "Employee ID", type: "text", required: yes, list: yes, aliases: ["Employee_ID"], section: "Personal details" },
       { name: "salutation", label: "Salutation", type: "select", options: ["Mr", "Ms", "Mrs"] },
       { name: "name", label: "Name", type: "text", required: yes, list: yes, aliases: ["Employee_Name"] },
       { name: "fatherSpouseName", label: "Father / spouse name", type: "text", aliases: ["Father_Spouse_Name"] },
+      { name: "departmentId", label: "Department", type: "ref", ref: "departments" },
       { name: "gender", label: "Gender", type: "select", options: ["Male", "Female", "Other"], list: yes },
       { name: "dateOfBirth", label: "Date of birth", type: "date", aliases: ["Date_of_Birth"] },
       { name: "contactNo", label: "Mobile", type: "text", aliases: ["Contact_No"] },
@@ -87,7 +90,7 @@ export const RESOURCES: ResourceDef[] = [
     ],
   },
   {
-    key: "placements", title: "Placements", singular: "Placement", group: "People", table: s.placements, labelField: "designation",
+    key: "placements", title: "Placements", singular: "Placement", group: "HR Management", table: s.placements, labelField: "designation",
     help: "Which worker works at which site, on what salary. Pick a salary template to fill rates from the minimum wage.",
     importable: yes, search: ["designation"], orderBy: "id",
     fields: [
@@ -153,7 +156,7 @@ export const RESOURCES: ResourceDef[] = [
       { name: "latitude", label: "Latitude (map)", type: "number" },
       { name: "longitude", label: "Longitude (map)", type: "number" },
       { name: "color", label: "Site colour (banner and cards)", type: "select", options: SITE_COLOR_NAMES, help: "Empty = picked automatically", aliases: ["Site_Colour"] },
-      { name: "status", label: "Status", type: "select", options: ["Active", "Closed"], default: "Active", list: yes, aliases: ["Site_Status"] },
+      { name: "status", label: "Status", type: "select", options: ["Active", "Pending approval", "Closed"], default: "Active", list: yes, aliases: ["Site_Status"] },
     ],
   },
   {
@@ -239,7 +242,7 @@ export const RESOURCES: ResourceDef[] = [
     importable: yes, orderBy: "stateName",
     central: true, fields: [
       { name: "stateName", label: "State", type: "select", options: states, required: yes, list: yes, aliases: ["State_Name"] },
-      { name: "leaveType", label: "Leave type", type: "select", options: ["CL", "SL", "EL"], required: yes, list: yes, aliases: ["Leave_Type"] },
+      { name: "leaveType", label: "Leave type", type: "select", optionsRef: "leaveTypes", options: ["CL", "SL", "EL"], required: yes, list: yes, aliases: ["Leave_Type"] },
       { name: "daysPerYear", label: "Days per year", type: "number", list: yes, aliases: ["Days_Per_Year"] },
       { name: "accrual", label: "Accrual", type: "select", options: ["Monthly", "Yearly on 1 January", "1 day per 20 days worked"], default: "Monthly", list: yes },
       { name: "maxCarryForward", label: "Maximum carry forward (days)", type: "number", aliases: ["Max_Carry_Forward"] },
@@ -251,17 +254,38 @@ export const RESOURCES: ResourceDef[] = [
     ],
   },
   {
-    key: "leave-balances", title: "Leave balances", singular: "Leave balance", group: "People", table: s.leaveBalances, labelField: "leaveType",
+    key: "leave-balances", title: "Leave balances", singular: "Leave balance", group: "HR Management", table: s.leaveBalances, labelField: "leaveType",
     help: "Updated automatically when attendance is uploaded. Enter opening balances here.", importable: yes, orderBy: "employeeId",
     fields: [
       { name: "employeeId", label: "Employee", type: "ref", ref: "employees", required: yes, list: yes, aliases: ["Employee"] },
       { name: "year", label: "Year", type: "number", required: yes, list: yes },
-      { name: "leaveType", label: "Leave type", type: "select", options: ["CL", "SL", "EL"], required: yes, list: yes },
+      { name: "leaveType", label: "Leave type", type: "select", optionsRef: "leaveTypes", options: ["CL", "SL", "EL"], required: yes, list: yes },
       { name: "opening", label: "Opening", type: "number", list: yes },
       { name: "accrued", label: "Accrued", type: "number", list: yes, readOnly: yes },
       { name: "taken", label: "Taken", type: "number", list: yes, readOnly: yes },
       { name: "encashed", label: "Encashed", type: "number" },
       { name: "closing", label: "Closing", type: "number", list: yes, readOnly: yes },
+    ],
+  },
+  {
+    key: "departments", title: "Departments", singular: "Department", group: "HR Management", table: s.departments, labelField: "name",
+    importable: yes, orderBy: "name", help: "Departments are assigned to employees at onboarding.",
+    fields: [
+      { name: "name", label: "Department", type: "text", required: yes, list: yes },
+      { name: "code", label: "Short code", type: "text", list: yes },
+      { name: "active", label: "In use", type: "checkbox", default: true, list: yes },
+    ],
+  },
+  {
+    key: "leave-types", title: "Leave types", singular: "Leave type", group: "HR Management", table: s.leaveTypes, labelField: "code",
+    orderBy: "code", help: "Every leave type the company uses: CL, SL, EL, maternity, paternity and any other. The code (up to 4 letters) is used in attendance and balances.",
+    fields: [
+      { name: "code", label: "Code (up to 4 letters)", type: "text", required: yes, list: yes },
+      { name: "name", label: "Leave type", type: "text", required: yes, list: yes },
+      { name: "paid", label: "Paid leave", type: "checkbox", default: true, list: yes },
+      { name: "daysPerYear", label: "Days per year (if fixed)", type: "number", list: yes },
+      { name: "forGender", label: "For", type: "select", options: ["All", "Female", "Male"], default: "All", list: yes },
+      { name: "active", label: "In use", type: "checkbox", default: true, list: yes },
     ],
   },
   {
@@ -399,7 +423,7 @@ export const RESOURCES: ResourceDef[] = [
     ],
   },
   {
-    key: "accidents", title: "Accident reports", singular: "Accident report", group: "People", table: s.accidentReports, labelField: "accidentDate", orderBy: "accidentDate",
+    key: "accidents", title: "Accident reports", singular: "Accident report", group: "HR Management", table: s.accidentReports, labelField: "accidentDate", orderBy: "accidentDate",
     fields: [
       { name: "placementId", label: "Worker", type: "ref", ref: "placements", required: yes, list: yes },
       { name: "accidentDate", label: "Date", type: "date", required: yes, list: yes },
@@ -417,7 +441,7 @@ export const RESOURCES: ResourceDef[] = [
 ];
 
 RESOURCES.push({
-  key: "maternity", title: "Maternity benefit", singular: "Maternity entry", group: "People", table: s.maternityRecords, labelField: "eventType", orderBy: "leaveFrom",
+  key: "maternity", title: "Maternity benefit", singular: "Maternity entry", group: "HR Management", table: s.maternityRecords, labelField: "eventType", orderBy: "leaveFrom",
   help: "Notice, proofs, leave and payments under the Maternity Benefit Act. Printed on Form A.",
   fields: [
     { name: "placementId", label: "Worker", type: "ref", ref: "placements", required: yes, list: yes },

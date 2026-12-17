@@ -62,7 +62,7 @@ export default async function ResourceList({ params, searchParams }: { params: P
                   else if ((c.type === "select" && (c.name === "status" || c.name === "kind")) || c.name === "minWageCheck") out = v ? <Badge>{String(v)}</Badge> : "";
                   return <td key={c.name} className={c.type === "money" ? "num" : ""}>{out}</td>;
                 })}
-                <td className="nowrap"><Link href={`/r/${res.key}/${r.id}`}>{canWrite ? "Edit" : "View"}</Link></td>
+                <td className="nowrap">{res.key === "employees" ? <><Link href={`/employees/${r.id}`}>Record</Link> · </> : null}<Link href={`/r/${res.key}/${r.id}`}>{canWrite ? "Edit" : "View"}</Link></td>
               </tr>
             ))}
           </tbody>

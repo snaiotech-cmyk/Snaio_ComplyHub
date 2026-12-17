@@ -54,9 +54,18 @@ export default async function PeriodPage({ params, searchParams }: { params: Pro
             {["Attendance Validated", "Payroll Processed"].includes(p.status) ? (
               <form action={runPayrollAction.bind(null, p.id)}><button className="btn">{p.status === "Payroll Processed" ? "Run payroll again" : "Run payroll"}</button></form>
             ) : null}
-            {p.status === "Payroll Processed" && mayApprove ? <form action={periodStatusAction.bind(null, p.id, "approve")}><button className="btn ok">Approve payroll</button></form> : null}
+            {p.status === "Payroll Processed" && !p.submittedAt && !mayApprove ? <form action={periodStatusAction.bind(null, p.id, "submit")}><button className="btn ok">Checked: send for approval</button></form> : null}
+            {p.status === "Payroll Processed" && mayApprove && !(u.role === "division" && p.divisionApprovedAt) ? (
+              <form action={periodStatusAction.bind(null, p.id, "approve")}><button className="btn ok">{u.role === "division" ? "Approve (division)" : "Final approval"}</button></form>
+            ) : null}
             {p.status === "Approved" && mayApprove ? <form action={periodStatusAction.bind(null, p.id, "lock")}><button className="btn ok">Lock month</button></form> : null}
-            {p.status === "Payroll Processed" && !mayApprove ? <span className="muted">Payroll is done. Your admin approves and locks the month.</span> : null}
+            {p.status === "Payroll Processed" ? (
+              <span className="approval-chain">
+                <span className={p.submittedAt ? "done" : ""}>Draft checked{p.submittedBy ? ` by ${p.submittedBy}` : ""}</span>
+                <span className={p.divisionApprovedAt ? "done" : ""}>Division approval{p.divisionApprovedBy ? ` by ${p.divisionApprovedBy}` : ""}</span>
+                <span>Super Admin final approval</span>
+              </span>
+            ) : null}
             {p.status === "Open" ? <span className="muted">Upload this month&apos;s attendance from the Monthly run page.</span> : null}
           </div>
           {["Payroll Processed", "Approved", "Locked"].includes(p.status) && isCompanyAdmin(u.role) ? (

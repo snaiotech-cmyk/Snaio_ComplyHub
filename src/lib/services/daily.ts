@@ -11,10 +11,11 @@ import { paidDaysOf } from "../payroll/engine";
 import { CLOSED, openMonth, postLeave, runPayroll, UserError } from "./monthly";
 import { monthEnd, monthStart } from "./rules";
 
-export const DAY_CODES = ["P", "A", "WO", "PH", "CL", "SL", "EL", "HD"] as const;
+export const DAY_CODES = ["P", "A", "WO", "PH", "CL", "SL", "EL", "ML", "PL", "LOP", "HD"] as const;
 export type DayCode = (typeof DAY_CODES)[number];
 export const DAY_LABELS: Record<DayCode, string> = {
-  P: "Present", A: "Absent", WO: "Weekly off", PH: "Paid holiday", CL: "Casual leave", SL: "Sick leave", EL: "Earned leave", HD: "Half day",
+  P: "Present", A: "Absent", WO: "Weekly off", PH: "Paid holiday", CL: "Casual leave", SL: "Sick leave", EL: "Earned leave",
+  ML: "Maternity leave", PL: "Paternity leave", LOP: "Leave without pay", HD: "Half day",
 };
 
 /** Today in India (the app's working time zone), as YYYY-MM-DD. */
@@ -146,6 +147,8 @@ export function totalsFromCodes(codes: string[]) {
     else if (c === "CL") t.cl++;
     else if (c === "SL") t.sl++;
     else if (c === "EL") t.el++;
+    // maternity and paternity leave are paid leave (shown with earned leave in the month totals)
+    else if (c === "ML" || c === "PL") t.el++;
     else { t.lop++; if (c === "") t.unmarked++; }
   }
   return t;

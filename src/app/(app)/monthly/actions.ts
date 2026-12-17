@@ -2,8 +2,9 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { audit, requireCompanyAdmin, requireWriter } from "@/lib/auth";
+import { approvePayrollStep, submitPayroll, tellApprovers } from "@/lib/services/approvals";
 import { getDb } from "@/lib/db";
-import { canApprove } from "@/lib/roles";
+import { canApprove, isCompanyAdmin } from "@/lib/roles";
 import { assertPeriodInSites, importAttendance, openMonth, runPayroll, setPeriodStatus, UserError } from "@/lib/services/monthly";
 
 const back = (path: string, kind: "ok" | "err", msg: string) => redirect(`${path}?${kind}=${encodeURIComponent(msg)}`);
@@ -67,17 +68,32 @@ export async function runAllPayrollAction(fd: FormData) {
   back("/monthly", problems.length ? "err" : "ok", `Payroll run for ${done} site-month(s).${problems.length ? " Skipped: " + [...new Set(problems)].join(" ") : ""}`);
 }
 
-export async function periodStatusAction(periodId: number, action: "approve" | "lock" | "reopen", fd: FormData) {
+export async function periodStatusAction(periodId: number, action: "submit" | "approve" | "lock" | "reopen", fd: FormData) {
   const u = action === "reopen" ? await requireCompanyAdmin("payroll") : await requireWriter("payroll");
   const path = `/monthly/${periodId}`;
+  let text = "";
   try {
-    if (action !== "reopen" && !canApprove(u.role)) throw new UserError("Your admin or division manager approves and locks the month.");
-    await assertPeriodInSites(getDb(), u.tenantId, periodId, u.siteIds);
-    await setPeriodStatus(getDb(), u.tenantId, periodId, action, u.name, String(fd.get("reason") ?? ""));
+    const db = getDb();
+    await assertPeriodInSites(db, u.tenantId, periodId, u.siteIds);
+    if (action === "submit") {
+      await submitPayroll(db, u.tenantId, periodId, u.name);
+      await tellApprovers(db, u.tenantId, `Payroll sent for approval by ${u.name}`, path);
+      text = "Sent for approval. It is now in the Approvals list of your Division Manager or Super Admin.";
+    } else if (action === "approve") {
+      if (!canApprove(u.role)) throw new UserError("Your Division Manager or Super Admin approves the payroll.");
+      const step = await approvePayrollStep(db, { id: u.id, tenantId: u.tenantId, role: u.role, siteIds: u.siteIds, features: u.features }, periodId, u.name);
+      if (step === "final") await setPeriodStatus(db, u.tenantId, periodId, "approve", u.name);
+      else await tellApprovers(db, u.tenantId, `Payroll approved by Division Manager ${u.name}: final approval needed`, path);
+      text = step === "final" ? "Payroll approved (final)." : "Approved at division level. The Super Admin gives the final approval.";
+    } else {
+      if (action === "lock" && !isCompanyAdmin(u.role) && u.role !== "division") throw new UserError("Your Division Manager or Super Admin locks the month.");
+      await setPeriodStatus(db, u.tenantId, periodId, action, u.name, String(fd.get("reason") ?? ""));
+      text = action === "lock" ? "Month locked. No more changes until it is reopened." : "Month reopened. Upload attendance or run payroll again.";
+    }
     await audit(u, action, "periods", periodId, String(fd.get("reason") ?? ""));
   } catch (e) {
     back(path, "err", msg(e));
   }
   revalidatePath(path);
-  back(path, "ok", action === "approve" ? "Payroll approved." : action === "lock" ? "Month locked. No more changes until it is reopened." : "Month reopened. Upload attendance or run payroll again.");
+  back(path, "ok", text);
 }
