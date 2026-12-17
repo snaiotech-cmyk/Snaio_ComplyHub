@@ -1,12 +1,12 @@
 /**
  * Notifications in the app, plus the same by email.
  * A company's notifications go only to its Super Admins (role owner). The Developer Admin team's go to every
- * platform admin (role superadmin), or to DEVELOPER_EMAIL when that is set.
+ * platform admin (role superadmin), or to the developer email in Email settings (or DEVELOPER_EMAIL) when that is set.
  */
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { DB } from "../db";
 import { developerNotices, notifications, tenants, users } from "../db/schema";
-import { sendMail } from "./mail";
+import { developerAddresses, sendMail } from "./mail";
 import { UserError } from "./monthly";
 
 export interface Note { kind: "notice" | "bug" | "chat" | "renewal" | "act" | "system"; title: string; body?: string; link?: string | null; dedupeKey?: string }
@@ -20,7 +20,8 @@ export async function ownerEmails(db: DB, tenantId: number) {
 }
 
 export async function developerEmails(db: DB) {
-  if (process.env.DEVELOPER_EMAIL) return process.env.DEVELOPER_EMAIL.split(",").map((s) => s.trim()).filter(Boolean);
+  const set = await developerAddresses(db);
+  if (set.length) return set;
   return (await db.select({ e: users.email }).from(users).where(and(eq(users.role, "superadmin"), eq(users.active, true)))).map((r) => r.e);
 }
 

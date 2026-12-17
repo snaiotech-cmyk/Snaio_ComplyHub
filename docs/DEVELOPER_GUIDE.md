@@ -58,7 +58,9 @@ same whether or not the email exists.
 ### Messages between companies and the Developer Admin
 
 - `services/mail.ts`: `sendMail` never throws; every mail is logged in `email_outbox` (sent / failed / not-configured).
-  SMTP comes from `SMTP_*` env vars; sign-in codes are not kept in the outbox once SMTP is set.
+  SMTP comes from Developer Admin > Email settings (`platform_settings` key `mail`, password sealed with
+  `lib/secret-box.ts`, AES-256-GCM keyed from `APP_SECRET` or `DATABASE_URL`), else from the `SMTP_*` env vars.
+  Settings are cached for 30 s and reloaded on save. Sign-in codes are not kept in the outbox once email is set up.
 - `services/notify.ts`: `notifyCompany` (that company's Super Admins only) and `notifyDevelopers`, each in the app
   (`notifications`, `dedupe_key` stops repeats) and by email. `sendNotice` = Developer Admin notices.
 - `services/bugs.ts` (High / Medium / Low, replies both ways, closing tells the company, a company reply reopens),

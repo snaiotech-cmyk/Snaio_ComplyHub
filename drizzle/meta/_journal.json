@@ -64,6 +64,13 @@
       "when": 1797440540539,
       "tag": "0008_daily_transfers_portal",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797490241852,
+      "tag": "0009_platform_settings",
+      "breakpoints": true
     }
   ]
 }

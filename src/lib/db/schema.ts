@@ -1001,3 +1001,14 @@ export const checkins = pgTable("checkins", {
   latitude: numeric("latitude", { precision: 9, scale: 6, mode: "number" }),
   longitude: numeric("longitude", { precision: 9, scale: 6, mode: "number" }),
 }, (t) => [index("checkins_emp_idx").on(t.tenantId, t.employeeId, t.at)]);
+
+/**
+ * Platform-wide settings set by the Developer Admin on screen (one row per key), e.g. "mail" for the SMTP server.
+ * Secrets inside value are encrypted with src/lib/secret-box.ts, never stored as plain text.
+ */
+export const platformSettings = pgTable("platform_settings", {
+  key: varchar("key", { length: 60 }).primaryKey(),
+  value: jsonb("value").notNull(),
+  updatedBy: integer("updated_by").references(() => users.id, { onDelete: "set null" }),
+  updatedAt: updated(),
+});

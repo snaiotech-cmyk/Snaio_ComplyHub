@@ -17,6 +17,7 @@ const mon = (ym: string) => new Date(`${ym}-01T00:00:00Z`).toLocaleString("en-IN
 
 export default async function AdminDashboard() {
   const db = getDb();
+  const mailOn = await mailConfigured(db);
   await ensurePlans(db);
   await ensurePackages(db);
   await renewalReminders(db);
@@ -25,7 +26,7 @@ export default async function AdminDashboard() {
   return (
     <>
       <PageHead title="Developer Admin dashboard" sub="Every client company at a glance: licences, usage, renewals, revenue, bugs and messages." />
-      {!mailConfigured() ? <div className="alert warn">Email is not set up (SMTP_HOST). Nothing is emailed; see <Link href="/admin/outbox">Email outbox</Link> for what would have gone.</div> : null}
+      {!mailOn ? <div className="alert warn">Email is not set up. Nothing is emailed; <Link href="/admin/email">set up email</Link>, and see <Link href="/admin/outbox">Email outbox</Link> for what would have gone.</div> : null}
       <div className="grid g4">
         <Kpi tone={1} label="Client companies" value={int(c.total)} sub={`${c.active} paid · ${c.trial} on free month`} />
         <Kpi tone={2} label="Revenue this year" value={rs(s.revenue.year)} sub={`${rs(s.revenue.month)} this month · ${rs(s.revenue.all)} in all`} />

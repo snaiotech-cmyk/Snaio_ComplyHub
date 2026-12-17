@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { desc } from "drizzle-orm";
 import { Badge, PageHead } from "@/components/ui";
 import { getDb } from "@/lib/db";
@@ -7,12 +8,14 @@ import { mailConfigured } from "@/lib/services/mail";
 export const metadata = { title: "Email outbox" };
 
 export default async function Outbox() {
-  const rows = await getDb().select().from(emailOutbox).orderBy(desc(emailOutbox.id)).limit(200);
+  const db = getDb();
+  const mailOn = await mailConfigured(db);
+  const rows = await db.select().from(emailOutbox).orderBy(desc(emailOutbox.id)).limit(200);
   return (
     <>
       <PageHead title="Email outbox" sub="Every email the application sent or tried to send." />
-      {mailConfigured() ? <div className="alert info">Email is set up. Sign-in codes are not kept here.</div>
-        : <div className="alert warn">Email is not set up: nothing is sent. Set SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS and MAIL_FROM in the server settings. Until then, sign-in codes appear here so you can pass them on.</div>}
+      {mailOn ? <div className="alert info">Email is set up (<Link href="/admin/email">Email settings</Link>). Sign-in codes are not kept here.</div>
+        : <div className="alert warn">Email is not set up: nothing is sent. <Link href="/admin/email">Set up email</Link>. Until then, sign-in codes appear here so you can pass them on.</div>}
       <div className="table-wrap"><table className="data"><thead><tr><th>Time</th><th>To</th><th>Subject</th><th>Status</th><th>Message</th></tr></thead>
         <tbody>{rows.map((r) => (
           <tr key={r.id}><td className="nowrap">{r.createdAt.toISOString().slice(0, 16).replace("T", " ")}</td><td>{r.toAddress}</td><td>{r.subject}</td>
