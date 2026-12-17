@@ -155,7 +155,7 @@ Labour Welfare Fund). **Every act and form number starts "not verified"** until 
   register can be made from a template: tick the columns (employee, attendance, wages, deductions, blank signature
   column), set their order, and choose one page per site-month and a totals row. Documents with special calculations
   still need the ComplyHub team.
-- When the ComplyHub team adds an act, your admin gets a notification and email, and chooses **Add** or
+- When the ComplyHub team adds an act, your Super Admin gets a notification and email, and chooses **Add** or
   **Not now** at the top of the Statutory page.
 - Site HR and Division Managers see the acts and documents and generate them for their own sites; their history shows
   their sites only.
@@ -164,7 +164,7 @@ Labour Welfare Fund). **Every act and form number starts "not verified"** until 
 
 *Report a bug*: say which screen, the priority (High: work stopped or numbers wrong; Medium: something fails but
 there is a way round; Low: looks or wording), the steps, what you expected and what happened. Open a bug to read the
-ComplyHub team's replies and answer them. When the team fixes or closes it, your admin gets a notification and an
+ComplyHub team's replies and answer them. When the team fixes or closes it, your Super Admin gets a notification and an
 email. Replying to a closed bug opens it again.
 
 ## Signing in, first time and forgotten password
