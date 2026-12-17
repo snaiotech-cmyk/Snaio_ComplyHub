@@ -1,7 +1,7 @@
 /** Exit with full and final settlement, and salary revision. */
 import { and, desc, eq, ne } from "drizzle-orm";
 import type { DB } from "../db";
-import { advances, employees, exits, leaveBalances, placements, salaryRevisions } from "../db/schema";
+import { advances, employees, exits, leaveBalances, placements, salaryRevisions, users } from "../db/schema";
 import { calculateExit } from "../leave-exit";
 import { r2 } from "../payroll/round";
 import { getResource } from "../resources";
@@ -46,7 +46,11 @@ export async function recordExit(db: DB, tenantId: number, input: { placementId:
     await tx.update(advances).set({ status: "Closed", balance: 0 }).where(and(eq(advances.tenantId, tenantId), eq(advances.placementId, p.id), eq(advances.status, "Active")));
     const others = await tx.select({ id: placements.id }).from(placements)
       .where(and(eq(placements.tenantId, tenantId), eq(placements.employeeId, p.employeeId), eq(placements.status, "Active"), ne(placements.id, p.id)));
-    if (!others.length) await tx.update(employees).set({ status: "Exited" }).where(eq(employees.id, p.employeeId));
+    if (!others.length) {
+      await tx.update(employees).set({ status: "Exited" }).where(eq(employees.id, p.employeeId));
+      // a worker who has left can no longer sign in to the employee portal
+      await tx.update(users).set({ active: false }).where(and(eq(users.tenantId, tenantId), eq(users.employeeId, p.employeeId), eq(users.role, "employee")));
+    }
     if (calc.elBalance > 0 && calc.leaveEncashment > 0) {
       const year = Number(input.exitDate.slice(0, 4));
       const [lb] = await tx.select().from(leaveBalances).where(and(eq(leaveBalances.tenantId, tenantId), eq(leaveBalances.employeeId, p.employeeId), eq(leaveBalances.year, year), eq(leaveBalances.leaveType, "EL")));

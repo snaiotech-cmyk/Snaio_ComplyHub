@@ -13,14 +13,16 @@ const mask = (e: string) => e.replace(/^(.)(.*)(@.*)$/, (_, a: string, b: string
 export default async function VerifyPage() {
   // read the cookie first: it makes the page per-request, so the build never opens the database here
   const ticket = await otpTicket();
-  const who = await ticketUser(getDb(), ticket, "verify");
+  const db = getDb();
+  const who = await ticketUser(db, ticket, "verify");
+  const mailOn = await mailConfigured(db);
   return (
     <div className="auth"><div className="box">
       <div className="logo">{PRODUCT}</div>
       <h3 style={{ textAlign: "center" }}>Confirm your email</h3>
       {who ? <p className="small muted" style={{ textAlign: "center" }}>This is your first sign-in. We sent a 6-digit code to {mask(who.email)}. It works for 10 minutes.</p>
         : <div className="alert warn">The code has expired. Ask for a new one below, or <Link href="/login">sign in again</Link>.</div>}
-      {!mailConfigured() ? <div className="alert info small">Email is not set up on this server yet: the Developer Admin can see the code under Email outbox.</div> : null}
+      {!mailOn ? <div className="alert info small">Email is not set up on this server yet: the Developer Admin can see the code under Email outbox.</div> : null}
       <VerifyForm />
     </div></div>
   );

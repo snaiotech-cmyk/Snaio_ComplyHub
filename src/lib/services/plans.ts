@@ -108,7 +108,7 @@ export const notInPlan = (feature: string, planName?: string | null) =>
 /** What the company uses now, to compare with its limits. */
 export async function usage(db: DB, tenantId: number): Promise<Record<LimitKey, number>> {
   const [u] = await db.select({
-    admins: sql<number>`count(*) filter (where ${users.role} not in ('sitehr', 'division'))::int`,
+    admins: sql<number>`count(*) filter (where ${users.role} not in ('sitehr', 'division', 'employee'))::int`,
     siteHrs: sql<number>`count(*) filter (where ${users.role} = 'sitehr')::int`,
     divs: sql<number>`count(*) filter (where ${users.role} = 'division')::int`,
   }).from(users).where(and(eq(users.tenantId, tenantId), eq(users.active, true)));

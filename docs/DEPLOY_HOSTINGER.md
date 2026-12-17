@@ -106,9 +106,14 @@ ACME_EMAIL=you@yourdomain.com
 `DATABASE_URL` is built from these by docker-compose, so you do not need to change it. Leave `YEARLY_PRICE_INR`, `SELLER_GST_ENTITY` and `SELLER_GSTIN` as they are until pricing and the GST entity are
 decided; they only change text on the Licence page.
 
-For email (sign-in codes for new users, forgotten passwords, bug / chat / renewal notifications) fill `SMTP_HOST`,
-`SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `MAIL_FROM` from your mail provider (for Hostinger mail: `smtp.hostinger.com`,
-port 465 or 587). Put your support address in `DEVELOPER_EMAIL`. Until SMTP is set the app still works, but nothing is
+Set `APP_SECRET` to a long random text (for example the output of `openssl rand -hex 32`) and keep it: it encrypts the
+email password saved on screen.
+
+For email (sign-in codes for new users, forgotten passwords, bug / chat / renewal notifications) the easiest way is
+**Developer Admin > Email settings** after the first sign-in: fill the mail server, port, user, password and From
+address, save, and press **Send test email**. You can instead fill `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`,
+`MAIL_FROM` and `DEVELOPER_EMAIL` here; the screen settings win when both are set (for Hostinger mail:
+`smtp.hostinger.com`, port 465 or 587). Until email is set the app still works, but nothing is
 emailed: a new user cannot get their first sign-in code except from **Email outbox** in the Developer Admin panel. Save with Ctrl+O, Enter, Ctrl+X. Then `chmod 600 .env`.
 
 ## Step 7. Start everything

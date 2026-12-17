@@ -1,7 +1,7 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { DB } from "@/lib/db";
-import { divisions, divisionSites, sessions, sites, users, userSites } from "@/lib/db/schema";
-import { limitForRole } from "@/lib/plans";
+import { divisions, divisionSites, employees, sessions, sites, users, userSites } from "@/lib/db/schema";
+import { countsAsLogin, limitForRole } from "@/lib/plans";
 import { canManageUser, creatableRoles, type CompanyRole } from "@/lib/roles";
 import { assertLimit } from "./plans";
 import { UserError } from "./monthly";
@@ -68,7 +68,20 @@ async function cleanDivision(db: DB, tenantId: number, divisionId: number | null
   return d.id;
 }
 
-export interface NewUser { name: string; email: string; role: string; passwordHash: string; siteIds?: number[]; divisionId?: number | null }
+export interface NewUser { name: string; email: string; role: string; passwordHash: string; siteIds?: number[]; divisionId?: number | null; employeeCode?: string | null }
+
+/** The active worker an employee portal login belongs to (one login per worker). */
+async function cleanEmployee(db: DB, tenantId: number, code: string | null | undefined) {
+  const c = (code ?? "").trim();
+  if (!c) throw new UserError("Enter the Employee ID this portal login belongs to.");
+  const [e] = await db.select({ id: employees.id, status: employees.status }).from(employees)
+    .where(and(eq(employees.tenantId, tenantId), sql`lower(${employees.employeeCode}) = ${c.toLowerCase()}`));
+  if (!e) throw new UserError(`No employee with ID ${c}.`);
+  if (e.status !== "Active") throw new UserError(`Employee ${c} has left; only active employees get a portal login.`);
+  const [taken] = await db.select({ id: users.id }).from(users).where(and(eq(users.tenantId, tenantId), eq(users.employeeId, e.id)));
+  if (taken) throw new UserError(`Employee ${c} already has a portal login.`);
+  return e.id;
+}
 
 /** Adds a login. Email is the unique login across the whole platform. */
 export async function addUser(db: DB, a: Actor, n: NewUser) {
@@ -81,9 +94,10 @@ export async function addUser(db: DB, a: Actor, n: NewUser) {
   if (ex) throw new UserError("That email already has an account.");
   const siteIds = n.role === "sitehr" ? await cleanSites(db, a, n.siteIds ?? []) : [];
   const divisionId = n.role === "division" ? await cleanDivision(db, a.tenantId, n.divisionId ?? null) : null;
-  await assertLimit(db, a.tenantId, limitForRole(n.role));
+  const employeeId = n.role === "employee" ? await cleanEmployee(db, a.tenantId, n.employeeCode) : null;
+  if (countsAsLogin(n.role)) await assertLimit(db, a.tenantId, limitForRole(n.role));
   return db.transaction(async (tx) => {
-    const [row] = await tx.insert(users).values({ tenantId: a.tenantId, email, name, role: n.role, divisionId, passwordHash: n.passwordHash }).returning({ id: users.id });
+    const [row] = await tx.insert(users).values({ tenantId: a.tenantId, email, name, role: n.role, divisionId, employeeId, passwordHash: n.passwordHash }).returning({ id: users.id });
     if (siteIds.length) await tx.insert(userSites).values(siteIds.map((s) => ({ tenantId: a.tenantId, userId: row.id, siteId: s })));
     return row.id;
   });

@@ -112,5 +112,6 @@ d(`performance with ${N} workers`, () => {
     expect(times["wage slips model"] + times["wage slips PDF"]).toBeLessThan(180_000);
     expect(times.dashboard).toBeLessThan(5_000);
     expect(times["guide + daily tasks"]).toBeLessThan(5_000);
-  });
+  // the budgets above add up to more than the 60 s default, so the test gets a limit to match them
+  }, 300_000);
 });

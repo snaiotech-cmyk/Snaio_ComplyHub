@@ -4,8 +4,8 @@
  *   npm run db:seed-demo -- owner@demo.example 'Demo@Pass2026' sample-data
  *   npx tsx --env-file-if-exists=.env scripts/seed-full.ts owner@demo.example [data-folder]
  *
- * Adds: Developer Admin, Head office HR, Viewer, Division Manager and Site HR logins (all with DEMO_PASSWORD
- * below), two divisions, November 2026 payroll (approved and locked), leave balances, an exit, a salary
+ * Adds: Developer Admin, Head office HR, Viewer, Division Manager, Site HR and employee portal logins (all with
+ * DEMO_PASSWORD below), two divisions, November 2026 payroll (approved and locked), leave balances, an exit, a salary
  * revision, joinings, accidents, maternity, 30 more workers, a Quick Generate batch, the acts library,
  * generated documents, guide tasks, checklists, bugs, chat, notices, a payment, a logo and a second company.
  * Safe to run again: each step that adds rows first checks whether its rows are already there and skips if so.
@@ -129,6 +129,11 @@ async function main() {
       for (const st of l.states ?? []) await db.insert(s.userSites).values({ tenantId: t, userId: u.id, siteId: siteBy(st).id });
     }
   });
+
+  await step("Employee portal login for FT-E003 (worker.e003@demo.example)", async () => {
+    const [e] = await db.select().from(s.employees).where(and(eq(s.employees.tenantId, t), eq(s.employees.employeeCode, "FT-E003")));
+    await db.insert(s.users).values({ tenantId: t, email: "worker.e003@demo.example", name: e.name, role: "employee", employeeId: e.id, passwordHash: hash, emailVerifiedAt: new Date() });
+  }, () => has(sql`select 1 from users where lower(email) = 'worker.e003@demo.example'`));
 
   // ------------------------------------------------ November 2026: attendance, payroll, approve, lock
   let novIds: number[] = [];

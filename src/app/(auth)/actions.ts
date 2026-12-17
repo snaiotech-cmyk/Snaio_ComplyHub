@@ -2,7 +2,7 @@
 import { eq, sql } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import {
-  clearOtpTicket, createSession, destroySession, getCurrentUser, hashPassword, otpTicket, passwordProblem, setOtpTicket, verifyLogin,
+  clearOtpTicket, createSession, destroySession, getCurrentUser, hashPassword, homeFor, otpTicket, passwordProblem, setOtpTicket, verifyLogin,
 } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { auditLog, users } from "@/lib/db/schema";
@@ -15,7 +15,7 @@ export type FormState = { error?: string; ok?: string; values?: Record<string, s
 
 const home = async () => {
   const u = await getCurrentUser();
-  return u?.role === "superadmin" ? "/admin" : "/dashboard";
+  return homeFor(u?.role);
 };
 
 /** Sends a first-sign-in code and moves to the code page. */

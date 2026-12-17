@@ -58,7 +58,9 @@ same whether or not the email exists.
 ### Messages between companies and the Developer Admin
 
 - `services/mail.ts`: `sendMail` never throws; every mail is logged in `email_outbox` (sent / failed / not-configured).
-  SMTP comes from `SMTP_*` env vars; sign-in codes are not kept in the outbox once SMTP is set.
+  SMTP comes from Developer Admin > Email settings (`platform_settings` key `mail`, password sealed with
+  `lib/secret-box.ts`, AES-256-GCM keyed from `APP_SECRET` or `DATABASE_URL`), else from the `SMTP_*` env vars.
+  Settings are cached for 30 s and reloaded on save. Sign-in codes are not kept in the outbox once email is set up.
 - `services/notify.ts`: `notifyCompany` (that company's Super Admins only) and `notifyDevelopers`, each in the app
   (`notifications`, `dedupe_key` stops repeats) and by email. `sendNotice` = Developer Admin notices.
 - `services/bugs.ts` (High / Medium / Low, replies both ways, closing tells the company, a company reply reopens),
@@ -78,6 +80,20 @@ same whether or not the email exists.
   `services/records.ts`, `assertPlacementInSites`, `assertPeriodInSites`, `importAttendance`, `dashboard`, `navBadges`).
   Documents get `scopeSites` from the server, never from the URL. A new screen open to scoped roles must do the same.
 - Users and divisions: `src/lib/services/users.ts`. Tests: `tests/roles-sites.test.ts`.
+
+### Daily attendance, transfers and the employee portal
+
+- `daily_attendance` (one row per placement per day; `source` manual or checkin), `transfers`, `checkins`, and
+  `users.employee_id` (migration `0008_daily_transfers_portal`).
+- `services/daily.ts`: `saveDay`, `dayRoster`, `monthGrid`, `rollUpMonth` (writes the month's `attendance` row from the days,
+  keeps the codes as `muster_codes`, sets the period to Attendance Validated, posts leave) and `runMonth` (roll up and run
+  payroll per site). Unmarked past days count as absent; days still to come (`~`) are not counted. `localToday()` is India time.
+- `services/transfers.ts`: request (from the user's own sites), `mayDecide` (owner / hr / a division over both sites),
+  approve (ends the old placement the day before, saves a new one through `saveRecord` so the minimum wage is re-checked).
+- Employee portal: role `employee` (`lib/roles.ts`), `requireEmployee()` in `lib/auth.ts`, pages under `src/app/me`, data in
+  `services/portal.ts` (every query is limited to the login's `employeeId`). `requireUser` sends an employee to `/me`;
+  `homeFor(role)` picks the landing page. Employee logins are not counted in `usage().users`.
+- Site HR menu: `SITE_HR_NAV` in `src/app/(app)/layout.tsx`. Tests: `tests/daily-transfers-portal.test.ts`.
 
 ### Dashboards
 

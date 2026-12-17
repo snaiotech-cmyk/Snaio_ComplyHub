@@ -32,6 +32,8 @@ export interface CurrentUser {
   planName: string | null;
   features: string[];
   limits: Required<Limits>;
+  /** Employee portal login: the worker it belongs to. */
+  employeeId: number | null;
   /** Sites this user may see (null = every site): a Site HR's own sites, a Division Manager's division. */
   allowedSiteIds: number[] | null;
   divisionId: number | null;
@@ -157,6 +159,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   return {
     allowedSiteIds: allowed,
     divisionId: row.u.divisionId ?? null,
+    employeeId: row.u.employeeId ?? null,
     currentSiteId: current,
     siteIds: effectiveSites(allowed, current),
     planName: plan?.name ?? null,
@@ -180,6 +183,7 @@ export async function requireUser(feature?: string): Promise<CurrentUser & { ten
   const u = await getCurrentUser();
   if (!u) redirect("/login");
   if (u.role === "superadmin" || u.tenantId == null) redirect("/admin");
+  if (u.role === "employee") redirect("/me");
   const blocked = scopedBlock(u);
   if (blocked) redirect(`/no-access?why=${blocked}`);
   if (isScopedRole(u.role)) {
@@ -191,6 +195,18 @@ export async function requireUser(feature?: string): Promise<CurrentUser & { ten
 }
 
 export { scopedBlock };
+
+/** For the employee portal (/me): the signed-in worker's own login, with the plan's portal switched on. */
+export async function requireEmployee(): Promise<CurrentUser & { tenantId: number; employeeId: number }> {
+  const u = await getCurrentUser();
+  if (!u) redirect("/login");
+  if (u.role === "superadmin" || u.tenantId == null) redirect("/admin");
+  if (u.role !== "employee") redirect("/dashboard");
+  if (!u.employeeId || !u.features.includes("employee-portal")) redirect("/no-access?why=portal");
+  return u as CurrentUser & { tenantId: number; employeeId: number };
+}
+
+export { homeFor } from "./roles";
 
 /** For API routes: 403 when a Site HR or Division Manager asks for something outside their screens. */
 export function roleDenied(u: Pick<CurrentUser, "role" | "features" | "allowedSiteIds">, allowed: boolean): Response | null {

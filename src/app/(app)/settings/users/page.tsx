@@ -27,7 +27,7 @@ async function addUserAction(fd: FormData) {
     const email = String(fd.get("email") ?? "").trim().toLowerCase();
     const id = await addUser(getDb(), actorOf(u), {
       name: String(fd.get("name") ?? ""), email, role: String(fd.get("role") ?? ""), passwordHash: await hashPassword(pw),
-      siteIds: ids(fd, "site"), divisionId: Number(fd.get("division")) || null,
+      siteIds: ids(fd, "site"), divisionId: Number(fd.get("division")) || null, employeeCode: String(fd.get("employeeCode") ?? ""),
     });
     await audit(u, "user-add", "users", id, email);
     msg = `User ${email} added. Share the password with them privately; they can change it under My account after signing in.`;
@@ -75,7 +75,8 @@ export default async function UsersPage({ searchParams }: { searchParams: SP }) 
     .map((k) => `${LIMIT_WORDS[k]}: ${used[k]} of ${u.limits[k] ?? "no limit"}`).join(" · ");
   const siteName = new Map(siteList.map((s) => [s.id, s.code]));
   const scopeText = (x: (typeof list)[number]) =>
-    x.role === "sitehr" ? (x.siteIds.map((s) => siteName.get(s) ?? `#${s}`).join(", ") || "No site yet")
+    x.role === "employee" ? "Own portal only"
+      : x.role === "sitehr" ? (x.siteIds.map((s) => siteName.get(s) ?? `#${s}`).join(", ") || "No site yet")
       : x.role === "division" ? `${x.divisionName ?? "No division"} (${x.siteIds.length} sites)` : "All sites";
   const siteBoxes = (checked: number[]) => (
     <div className="checks">{siteList.map((s) => (
@@ -87,7 +88,7 @@ export default async function UsersPage({ searchParams }: { searchParams: SP }) 
   );
   const sub = u.role === "division"
     ? "You add and switch off Site HR logins for the sites of your division."
-    : "Super Admin: everything. Head office HR: day-to-day work on every site. Division Manager: the sites of one division. Site HR: their own sites only. Viewer: read only.";
+    : "Super Admin: everything. Head office HR: day-to-day work on every site. Division Manager: the sites of one division. Site HR: their own sites only. Viewer: read only. Employee: their own portal (payslips, leave, check-in).";
   return (
     <>
       <PageHead title="Users" sub={sub} />
@@ -124,6 +125,8 @@ export default async function UsersPage({ searchParams }: { searchParams: SP }) 
             </div>
               {roles.includes("sitehr") ? <><p className="muted">For a Site HR, tick their sites:</p>{siteBoxes([])}</> : null}
               {roles.includes("division") ? <div className="field"><label>For a Division Manager, their division</label>{divSelect(null)}</div> : null}
+              {roles.includes("employee") ? <div className="field"><label>For an employee portal login, their Employee ID</label><input type="text" name="employeeCode" placeholder="e.g. FT-E001" />
+                <div className="help">The worker signs in to see their payslips, leave and check-in. It does not count as an admin login.</div></div> : null}
               <div className="btnrow"><button className="btn">Add user</button></div></form></div>
         ) : null}
         <div className="card"><h3>My password</h3><p><Link href="/settings/account">Change my password</Link></p></div>
