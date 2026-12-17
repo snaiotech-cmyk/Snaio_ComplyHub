@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { eq } from "drizzle-orm";
+import { swatch } from "@/components/brand";
 import { Icon } from "@/components/icons";
 import { SearchButton, SideNav, type NavGroup } from "@/components/nav";
 import { initials, UserFoot } from "@/components/user-foot";
@@ -82,7 +83,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <header className="topbar no-print" style={site ? { background: site.colors.bg, borderColor: site.colors.border } : undefined}>
           <div className="topbar-co">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            {logoId ? <img className="topbar-logo" src={`/api/logo?v=${logoId}`} alt="" /> : <span className="topbar-logo none">{(companyName || "?").slice(0, 1)}</span>}
+            {logoId ? <img className="topbar-logo" src={`/api/logo?v=${logoId}`} alt="" /> : <span className="topbar-logo none" style={{ background: swatch(companyName) }}>{(companyName || "?").slice(0, 1)}</span>}
             <div>
               <div className="topbar-name">{companyName}</div>
               {site ? (
@@ -97,13 +98,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <div className="topbar-user">
             <SearchButton />
             {owner ? <Link href="/notifications" className="bell" title="Notifications"><Icon name="bell" size={19} />{notes ? <span className="bell-dot">{notes}</span> : null}</Link> : null}
-            <Link href="/settings/account" className="me-chip" title="My account"><span className="avatar">{initials(u.name)}</span><span className="me-text"><b>{u.name}</b><span>{roleLabel(u.role)}</span></span></Link>
+            <Link href="/settings/account" className="me-chip" title="My account"><span className="avatar" style={{ background: swatch(u.name) }}>{initials(u.name)}</span><span className="me-text"><b>{u.name}</b><span>{roleLabel(u.role)}</span></span></Link>
           </div>
         </header>
         {!u.licence.canWrite ? (
-          <div className="alert warn no-print">{u.licence.message} <Link href="/settings/licence">Licence details</Link></div>
+          <div className="alert warn no-print">{u.licence.message} {u.role === "owner" ? <Link href="/settings/licence">Licence details</Link> : "Your company's Owner can renew it."}</div>
         ) : u.licence.daysLeft != null && u.licence.daysLeft <= 7 ? (
-          <div className="alert warn no-print">{u.licence.label}. <Link href="/settings/licence">Renew</Link></div>
+          <div className="alert warn no-print">{u.licence.label}. {u.role === "owner" ? <Link href="/settings/licence">Renew</Link> : "Your company's Owner can renew it."}</div>
         ) : null}
         {children}
       </main>

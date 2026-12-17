@@ -103,7 +103,7 @@ export default async function UsersPage({ searchParams }: { searchParams: SP }) 
     <>
       <PageHead title="Users" sub={sub} />
       <Flash ok={one(sp.ok)} err={one(sp.err)} />
-      {u.role !== "sitehr" ? <p className="small muted">Logins in use: {loginText}. <Link href="/settings/licence">Licence and add-ons</Link></p> : null}
+      {u.role !== "sitehr" ? <p className="small muted">Logins in use: {loginText}.{u.role === "owner" ? <> <Link href="/settings/licence">Licence and add-ons</Link></> : null}</p> : null}
       {isCompanyAdmin(u.role) && u.features.includes("divisions") ? <p><Link href="/settings/divisions">Divisions: group sites under a Division Manager</Link></p> : null}
       <div className="table-wrap"><table className="data">
         <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Sites</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead>

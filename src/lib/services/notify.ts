@@ -35,14 +35,15 @@ async function save(db: DB, tenantId: number | null, n: Note) {
 /** To a company's admins: in the app and by email. */
 export async function notifyCompany(db: DB, tenantId: number, n: Note, opts: { email?: boolean } = {}) {
   if (!(await save(db, tenantId, n))) return false;
-  if (opts.email !== false) for (const to of await ownerEmails(db, tenantId)) await sendMail(db, { to, subject: n.title, text: mailText(n), tenantId });
+  // all at once, so a slow or broken mail server costs one wait, not one per person
+  if (opts.email !== false) await Promise.all((await ownerEmails(db, tenantId)).map((to) => sendMail(db, { to, subject: n.title, text: mailText(n), tenantId })));
   return true;
 }
 
 /** To the Super Admin team: in the app and by email. */
 export async function notifyDevelopers(db: DB, n: Note, opts: { email?: boolean; tenantId?: number | null } = {}) {
   if (!(await save(db, null, n))) return false;
-  if (opts.email !== false) for (const to of await developerEmails(db)) await sendMail(db, { to, subject: n.title, text: mailText(n), tenantId: opts.tenantId ?? null });
+  if (opts.email !== false) await Promise.all((await developerEmails(db)).map((to) => sendMail(db, { to, subject: n.title, text: mailText(n), tenantId: opts.tenantId ?? null })));
   return true;
 }
 

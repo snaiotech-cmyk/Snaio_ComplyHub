@@ -1,3 +1,4 @@
+import { Brand } from "@/components/brand";
 import Link from "next/link";
 import { requireEmployee } from "@/lib/auth";
 import { PRODUCT } from "@/lib/format";
@@ -10,7 +11,7 @@ export default async function PortalLayout({ children }: { children: React.React
     <div className="portal">
       <header className="portal-top no-print">
         <div>
-          <div style={{ fontWeight: 800, fontSize: 18 }}>{PRODUCT}</div>
+          <Brand product={PRODUCT} size={28} />
           <div className="small" style={{ opacity: 0.9 }}>{u.name} · {u.tenantName}</div>
         </div>
         <nav className="small">

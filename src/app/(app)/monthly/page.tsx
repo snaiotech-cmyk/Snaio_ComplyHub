@@ -20,7 +20,11 @@ export default async function MonthlyPage({ searchParams }: { searchParams: SP }
   const pay = ids.length ? await db.select({ id: payrollRecords.periodId, g: sql<number>`sum(gross)::float`, n: sql<number>`sum(net_pay)::float` }).from(payrollRecords).where(inArray(payrollRecords.periodId, ids)).groupBy(payrollRecords.periodId) : [];
   const uploads = await db.select().from(attendanceUploads).where(and(eq(attendanceUploads.tenantId, u.tenantId), u.allowedSiteIds ? eq(attendanceUploads.uploadedBy, u.id) : undefined)).orderBy(sql`${attendanceUploads.id} desc`).limit(5);
   const now = new Date();
-  const thisMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  // wages are run in the month after: offer last month, and the template follows the newest month still open
+  const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const thisMonth = `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, "0")}`;
+  const openOne = list.find((x) => x.p.status === "Open" || x.p.status === "Attendance Validated");
+  const templateMonth = openOne ? `${openOne.p.year}-${String(openOne.p.month).padStart(2, "0")}` : thisMonth;
   const groups = new Map<string, typeof list>();
   for (const x of list) {
     const k = `${x.p.year}-${x.p.month}`;
@@ -44,7 +48,7 @@ export default async function MonthlyPage({ searchParams }: { searchParams: SP }
           </div>
           <div className="card">
             <h3>2. Upload attendance ({u.siteIds ? "one file for your site(s)" : "one file, all sites"})</h3>
-            <p className="small muted">Monthly totals per worker. <a href={`/api/files/attendance-template?month=${thisMonth}`}>Download the template with your workers</a>.</p>
+            <p className="small muted">Monthly totals per worker. <a href={`/api/files/attendance-template?month=${templateMonth}`}>Download the {monthLabel(Number(templateMonth.slice(0, 4)), Number(templateMonth.slice(5, 7)))} template with your workers</a>.</p>
             <form action={uploadAttendanceAction} className="btnrow">
               <input type="file" name="file" accept=".csv,text/csv" required style={{ maxWidth: 320 }} />
               <button className="btn">Upload and check</button>
@@ -57,7 +61,7 @@ export default async function MonthlyPage({ searchParams }: { searchParams: SP }
           <span key={x.id}><Link href={`/monthly/uploads/${x.id}`}>{x.fileName}</Link> ({x.rowsOk} ok, {x.rowsFailed} problems) · </span>
         ))}</p>
       ) : null}
-      {groups.size === 0 ? <div className="card muted">No months yet. Add clients, sites and placements first (see Getting started), then open a month.</div> : null}
+      {groups.size === 0 ? <div className="card muted">No months yet. Add clients, sites and placements first (see the Setup wizard), then open a month.</div> : null}
       {[...groups.entries()].map(([k, rows]) => {
         const [y, m] = k.split("-").map(Number);
         const ready = rows.filter((x) => x.p.status === "Attendance Validated" || x.p.status === "Payroll Processed");

@@ -41,7 +41,7 @@ export default async function Dashboard({ searchParams }: { searchParams: SP }) 
     (tab === "licence" || ((tab === "alerts" || tab === "overview") && companyView)) ? licenceDash(db, u.tenantId) : Promise.resolve(null),
   ]);
   const lateDay = Number(today.slice(8, 10)) > 7;
-  const alerts = buildAlerts({
+  const alertsAll = buildAlerts({
     today,
     overdueTasks: tasks.filter((t) => t.step.state === "overdue").map((t) => ({ title: t.step.title, month: monthLabel(t.year, t.month, true), href: `/guide?ym=${t.year}-${String(t.month).padStart(2, "0")}` })),
     belowMin: d.c.below_min, minUnchecked: d.c.min_unchecked,
@@ -54,6 +54,8 @@ export default async function Dashboard({ searchParams }: { searchParams: SP }) 
     limits: lic && companyView ? lic.limits.filter((l) => l.max != null).map((l) => ({ label: l.label, used: l.used, max: l.max! })) : [],
     openBugs: companyView ? d.c.open_bugs : 0,
   });
+  // licence and payments are the Owner's: others are not sent to a page they cannot open
+  const alerts = u.role === "owner" ? alertsAll : alertsAll.filter((a) => a.href !== "/settings/licence");
 
   return (
     <>

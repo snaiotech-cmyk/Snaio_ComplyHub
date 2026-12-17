@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { Badge, Flash, Kpi, one, PageHead, type SP } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { initials } from "@/components/user-foot";
+import { swatch } from "@/components/brand";
 import { getDb } from "@/lib/db";
 import { dmy, int } from "@/lib/format";
 import { licenceState } from "@/lib/licence";
@@ -63,7 +64,7 @@ export default async function Companies({ searchParams }: { searchParams: SP }) 
           <thead><tr><th>Company</th><th>Plan</th><th>Status</th><th>Licence till</th><th className="num">Employees</th><th className="num">Users</th><th>Last sign-in</th><th></th></tr></thead>
           <tbody>{rows.map((t) => (
             <tr key={t.id}>
-              <td><Link href={`/admin/tenants/${t.id}`} className="co-name"><span className="avatar">{initials(t.name)}</span><span><b>{t.name}</b><span>#{t.id}{t.contact_email ? ` · ${t.contact_email}` : ""}</span></span></Link></td>
+              <td><Link href={`/admin/tenants/${t.id}`} className="co-name"><span className="avatar" style={{ background: swatch(t.name) }}>{initials(t.name)}</span><span><b>{t.name}</b><span>#{t.id}{t.contact_email ? ` · ${t.contact_email}` : ""}</span></span></Link></td>
               <td>{planName.get(t.plan_code) ?? t.plan_code} <span className="small muted">{t.billing_cycle}</span></td>
               <td>{t.archived_at ? <Badge tone="grey">Archived</Badge> : <Badge tone={t.status === "active" ? "ok" : t.status === "trial" ? "warn" : "bad"}>{STATUS_WORD[t.status] ?? t.status}</Badge>}
                 <div className="small muted">{t.archived_at ? `since ${new Date(t.archived_at).toISOString().slice(0, 10)}` : lic(t).label}</div></td>

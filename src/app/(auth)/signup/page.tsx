@@ -4,6 +4,7 @@ import { getDb } from "@/lib/db";
 import { PRODUCT } from "@/lib/format";
 import { ensurePlans, listPlans } from "@/lib/services/plans";
 import { SignupForm } from "./form";
+import { Brand } from "@/components/brand";
 
 export const metadata = { title: "Start free month" };
 export const dynamic = "force-dynamic";
@@ -22,7 +23,7 @@ export default async function SignupPage({ searchParams }: { searchParams: SP })
   return (
     <div className="auth">
       <div className="box">
-        <div className="logo">{PRODUCT}</div>
+        <div className="logo"><Brand product={PRODUCT} size={34} /></div>
         <p className="muted" style={{ textAlign: "center" }}>{days} days free on any plan, then monthly or yearly.</p>
         {open ? <SignupForm plans={plans} defaultPlan={one(sp.plan)} /> : <div className="alert info">Sign-up is closed. Please contact us for an account.</div>}
         <p className="small" style={{ textAlign: "center", marginTop: 16 }}>Already registered? <Link href="/login">Sign in</Link></p>

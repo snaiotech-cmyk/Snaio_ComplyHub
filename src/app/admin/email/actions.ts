@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { audit, requireSuperAdmin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { clearMailSettings, saveMailSettings, sendTestMail } from "@/lib/services/mail";
+import { checkMailServer, clearMailSettings, saveMailSettings, sendTestMail } from "@/lib/services/mail";
 
 const PATH = "/admin/email";
 const go = (k: "ok" | "err", m: string) => redirect(`${PATH}?${k}=${encodeURIComponent(m)}`);
@@ -17,7 +17,10 @@ export async function saveMailAction(fd: FormData) {
     go("err", (e as Error).message);
   }
   await audit({ id: u.id, tenantId: null }, "mail-settings", "platform_settings", undefined, `SMTP server ${f(fd, "host").trim()}:${f(fd, "port")}`);
-  go("ok", "Email settings saved. Send a test email below to check them.");
+  // sign in to the mail server now, so a wrong server or password shows at once
+  const c = await checkMailServer(getDb());
+  if (!c.ok) go("err", `Saved, but the mail server did not accept the settings. ${hint(c.error)}(${c.error})`);
+  go("ok", "Saved, and the mail server accepted the user name and password. Send a test email below to be sure.");
 }
 
 export async function clearMailAction() {
@@ -43,8 +46,8 @@ export async function testMailAction(fd: FormData) {
 /** A plain-language reading of the usual SMTP errors. */
 function hint(e: string) {
   if (/ECONNREFUSED|ENOTFOUND|EAI_AGAIN/i.test(e)) return "The mail server could not be reached: check the server name and port. ";
-  if (/ETIMEDOUT|timeout|ESOCKET|wrong version number/i.test(e)) return "No proper answer from the mail server: check the port and the Security choice (465 = SSL / TLS, 587 = STARTTLS). ";
-  if (/EAUTH|535|Invalid login|Username and Password/i.test(e)) return "The user name or password was refused. For Gmail, use an App password. ";
+  if (/ETIMEDOUT|timeout|ESOCKET|wrong version number/i.test(e)) return "No answer from the mail server: check the server name, the port and the Security choice (465 = SSL / TLS, 587 = STARTTLS). ";
+  if (/EAUTH|535|534|Invalid login|Username and Password|Application-specific/i.test(e)) return "The user name or password was refused. For Gmail, turn on 2-Step Verification and use a 16-letter App password, not your normal password. ";
   if (/550|553|sender|From/i.test(e)) return "The mail server refused the From address: use an address of that mailbox or domain. ";
   return "";
 }

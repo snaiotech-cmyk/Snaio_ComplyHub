@@ -9,7 +9,7 @@ import type postgres from "postgres";
 import * as schema from "@/lib/db/schema";
 import type { DB } from "@/lib/db";
 import { open, seal } from "@/lib/secret-box";
-import { clearMailCache, clearMailSettings, developerAddresses, mailConfigured, mailStatus, saveMailSettings, sendTestMail, setMailTransport } from "@/lib/services/mail";
+import { clearMailCache, clearMailSettings, developerAddresses, mailConfigured, mailProblem, mailStatus, saveMailSettings, sendMail, sendTestMail, setMailTransport } from "@/lib/services/mail";
 import { developerEmails } from "@/lib/services/notify";
 import { freshDb, testUrl } from "./helpers/db";
 
@@ -31,6 +31,19 @@ describe("secret box", () => {
     process.env.APP_SECRET = "test-secret-one";
     expect(open(s.slice(0, -2) + "xx")).toBeNull();
     expect(open("garbage")).toBeNull();
+  });
+});
+
+describe("mail set-up mistakes", () => {
+  it("names a website used as the mail server", () => {
+    expect(mailProblem({ host: "google.com", user: "a@gmail.com", fromAddr: "a@gmail.com" })).toMatch(/website.*smtp\.gmail\.com/);
+    expect(mailProblem({ host: "www.hostinger.com", user: "a@b.in", fromAddr: "a@b.in" })).toMatch(/smtp\.hostinger\.com/);
+  });
+  it("checks Gmail's server and From address, and the example From", () => {
+    expect(mailProblem({ host: "smtp.office365.com", user: "a@gmail.com", fromAddr: "a@gmail.com" })).toMatch(/smtp\.gmail\.com/);
+    expect(mailProblem({ host: "smtp.gmail.com", user: "a@gmail.com", fromAddr: "no-reply@x.in" })).toMatch(/From address to a@gmail\.com/);
+    expect(mailProblem({ host: "smtp.hostinger.com", user: "a@b.in", fromAddr: "no-reply@yourdomain.com" })).toMatch(/still the example/);
+    expect(mailProblem({ host: "smtp.gmail.com", user: "a@gmail.com", fromAddr: "a@gmail.com" })).toBeNull();
   });
 });
 
@@ -118,6 +131,12 @@ d("email settings on Postgres", () => {
     const [m] = await db.select().from(schema.emailOutbox).where(eq(schema.emailOutbox.toAddress, "me@example.com")).orderBy(schema.emailOutbox.id).limit(1).offset(1);
     expect(m.status).toBe("failed");
     await expect(sendTestMail(db, "not-an-email")).rejects.toThrow(/valid email/);
+  }, 60_000);
+
+  it("keeps a sign-in code readable in the outbox when sending failed", async () => {
+    expect(await sendMail(db, { to: "code@example.com", subject: "ComplyHub code: 123456", text: "Your code is 123456", secret: true })).toBe("failed");
+    const [m] = await db.select().from(schema.emailOutbox).where(eq(schema.emailOutbox.toAddress, "code@example.com"));
+    expect(m.body).toContain("123456");
   }, 60_000);
 
   it("removing the settings goes back to the server settings", async () => {

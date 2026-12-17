@@ -45,6 +45,9 @@ export interface DailyTask { year: number; month: number; step: StepView }
 
 /** Steps overdue or due in the next 7 days, across the recent wage months. */
 export async function dailyTasks(db: DB, tenantId: number, today = todayIso()): Promise<DailyTask[]> {
+  // a company still setting up (no site yet) has no monthly work: no "overdue" on the first day
+  const [hasSite] = await q<{ n: number }>(db, sql`select count(*)::int as n from sites where tenant_id = ${tenantId}`);
+  if (!hasSite?.n) return [];
   const soon = new Date(Date.parse(today) + 7 * 86400000).toISOString().slice(0, 10);
   const out: DailyTask[] = [];
   for (const mm of await guideMonths(db, tenantId, today, 3)) {

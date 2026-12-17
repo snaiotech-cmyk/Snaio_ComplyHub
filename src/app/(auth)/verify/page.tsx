@@ -5,6 +5,7 @@ import { PRODUCT } from "@/lib/format";
 import { mailConfigured } from "@/lib/services/mail";
 import { ticketUser } from "@/lib/services/otp";
 import { VerifyForm } from "../otp-forms";
+import { Brand } from "@/components/brand";
 
 export const metadata = { title: "Confirm your email" };
 
@@ -18,7 +19,7 @@ export default async function VerifyPage() {
   const mailOn = await mailConfigured(db);
   return (
     <div className="auth"><div className="box">
-      <div className="logo">{PRODUCT}</div>
+      <div className="logo"><Brand product={PRODUCT} size={34} /></div>
       <h3 style={{ textAlign: "center" }}>Confirm your email</h3>
       {who ? <p className="small muted" style={{ textAlign: "center" }}>This is your first sign-in. We sent a 6-digit code to {mask(who.email)}. It works for 10 minutes.</p>
         : <div className="alert warn">The code has expired. Ask for a new one below, or <Link href="/login">sign in again</Link>.</div>}

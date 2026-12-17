@@ -69,8 +69,12 @@ export async function signupAction(_: FormState, fd: FormData): Promise<FormStat
     companyName: v.companyName, ownerName: v.ownerName, ownerEmail: v.email, contactPhone: v.phone, passwordHash: await hashPassword(password),
     planCode: v.plan, billingCycle: v.cycle === "monthly" ? "monthly" : "yearly",
   });
-  await notifyDevelopers(db, { kind: "system", title: `New sign-up: ${v.companyName}`, body: `${v.ownerName}, plan ${v.plan}, ${v.cycle}. Free month started.`, link: `/admin/tenants/${tenant.id}` }, { tenantId: tenant.id });
-  return startVerify(user.id);
+  // the new user's code and the note to the Super Admin team go out together
+  const [, state] = await Promise.all([
+    notifyDevelopers(db, { kind: "system", title: `New sign-up: ${v.companyName}`, body: `${v.ownerName}, plan ${v.plan}, ${v.cycle}. Free month started.`, link: `/admin/tenants/${tenant.id}` }, { tenantId: tenant.id }),
+    startVerify(user.id),
+  ]);
+  return state;
 }
 
 /** The code from the email: first sign-in check. */

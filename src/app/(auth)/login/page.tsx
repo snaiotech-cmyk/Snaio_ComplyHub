@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { PRODUCT } from "@/lib/format";
 import { Flash, one, type SP } from "@/components/ui";
 import { LoginForm } from "./form";
+import { Brand } from "@/components/brand";
 
 export const metadata = { title: "Sign in" };
 
@@ -14,7 +15,7 @@ export default async function LoginPage({ searchParams }: { searchParams: SP }) 
   return (
     <div className="auth">
       <div className="box">
-        <div className="logo">{PRODUCT}</div>
+        <div className="logo"><Brand product={PRODUCT} size={34} /></div>
         <p className="muted" style={{ textAlign: "center", marginBottom: 18 }}>Payroll and compliance for manpower vendors</p>
         <Flash ok={one(sp.ok)} />
         <LoginForm />

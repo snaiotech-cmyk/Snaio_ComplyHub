@@ -6,6 +6,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Brand, swatch } from "./brand";
 import { Icon } from "./icons";
 
 export interface NavItem { href: string; label: string; icon?: string; badge?: number }
@@ -16,7 +17,7 @@ const isActive = (path: string, href: string) => {
   return path === h || (h !== "/dashboard" && h !== "/admin" && path.startsWith(h + "/"));
 };
 
-export function SideNav({ groups, product, company, licence, footer }: { groups: NavGroup[]; product: string; company: string; licence: string; footer?: ReactNode }) {
+export function SideNav({ groups, product, company, licence, footer, coIcon }: { groups: NavGroup[]; product: string; company: string; licence: string; footer?: ReactNode; coIcon?: ReactNode }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
   const [shut, setShut] = useState<Record<string, boolean>>({});
@@ -46,9 +47,9 @@ export function SideNav({ groups, product, company, licence, footer }: { groups:
       <button className="menu-toggle" onClick={() => setOpen(!open)} aria-label="Menu"><Icon name="list" size={20} /></button>
       <nav className={`side${open ? " open" : ""}`}>
         <div className="side-glow" aria-hidden="true" />
-        <div className="brand"><span className="mark"><Icon name="check" size={16} strokeWidth={3} /></span>{product}</div>
+        <div className="brand"><Brand product={product} size={30} /></div>
         <div className="side-co">
-          <span className="side-co-avatar">{(company || "?").slice(0, 1).toUpperCase()}</span>
+          {coIcon ?? <span className="side-co-avatar" style={{ background: swatch(company) }}>{(company || "?").slice(0, 1).toUpperCase()}</span>}
           <span className="side-co-text"><b>{company}</b><span>{licence}</span></span>
         </div>
         <button className="side-search" onClick={() => setPalette(true)}>

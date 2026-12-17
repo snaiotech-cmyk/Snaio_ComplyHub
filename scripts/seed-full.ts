@@ -112,13 +112,14 @@ async function main() {
   });
 
   const logins = [
+    { email: "admin@demo.example", name: "Company Admin (demo)", role: "admin" },
     { email: "hr@demo.example", name: "Head Office HR (demo)", role: "hr" },
     { email: "viewer@demo.example", name: "Auditor Viewer (demo)", role: "viewer" },
     { email: "south.manager@demo.example", name: "South Division Manager (demo)", role: "division", division: "South" },
     { email: "tn.sitehr@demo.example", name: "Chennai Site HR (demo)", role: "sitehr", states: ["Tamil Nadu"] },
     { email: "mh.sitehr@demo.example", name: "Pune Site HR (demo)", role: "sitehr", states: ["Maharashtra"] },
   ];
-  await step("Company logins: HR, viewer, division manager, 2 site HRs", async () => {
+  await step("Company logins: Admin, HR, viewer, division manager, 2 site HRs", async () => {
     for (const l of logins) {
       const [ex] = await db.select().from(s.users).where(sql`lower(${s.users.email}) = ${l.email}`);
       if (ex) continue;

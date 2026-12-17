@@ -87,7 +87,7 @@ function makeTransport(c: MailConfig) {
   return nodemailer.createTransport({
     host: c.host, port: c.port, secure: c.security === "ssl", requireTLS: c.security === "starttls",
     auth: c.user ? { user: c.user, pass: c.pass } : undefined,
-    connectionTimeout: 15_000, greetingTimeout: 15_000, socketTimeout: 30_000,
+    connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000,
   });
 }
 
@@ -115,6 +115,9 @@ export async function saveMailSettings(db: DB, input: MailInput, userId: number 
   const from = input.from.trim();
   const developerEmail = input.developerEmail.split(",").map((e) => e.trim()).filter(Boolean).join(", ");
   if (!/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(host)) throw new Error("Enter the mail server name, for example smtp.hostinger.com.");
+  const fromAddr = (from.match(/<([^>]+)>/)?.[1] ?? from).trim().toLowerCase();
+  const p = mailProblem({ host, user, fromAddr });
+  if (p) throw new Error(p);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Port must be a number such as 465 or 587.");
   if (!security) throw new Error("Choose how the connection is protected.");
   if (!from) throw new Error("Enter the From address, for example ComplyHub <no-reply@yourdomain.com>.");
@@ -123,7 +126,9 @@ export async function saveMailSettings(db: DB, input: MailInput, userId: number 
   const [old] = await db.select().from(platformSettings).where(eq(platformSettings.key, MAIL_KEY));
   const oldSealed = old ? (old.value as StoredMail).passSealed : null;
   let passSealed: string | null;
-  if (input.pass) passSealed = seal(input.pass);
+  // Google shows an App password in four groups ("abcd efgh ijkl mnop"); the spaces are not part of it
+  const pass = /(^|\.)(gmail|googlemail)\.com$|smtp\.gmail\.com$/.test(host) ? input.pass.replace(/\s+/g, "") : input.pass;
+  if (pass) passSealed = seal(pass);
   else if (!user) passSealed = null;
   else if (oldSealed && open(oldSealed) !== null) passSealed = oldSealed;
   else throw new Error("Enter the password for the mail account.");
@@ -131,6 +136,43 @@ export async function saveMailSettings(db: DB, input: MailInput, userId: number 
   await db.insert(platformSettings).values({ key: MAIL_KEY, value, updatedBy: userId })
     .onConflictDoUpdate({ target: platformSettings.key, set: { value, updatedBy: userId, updatedAt: new Date() } });
   clearMailCache();
+}
+
+/** Mail providers the form offers; picking one fills in the server, port and security. */
+export const MAIL_PROVIDERS = [
+  { key: "gmail", name: "Gmail / Google Workspace", host: "smtp.gmail.com", port: 465, security: "ssl" as MailSecurity, note: "User = your Gmail address. Password = a 16-letter App password (Google Account > Security > 2-Step Verification > App passwords). From = the same Gmail address." },
+  { key: "hostinger", name: "Hostinger mail", host: "smtp.hostinger.com", port: 465, security: "ssl" as MailSecurity, note: "User and From = the full mailbox address, password = the mailbox password." },
+  { key: "zoho-in", name: "Zoho Mail (India)", host: "smtp.zoho.in", port: 465, security: "ssl" as MailSecurity, note: "User and From = the Zoho address. With 2-factor sign-in, use an app-specific password." },
+  { key: "zoho", name: "Zoho Mail (outside India)", host: "smtp.zoho.com", port: 465, security: "ssl" as MailSecurity, note: "User and From = the Zoho address." },
+  { key: "office365", name: "Microsoft 365 / Outlook", host: "smtp.office365.com", port: 587, security: "starttls" as MailSecurity, note: "SMTP sending (SMTP AUTH) must be allowed for the mailbox in Microsoft 365." },
+  { key: "ses", name: "Amazon SES (Mumbai)", host: "email-smtp.ap-south-1.amazonaws.com", port: 587, security: "starttls" as MailSecurity, note: "Use the SES SMTP user and password; From must be a verified address." },
+];
+
+const WEBSITES: Record<string, string> = { "google.com": "smtp.gmail.com", "gmail.com": "smtp.gmail.com", "hostinger.com": "smtp.hostinger.com", "hostinger.in": "smtp.hostinger.com",
+  "zoho.com": "smtp.zoho.com", "zoho.in": "smtp.zoho.in", "outlook.com": "smtp.office365.com", "office.com": "smtp.office365.com", "microsoft.com": "smtp.office365.com", "yahoo.com": "smtp.mail.yahoo.com" };
+
+/** The usual set-up mistakes, in plain words (null = looks right). */
+export function mailProblem(c: { host: string; user: string; fromAddr: string }): string | null {
+  const h = c.host.replace(/^www\./, "");
+  if (WEBSITES[h]) return `${c.host} is a website, not a mail server. Use ${WEBSITES[h]}.`;
+  if (/yourdomain\.com$/.test(c.fromAddr)) return "The From address is still the example. Enter the address the emails come from.";
+  const gmailUser = /@(gmail|googlemail)\.com$/i.test(c.user);
+  if (gmailUser && h !== "smtp.gmail.com") return "For a Gmail address the mail server is smtp.gmail.com (port 465, SSL / TLS).";
+  if (h === "smtp.gmail.com" && gmailUser && c.fromAddr !== c.user.toLowerCase()) return `Gmail sends only from your own address: set the From address to ${c.user}.`;
+  return null;
+}
+
+/** Signs in to the mail server with the saved settings without sending anything. */
+export async function checkMailServer(db: DB): Promise<{ ok: true } | { ok: false; error: string }> {
+  clearMailCache();
+  const c = (await load(db)).config;
+  if (!c) return { ok: false, error: "Email is not set up." };
+  try {
+    await makeTransport(c).verify();
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: (e as Error).message.slice(0, 300) };
+  }
 }
 
 /** Removes the settings saved on screen; the server settings (if any) apply again. */
@@ -157,7 +199,8 @@ async function deliver(db: DB, m: Mail) {
       error = (e as Error).message.slice(0, 500);
     }
   }
-  const body = m.secret && tr ? "(sign-in code, not kept)" : m.text;
+  // a sign-in code is hidden only once it was really delivered; if sending failed the Super Admin must be able to pass it on
+  const body = m.secret && status === "sent" ? "(sign-in code, not kept)" : m.text;
   await db.insert(emailOutbox).values({ tenantId: m.tenantId ?? null, toAddress: m.to, subject: m.subject, body: body.slice(0, 20000), status, error });
   if (status === "not-configured" && process.env.NODE_ENV !== "test" && !process.env.VITEST) console.log(`[mail not configured] to ${m.to}: ${m.subject}`);
   return { status, error };

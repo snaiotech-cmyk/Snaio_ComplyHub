@@ -1,6 +1,7 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { getCurrentUser, planDenied, roleDenied } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import { isScopedRole } from "@/lib/roles";
 import { periods } from "@/lib/db/schema";
 import { clmSheets } from "@/lib/registers/clm";
 import { loadRegRows } from "@/lib/registers/load";
@@ -18,7 +19,8 @@ export async function GET(req: Request) {
   if (!u?.tenantId) return new Response("Sign in first", { status: 401 });
   { const deny = planDenied(u, "clm"); if (deny) return deny; }
   const url = new URL(req.url);
-  { const deny = roleDenied(u, !url.searchParams.get("batch")); if (deny) return deny; }
+  // a Quick Generate batch is company-wide: Site HRs and Division Managers export only their own months
+  { const deny = roleDenied(u, !url.searchParams.get("batch") || !isScopedRole(u.role)); if (deny) return deny; }
   const db = getDb();
   let rows;
   let lh = await loadLetterhead(db, u.tenantId);
