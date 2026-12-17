@@ -10,7 +10,7 @@ import type postgres from "postgres";
 import * as schema from "@/lib/db/schema";
 import type { DB } from "@/lib/db";
 import { rupeesInWords } from "@/lib/format";
-import { approvePayrollStep, decideSite, pendingApprovals, requestLeave, submitPayroll } from "@/lib/services/approvals";
+import { approvePayrollStep, decideSite, pendingApprovals, requestAttendance, requestLeave, submitPayroll } from "@/lib/services/approvals";
 import { convertToEmployee, createCandidate, releaseOffer, saveOnboarding, setOfferAnswer, toOnboarding } from "@/lib/services/lifecycle";
 import { setPeriodStatus } from "@/lib/services/monthly";
 import { setTenantPlan } from "@/lib/services/plans";
@@ -90,6 +90,15 @@ d("HR management on Postgres", () => {
     const marks = await db.select().from(schema.dailyAttendance).where(eq(schema.dailyAttendance.placementId, pl.id));
     expect(marks.map((m) => `${m.day}:${m.code}`).sort()).toEqual(["2026-12-10:CL", "2026-12-11:CL"]);
     expect(kaPer.status).toBe("Payroll Processed");
+  });
+
+  it("refuses leave and day corrections in a month that is already approved", async () => {
+    // the Chennai month was approved in the payroll chain test above
+    const [pl] = await db.select().from(schema.placements).where(and(eq(schema.placements.tenantId, t), eq(schema.placements.siteId, tn), eq(schema.placements.status, "Active"))).limit(1);
+    await expect(requestLeave(db, t, { employeeId: pl.employeeId, leaveType: "CL", from: "2026-12-22", to: "2026-12-23" }, ownerId, { approveNow: false, siteIds: null })).rejects.toThrow(/already approved or locked/);
+    await expect(requestAttendance(db, t, { employeeId: pl.employeeId, day: "2026-12-05", code: "P" }, ownerId, { approveNow: true, siteIds: null })).rejects.toThrow(/already approved or locked/);
+    const left = await db.select().from(schema.leaveRequests).where(eq(schema.leaveRequests.employeeId, pl.employeeId));
+    expect(left).toHaveLength(0);
   });
 
   it("keeps a Division Manager's new site waiting for the Super Admin", async () => {

@@ -81,7 +81,7 @@ export default async function Builder({ searchParams }: { searchParams: SP }) {
           <div className="table-wrap" style={{ boxShadow: "none" }}><table className="data">
             <thead><tr>{result.columns.map((c) => <th key={c.key} className={c.num ? "num" : undefined}>{c.label}</th>)}</tr></thead>
             <tbody>{result.rows.map((r, i) => <tr key={i}>{result.columns.map((c) => <td key={c.key} className={c.num ? "num" : undefined}>{r[c.key] == null ? "" : String(r[c.key])}</td>)}</tr>)}</tbody>
-            {Object.keys(result.totals).length && result.rows.length ? <tfoot><tr>{result.columns.map((c, i) => <td key={c.key} className={c.num ? "num" : undefined}>{c.num ? Math.round(result.totals[c.key] * 100) / 100 : i === 0 ? "Total" : ""}</td>)}</tr></tfoot> : null}
+            {Object.keys(result.totals).length && result.rows.length ? <tfoot><tr>{result.columns.map((c, i) => <td key={c.key} className={c.num ? "num" : undefined}>{c.num ? result.totals[c.key].toFixed(2) : i === 0 ? "Total" : ""}</td>)}</tr></tfoot> : null}
           </table></div>
         </div>
       ) : null}

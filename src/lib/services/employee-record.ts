@@ -37,7 +37,7 @@ export async function employeeRecord(db: DB, tenantId: number, id: number, siteI
 export type DayMark = { day: string; code: string; ot?: number };
 
 /** The month's attendance of one employee, day by day. */
-export async function monthCalendar(db: DB, tenantId: number, employeeId: number, y: number, m: number): Promise<{ days: DayMark[]; source: "daily" | "upload" | "none" }> {
+export async function monthCalendar(db: DB, tenantId: number, employeeId: number, y: number, m: number): Promise<{ days: DayMark[]; source: "daily" | "upload" | "totals" | "none"; totals?: { present: number; lop: number; leave: number; off: number } }> {
   const from = `${y}-${String(m).padStart(2, "0")}-01`;
   const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const to = `${y}-${String(m).padStart(2, "0")}-${String(last).padStart(2, "0")}`;
@@ -46,11 +46,16 @@ export async function monthCalendar(db: DB, tenantId: number, employeeId: number
   const daily = await db.select({ day: dailyAttendance.day, code: dailyAttendance.code, ot: dailyAttendance.otHours }).from(dailyAttendance)
     .where(and(eq(dailyAttendance.tenantId, tenantId), inArray(dailyAttendance.placementId, pls), sql`${dailyAttendance.day} between ${from} and ${to}`));
   if (daily.length) return { days: daily.map((d) => ({ day: d.day, code: d.code, ot: Number(d.ot) || 0 })), source: "daily" };
-  const [up] = await db.select({ codes: attendance.musterCodes }).from(attendance).innerJoin(periods, eq(periods.id, attendance.periodId))
+  const [up] = await db.select({ codes: attendance.musterCodes, worked: attendance.worked, lop: attendance.lop, cl: attendance.cl, sl: attendance.sl, el: attendance.el, paidLeave: attendance.paidLeave, wo: attendance.weeklyOffs, ph: attendance.holidays }).from(attendance).innerJoin(periods, eq(periods.id, attendance.periodId))
     .where(and(eq(attendance.tenantId, tenantId), inArray(attendance.placementId, pls), eq(periods.year, y), eq(periods.month, m))).limit(1);
   if (up?.codes) {
     const codes = up.codes.split(",").map((c) => c.trim());
     return { days: codes.map((c, i) => ({ day: `${y}-${String(m).padStart(2, "0")}-${String(i + 1).padStart(2, "0")}`, code: c === "P/2" ? "HD" : c })).filter((d) => d.code && d.code !== "-"), source: "upload" };
+  }
+  // the month was entered as totals only (no day-by-day codes): show the totals
+  if (up) {
+    const n = (v: string | number | null) => Number(v) || 0;
+    return { days: [], source: "totals", totals: { present: n(up.worked), lop: n(up.lop), leave: n(up.cl) + n(up.sl) + n(up.el) + n(up.paidLeave), off: n(up.wo) + n(up.ph) } };
   }
   return { days: [], source: "none" };
 }

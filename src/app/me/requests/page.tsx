@@ -2,7 +2,7 @@ import { and, desc, eq } from "drizzle-orm";
 import { Badge, Flash, one, type SP } from "@/components/ui";
 import { requireEmployee } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { attendanceRequests, leaveRequests, leaveTypes } from "@/lib/db/schema";
+import { attendanceRequests, employees, leaveRequests, leaveTypes } from "@/lib/db/schema";
 import { dmy } from "@/lib/format";
 import { DAY_CODES, DAY_LABELS } from "@/lib/services/daily";
 import { portalRequestAction } from "../actions";
@@ -14,11 +14,14 @@ export default async function Requests({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
   const u = await requireEmployee();
   const db = getDb();
-  const [types, lv, at] = await Promise.all([
+  const [allTypes, lv, at, [me]] = await Promise.all([
     db.select().from(leaveTypes).where(and(eq(leaveTypes.tenantId, u.tenantId), eq(leaveTypes.active, true))).orderBy(leaveTypes.code),
     db.select().from(leaveRequests).where(and(eq(leaveRequests.tenantId, u.tenantId), eq(leaveRequests.employeeId, u.employeeId))).orderBy(desc(leaveRequests.id)).limit(30),
     db.select().from(attendanceRequests).where(and(eq(attendanceRequests.tenantId, u.tenantId), eq(attendanceRequests.employeeId, u.employeeId))).orderBy(desc(attendanceRequests.id)).limit(30),
+    db.select({ gender: employees.gender }).from(employees).where(and(eq(employees.tenantId, u.tenantId), eq(employees.id, u.employeeId))),
   ]);
+  // maternity leave is offered to women and paternity leave to men (both when the gender is not recorded)
+  const types = allTypes.filter((t) => !(t.code === "ML" && me?.gender === "Male") && !(t.code === "PL" && me?.gender === "Female"));
   return (
     <>
       <h2>Leave and corrections</h2>

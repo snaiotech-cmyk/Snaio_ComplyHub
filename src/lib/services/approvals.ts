@@ -99,6 +99,8 @@ export async function requestLeave(db: DB, tenantId: number, r: { employeeId: nu
   if (days.length > 200) throw new UserError("A leave request covers at most 200 days.");
   const p = await placementOn(db, tenantId, r.employeeId, r.from);
   if (!p || !inSites(opts.siteIds, p.siteId)) throw new UserError("The employee is not placed at one of your sites on that day.");
+  // a closed month cannot take leave: say so now instead of leaving a request nobody can approve
+  for (const day of [r.from, ...days.filter((d) => d.endsWith("-01") && d !== r.from)]) if (await monthClosed(db, tenantId, p.siteId, day)) throw new UserError(`The month of ${day} is already approved or locked for the site; ask your HR to reopen it first.`);
   const [row] = await db.insert(leaveRequests).values({ tenantId, employeeId: r.employeeId, placementId: p.id, leaveType: code, fromDate: r.from, toDate: r.to, days: days.length, reason: r.reason?.trim() || null, requestedBy: by }).returning();
   if (opts.approveNow) await decideLeave(db, { id: by, tenantId, role: "owner", siteIds: opts.siteIds, features: [] }, row.id, true, "Entered by HR");
   return row;
@@ -122,6 +124,7 @@ export async function requestAttendance(db: DB, tenantId: number, r: { employeeI
   if (!(DAY_CODES as readonly string[]).includes(code)) throw new UserError("Pick what the day should be.");
   const p = await placementOn(db, tenantId, r.employeeId, r.day);
   if (!p || !inSites(opts.siteIds, p.siteId)) throw new UserError("The employee is not placed at one of your sites on that day.");
+  if (await monthClosed(db, tenantId, p.siteId, r.day)) throw new UserError(`The month of ${r.day} is already approved or locked for the site; ask your HR to reopen it first.`);
   const [row] = await db.insert(attendanceRequests).values({ tenantId, employeeId: r.employeeId, placementId: p.id, day: r.day, code, reason: r.reason?.trim() || null, requestedBy: by }).returning();
   if (opts.approveNow) await decideAttendance(db, { id: by, tenantId, role: "owner", siteIds: opts.siteIds, features: [] }, row.id, true, "Entered by HR");
   return row;

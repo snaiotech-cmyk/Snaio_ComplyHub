@@ -118,11 +118,11 @@ export default async function EmployeeRecord({ params, searchParams }: { params:
               <div className="chips"><Link className="chip" href={`${base}?tab=attendance&m=${prev}`}>‹ {monthLabel(Number(prev.slice(0, 4)), Number(prev.slice(5)), true)}</Link>
                 <span className="chip on">{monthLabel(y, m)}</span>
                 <Link className="chip" href={`${base}?tab=attendance&m=${next}`}>{monthLabel(Number(next.slice(0, 4)), Number(next.slice(5)), true)} ›</Link></div>
-              <span className="small muted">{cal.source === "daily" ? "From daily attendance" : cal.source === "upload" ? "From the uploaded muster" : "No attendance for this month"}</span>
+              <span className="small muted">{cal.source === "daily" ? "From daily attendance" : cal.source === "upload" ? "From the uploaded muster" : cal.source === "totals" ? "Entered as month totals, not day by day" : "No attendance for this month"}</span>
             </div>
             <div className="stats">
-              <Kpi label="Present" value={count(["P"]) + half / 2} tone={3} /><Kpi label="Loss of pay" value={count(["A", "LOP"]) + half / 2} tone={5} />
-              <Kpi label="Leave" value={cal.days.filter((d) => !["P", "A", "LOP", "WO", "PH", "HD"].includes(d.code)).length} tone={4} /><Kpi label="Weekly off / holiday" value={count(["WO", "PH"])} tone={2} />
+              <Kpi label="Present" value={cal.totals?.present ?? count(["P"]) + half / 2} tone={3} /><Kpi label="Loss of pay" value={cal.totals?.lop ?? count(["A", "LOP"]) + half / 2} tone={5} />
+              <Kpi label="Leave" value={cal.totals?.leave ?? cal.days.filter((d) => !["P", "A", "LOP", "WO", "PH", "HD"].includes(d.code)).length} tone={4} /><Kpi label="Weekly off / holiday" value={cal.totals?.off ?? count(["WO", "PH"])} tone={2} />
             </div>
             <div className="card">
               <div className="cal">
