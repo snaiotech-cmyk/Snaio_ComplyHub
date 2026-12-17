@@ -21,27 +21,27 @@ const NAV: NavGroup[] = [
     { href: "/dashboard", label: "Dashboard", icon: "home" }, { href: "/sites", label: "Sites", icon: "pin" }, { href: "/guide", label: "Guide map", icon: "map" },
     { href: "/setup", label: "Setup wizard", icon: "wand" }, { href: "/quick", label: "Quick Generate", icon: "bolt" },
   ] },
-  { title: "Monthly run", items: [
+  { title: "Monthly run", icon: "calendar", items: [
     { href: "/monthly", label: "Monthly run", icon: "list" }, { href: "/attendance", label: "Daily attendance", icon: "calendar" }, { href: "/run-month", label: "Run month", icon: "play" },
     { href: "/r/monthly-inputs", label: "Monthly inputs", icon: "layers" }, { href: "/r/advances", label: "Advances and fines", icon: "wallet" }, { href: "/compliance", label: "Compliance calendar", icon: "alarm" },
   ] },
-  { title: "People", items: [
+  { title: "People", icon: "users", items: [
     { href: "/joining", label: "New joining", icon: "userPlus" }, { href: "/r/employees", label: "Employees", icon: "users" }, { href: "/r/placements", label: "Placements", icon: "briefcase" },
     { href: "/revisions", label: "Salary revision", icon: "trend" }, { href: "/transfers", label: "Transfers", icon: "swap" }, { href: "/exits", label: "Exits and F&F", icon: "logout" },
     { href: "/r/leave-balances", label: "Leave balances", icon: "leaf" }, { href: "/r/accidents", label: "Accident reports", icon: "alert" }, { href: "/r/maternity", label: "Maternity benefit", icon: "baby" },
   ] },
-  { title: "Statutory", items: [{ href: "/statutory", label: "Acts and documents", icon: "scale" }, { href: "/statutory/history", label: "Generated documents", icon: "file" }] },
-  { title: "Reports", items: [{ href: "/reports", label: "Registers and files", icon: "chart" }, { href: "/data-health", label: "Data health", icon: "heart" }] },
-  { title: "Clients and sites", items: [{ href: "/r/clients", label: "Clients", icon: "building" }, { href: "/r/sites", label: "Site list", icon: "pin" }] },
-  { title: "Masters", items: [
+  { title: "Statutory", icon: "scale", items: [{ href: "/statutory", label: "Acts and documents", icon: "scale" }, { href: "/statutory/history", label: "Generated documents", icon: "file" }] },
+  { title: "Reports", icon: "chart", items: [{ href: "/reports", label: "Registers and files", icon: "chart" }, { href: "/data-health", label: "Data health", icon: "heart" }] },
+  { title: "Clients and sites", icon: "building", items: [{ href: "/r/clients", label: "Clients", icon: "building" }, { href: "/r/sites", label: "Site list", icon: "pin" }] },
+  { title: "Masters", icon: "layers", items: [
     { href: "/r/minimum-wages", label: "Minimum wages", icon: "tag" }, { href: "/r/pay-components", label: "Pay components", icon: "layers" },
     { href: "/r/salary-templates", label: "Salary templates", icon: "file" }, { href: "/r/template-components", label: "Template lines", icon: "list" }, { href: "/r/holidays", label: "Holidays", icon: "calendar" },
   ] },
-  { title: "Statutory rules", items: [
+  { title: "Statutory rules", icon: "shield", items: [
     { href: "/r/statutory", label: "PF, ESI and LWF", icon: "shield" }, { href: "/r/pt-slabs", label: "Professional tax", icon: "shield" }, { href: "/r/leave-policies", label: "Leave policies", icon: "leaf" },
     { href: "/r/tds-settings", label: "TDS settings", icon: "settings" }, { href: "/r/tds-slabs", label: "TDS slabs", icon: "list" }, { href: "/r/form-numbers", label: "Form numbers", icon: "file" },
   ] },
-  { title: "Settings", items: [
+  { title: "Settings", icon: "settings", items: [
     { href: "/settings/company", label: "Company profile", icon: "building" }, { href: "/settings/users", label: "Users", icon: "users" }, { href: "/settings/account", label: "My account", icon: "user" },
     { href: "/r/bank-layouts", label: "Bank file layouts", icon: "bank" }, { href: "/settings/licence", label: "Licence", icon: "key" }, { href: "/bugs", label: "Report a bug", icon: "bug" },
     { href: "/notifications", label: "Notifications", icon: "bell" }, { href: "/chat", label: "Chat with us", icon: "chat" }, { href: "/settings/audit", label: "Activity log", icon: "activity" },
@@ -54,7 +54,7 @@ const SITE_HR_NAV: NavGroup[] = [
     { href: "/dashboard", label: "Home", icon: "home" }, { href: "/r/employees", label: "Employees", icon: "users" }, { href: "/attendance", label: "Attendance", icon: "calendar" },
     { href: "/run-month", label: "Run month", icon: "play" }, { href: "/documents", label: "Documents", icon: "file" },
   ] },
-  { title: "More", items: [{ href: "/transfers", label: "Transfers", icon: "swap" }, { href: "/joining", label: "New joining", icon: "userPlus" }, { href: "/settings/account", label: "My account", icon: "user" }] },
+  { title: "More", icon: "grid", items: [{ href: "/transfers", label: "Transfers", icon: "swap" }, { href: "/joining", label: "New joining", icon: "userPlus" }, { href: "/settings/account", label: "My account", icon: "user" }] },
 ];
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {

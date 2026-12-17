@@ -17,15 +17,15 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const [notes, chats, bugs] = await Promise.all([unreadCount(db, null), chatUnread(db, "developer", null), bugCounts(db)]);
   const groups: NavGroup[] = [
     { title: "Overview", items: [{ href: "/admin", label: "Dashboard", icon: "grid" }, { href: "/admin/notifications", label: "Notifications", icon: "bell", badge: notes || undefined }] },
-    { title: "Customers", items: [
+    { title: "Customers", icon: "building", items: [
       { href: "/admin/companies", label: "Companies", icon: "building" }, { href: "/admin/plans", label: "Plans", icon: "tag" }, { href: "/admin/packages", label: "Add-on packages", icon: "box" },
     ] },
-    { title: "Support", items: [
+    { title: "Support", icon: "chat", items: [
       { href: "/admin/bugs", label: "Bug reports", icon: "bug", badge: bugs.open || undefined }, { href: "/admin/chat", label: "Chat", icon: "chat", badge: chats || undefined },
       { href: "/admin/notices", label: "Send a notice", icon: "megaphone" },
     ] },
-    { title: "Content", items: [{ href: "/admin/masters", label: "Central masters", icon: "database" }, { href: "/admin/acts", label: "Acts library", icon: "book" }] },
-    { title: "System", items: [
+    { title: "Content", icon: "book", items: [{ href: "/admin/masters", label: "Central masters", icon: "database" }, { href: "/admin/acts", label: "Acts library", icon: "book" }] },
+    { title: "System", icon: "settings", items: [
       { href: "/admin/email", label: "Email settings", icon: "mail" }, { href: "/admin/outbox", label: "Email outbox", icon: "inbox" },
       { href: "/admin/activity", label: "Activity", icon: "activity" }, { href: "/admin/team", label: "Team", icon: "users" },
     ] },
