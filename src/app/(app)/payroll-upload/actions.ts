@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { audit, requireWriter } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { importFigures } from "@/lib/services/payroll-import";
+import { importFigures, importSalaries } from "@/lib/services/payroll-import";
 
 const enc = encodeURIComponent;
 
@@ -26,6 +26,26 @@ export async function uploadFiguresAction(fd: FormData) {
     }
   } catch (e) {
     to = `/payroll-upload?m=${ym}&err=${enc((e as Error).message)}`;
+  }
+  redirect(to);
+}
+
+/** Standard: salaries of every employee from the salary sheet (kept with the employee master). */
+export async function uploadSalariesAction(fd: FormData) {
+  let to: string;
+  try {
+    const u = await requireWriter("payroll");
+    const file = fd.get("file");
+    const siteId = Number(fd.get("siteId"));
+    if (!(file instanceof File) || file.size === 0) throw new Error("Choose the filled salary sheet.");
+    const r = await importSalaries(getDb(), u.tenantId, siteId, file.name, new Uint8Array(await file.arrayBuffer()));
+    if (r.errors.length) to = `/payroll-upload?err=${enc(`Nothing was saved. Fix these lines:\n${r.errors.slice(0, 15).map((e) => `Line ${e.line}: ${e.message}`).join("\n")}`)}`;
+    else {
+      await audit(u, "salaries-upload", "placements", undefined, `${r.saved} salaries`);
+      to = `/payroll-upload?ok=${enc(`Salaries saved for ${r.saved} ${r.saved === 1 ? "employee" : "employees"}. Next: the month's attendance.`)}`;
+    }
+  } catch (e) {
+    to = `/payroll-upload?err=${enc((e as Error).message)}`;
   }
   redirect(to);
 }

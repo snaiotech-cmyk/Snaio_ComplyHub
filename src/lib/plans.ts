@@ -27,6 +27,7 @@ export const FEATURES: Feature[] = [
   { key: "payroll-import", label: "Monthly payroll figures upload (payroll run outside ComplyHub; documents made from the figures)", group: "Payroll", status: "live" },
   { key: "statutory-files", label: "Bank file, PF ECR and ESI file", group: "Payroll", status: "live" },
   { key: "joining", label: "Joining workflow with document checklist", group: "Payroll", status: "live" },
+  { key: "hr-modules", label: "HR Management: placements, departments, designations, letter templates, leave, recruitment to employee", group: "Payroll", status: "live" },
   { key: "exits", label: "Exits, full and final, salary revision", group: "Payroll", status: "live" },
   { key: "audit-log", label: "Activity log", group: "Payroll", status: "live" },
   // Multi-site
@@ -104,13 +105,14 @@ export interface PlanDef {
   addonPrices?: AddonPrices;
 }
 
-/** Basic: upload one sheet, download every document (PDF and Excel). Nothing else is kept. */
+/** Basic: upload one sheet (Quick Generate), download every document (PDF and Excel). Nothing else is kept. */
 const BASIC = ["quick", "pdf", "excel"];
-/** Standard: one site, the employee master, and the month's payroll figures uploaded (payroll is run elsewhere). */
-const STANDARD = [...BASIC, "registers", "returns", "clm", "masters", "payroll-import", "statutory-files", "audit-log", "assistant"];
-/** Professional: every HR, payroll and statutory module, run by the Site HRs (bulk imports, attendance uploads). */
-const PROFESSIONAL = [...BASIC, "registers", "returns", "clm", "masters", "payroll", "statutory-files", "joining", "exits", "audit-log", "assistant",
-  "site-access", "daily-attendance", "shifts", "approvals", "biometric", "report-builder", "whatsapp"];
+/** Every plan that keeps data makes its documents from it (no Quick Generate). */
+const KEPT = ["pdf", "excel", "registers", "returns", "clm", "masters", "payroll", "statutory-files", "audit-log", "assistant"];
+/** Standard: one site, the employee master (with salary), and payroll either run here or its figures uploaded. */
+const STANDARD = [...KEPT, "payroll-import"];
+/** Professional: every HR, payroll and statutory module as a process, run by the Site HRs. */
+const PROFESSIONAL = [...KEPT, "hr-modules", "joining", "exits", "site-access", "daily-attendance", "shifts", "approvals", "biometric", "report-builder", "whatsapp"];
 const ENTERPRISE = [...PROFESSIONAL, "divisions", "employee-portal", "mobile-checkin", "auditor-portal", "sso", "api"];
 const one = [{ from: 1, to: null, monthly: 0, yearly: 0 }];
 const zero = { monthly: 0, yearly: 0 };
@@ -122,7 +124,7 @@ const zero = { monthly: 0, yearly: 0 };
 export const SYSTEM_PLANS: PlanDef[] = [
   { code: "basic", name: "Basic", description: "Upload one sheet and download every compliance document as PDF or Excel. Nothing else is kept.", features: BASIC,
     limits: { users: 1, siteHrs: 0, divisionManagers: 0 }, priceUnit: "licence", priceBands: one, addonPrices: {} },
-  { code: "standard", name: "Standard", description: "One Super Admin login and one site: the employee master, the month's payroll figures uploaded from your own payroll, and every compliance document.", features: STANDARD,
+  { code: "standard", name: "Standard", description: "One Super Admin login and one site: the employee master with salaries, payroll run here (attendance and LOP in, payroll out) or the figures uploaded from your own payroll, and every compliance document.", features: STANDARD,
     limits: { users: 1, siteHrs: 0, divisionManagers: 0, sites: 1 }, priceUnit: "licence", priceBands: one, addonPrices: {} },
   { code: "professional", name: "Professional", description: "Every HR, payroll and statutory module for up to 3 sites, each run by its own Site HR: bulk imports, attendance uploads by day, week or month, payroll and documents.", features: PROFESSIONAL,
     limits: { users: 1, siteHrs: 3, divisionManagers: 0, sites: 3 }, priceUnit: "licence", priceBands: one, addonPrices: { users: zero, siteHrs: zero, sites: zero } },
@@ -324,10 +326,10 @@ export function featureForPath(path: string): string | null {
     [/^\/quick(\/|$)/, "quick"],
     [/^\/(monthly|guide|compliance)(\/|$)/, "payroll"],
     [/^\/(joining|hr)(\/|$)/, "joining"],
+    [/^\/leave(\/|$)/, "hr-modules"],
     [/^\/reports\/builder(\/|$)/, "report-builder"],
-    [/^\/leave(\/|$)/, "payroll"],
-    // approvals come with the payroll modules (not on Basic or Standard)
-    [/^\/approvals(\/|$)/, "payroll"],
+    // approvals: Professional and up (Standard has one login)
+    [/^\/approvals(\/|$)/, "approvals"],
     [/^\/employees(\/|$)/, "masters"],
     [/^\/(exits|revisions)(\/|$)/, "exits"],
     [/^\/reports(\/|$)/, "registers"],
@@ -344,10 +346,12 @@ export function featureForPath(path: string): string | null {
 }
 
 /** Feature a generic resource screen (/r/<key>) needs. */
-/** Masters used only when ComplyHub runs the payroll (not on Standard, which uploads the figures). */
-const PAYROLL_RESOURCES = new Set(["monthly-inputs", "advances", "placements", "minimum-wages", "pay-components", "salary-templates", "template-components",
-  "leave-policies", "leave-balances", "departments", "leave-types", "pt-slabs", "statutory", "tds-settings", "tds-slabs"]);
-export const featureForResource = (key: string) => (PAYROLL_RESOURCES.has(key) ? "payroll" : "masters");
+/** Masters of the payroll run (Standard and up). */
+const PAYROLL_RESOURCES = new Set(["monthly-inputs", "advances", "minimum-wages", "pay-components", "salary-templates", "template-components",
+  "leave-policies", "pt-slabs", "statutory", "tds-settings", "tds-slabs"]);
+/** HR Management masters (Professional and up; Standard keeps only the employee master). */
+const HR_RESOURCES = new Set(["placements", "departments", "designations", "hr-templates", "leave-types", "leave-balances"]);
+export const featureForResource = (key: string) => (HR_RESOURCES.has(key) ? "hr-modules" : PAYROLL_RESOURCES.has(key) ? "payroll" : "masters");
 
 /** Features a document from stored data needs: by its scope, plus "excel" for Excel. */
 export function featuresForDoc(scope: string, format: string): string[] {

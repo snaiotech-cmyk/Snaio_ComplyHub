@@ -177,7 +177,7 @@ export async function importFigures(db: DB, tenantId: number, opts: { siteId: nu
     await t.delete(attendance).where(and(eq(attendance.tenantId, tenantId), eq(attendance.periodId, per.id)));
     for (let i = 0; i < atts.length; i += 500) await t.insert(attendance).values(atts.slice(i, i + 500));
     for (let i = 0; i < recs.length; i += 500) await t.insert(payrollRecords).values(recs.slice(i, i + 500));
-    await t.update(periods).set({ status: "Payroll Processed" }).where(eq(periods.id, per.id));
+    await t.update(periods).set({ status: "Payroll Processed", attendanceApprovedAt: new Date(), attendanceApprovedBy: "Payroll figures upload" }).where(eq(periods.id, per.id));
     return { saved: recs.length, errors: [] as FigureError[], periodId: per.id, gross: r2(recs.reduce((s, x) => s + (x.gross ?? 0), 0)), net: r2(recs.reduce((s, x) => s + (x.netPay ?? 0), 0)) };
   });
 }
@@ -192,4 +192,72 @@ export async function uploadedMonths(db: DB, tenantId: number, siteIds?: number[
     const mine = recs.filter((r) => r.periodId === x.p.id);
     return { ...x, workers: mine.length, gross: r2(mine.reduce((s, r) => s + Number(r.gross), 0)), net: r2(mine.reduce((s, r) => s + Number(r.net), 0)) };
   }).sort((a, b) => b.p.year * 100 + b.p.month - (a.p.year * 100 + a.p.month));
+}
+
+// ------------------------------------------------------------------ Standard: salaries in the employee master
+
+export const SALARY_COLUMNS = ["Employee ID", "Employee name", "Designation", "Date of joining", "Skill", "Basic", "DA", "HRA", "Conveyance", "Special allowance"] as const;
+const SKILLS = ["Unskilled", "Semi-Skilled", "Skilled", "Highly Skilled"];
+
+export interface SalaryInput { designation: string; doj: string; skill: string; basic: number; da: number; hra: number; conveyance: number; special: number }
+
+/**
+ * Standard: an employee's salary at the company's one site. The placement behind it is kept by ComplyHub
+ * (Standard has no Placements screen): the active one is updated, or one is made.
+ */
+export async function saveSalary(db: DB, tenantId: number, employeeId: number, siteId: number, v: SalaryInput) {
+  const [site] = await db.select().from(sites).where(and(eq(sites.tenantId, tenantId), eq(sites.id, siteId)));
+  if (!site) throw new UserError("Add your site first.");
+  if (!v.designation.trim()) throw new UserError("Enter the designation.");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v.doj)) throw new UserError("Enter the date of joining.");
+  const skill = SKILLS.find((s) => s.toLowerCase() === v.skill.trim().toLowerCase()) ?? "Unskilled";
+  for (const k of ["basic", "da", "hra", "conveyance", "special"] as const) if (!Number.isFinite(v[k]) || v[k] < 0) throw new UserError(`${k.toUpperCase()} must be a number.`);
+  const values = { designation: v.designation.trim(), dateOfJoining: v.doj, skill, basic: r2(v.basic), da: r2(v.da), hra: r2(v.hra), conveyance: r2(v.conveyance), special: r2(v.special) };
+  const [pl] = await db.select().from(placements).where(and(eq(placements.tenantId, tenantId), eq(placements.employeeId, employeeId), eq(placements.siteId, site.id), eq(placements.status, "Active")));
+  if (pl) { await db.update(placements).set(values).where(eq(placements.id, pl.id)); return pl.id; }
+  const [row] = await db.insert(placements).values({ tenantId, employeeId, siteId: site.id, wageType: "Monthly", ...values }).returning({ id: placements.id });
+  return row.id;
+}
+
+/** The salary sheet with every active employee and their current salary. */
+export async function salaryTemplateXlsx(db: DB, tenantId: number, siteId: number): Promise<Buffer> {
+  const emps = await db.select().from(employees).where(and(eq(employees.tenantId, tenantId), eq(employees.status, "Active")));
+  const pls = await db.select().from(placements).where(and(eq(placements.tenantId, tenantId), eq(placements.siteId, siteId), eq(placements.status, "Active")));
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet("Salaries");
+  ws.addRow([...SALARY_COLUMNS]);
+  ws.getRow(1).font = { bold: true };
+  for (const e of emps.sort((a, b) => a.employeeCode.localeCompare(b.employeeCode))) {
+    const p = pls.find((x) => x.employeeId === e.id);
+    const doj = p?.dateOfJoining ? `${p.dateOfJoining.slice(8, 10)}-${p.dateOfJoining.slice(5, 7)}-${p.dateOfJoining.slice(0, 4)}` : "";
+    ws.addRow([e.employeeCode, e.name, p?.designation ?? "", doj, p?.skill ?? "Unskilled", p?.basic ?? "", p?.da ?? "", p?.hra ?? "", p?.conveyance ?? "", p?.special ?? ""]);
+  }
+  ws.columns.forEach((c, i) => { c.width = i < 3 ? 22 : 14; });
+  return Buffer.from((await wb.xlsx.writeBuffer()) as ArrayBuffer);
+}
+
+/** Reads the salary sheet: every line is checked first; nothing is saved when one is wrong. */
+export async function importSalaries(db: DB, tenantId: number, siteId: number, fileName: string, bytes: Uint8Array) {
+  const rows = await readSheet(fileName, bytes);
+  const emps = await db.select().from(employees).where(eq(employees.tenantId, tenantId));
+  const byCode = new Map(emps.map((e) => [e.employeeCode.toUpperCase(), e]));
+  const errors: FigureError[] = [];
+  const good: { employeeId: number; v: SalaryInput }[] = [];
+  rows.forEach((r, i) => {
+    const line = i + 2;
+    const code = String(r["Employee ID"] ?? "").trim();
+    if (!code) return;
+    const e = byCode.get(code.toUpperCase());
+    if (!e) { errors.push({ line, message: `${code} is not in the employee master.` }); return; }
+    const num = (k: string) => Number(String(r[k] ?? "").replace(/,/g, "") || 0);
+    const doj = quickDate(String(r["Date of joining"] ?? ""));
+    if (!doj || doj === "invalid") { errors.push({ line, message: `${code}: date of joining "${r["Date of joining"] ?? ""}" is not a date (DD-MM-YYYY).` }); return; }
+    const v = { designation: String(r.Designation ?? "").trim(), doj, skill: String(r.Skill ?? ""), basic: num("Basic"), da: num("DA"), hra: num("HRA"), conveyance: num("Conveyance"), special: num("Special allowance") };
+    if (!v.designation) { errors.push({ line, message: `${code}: enter the designation.` }); return; }
+    if ([v.basic, v.da, v.hra, v.conveyance, v.special].some((n) => !Number.isFinite(n) || n < 0)) { errors.push({ line, message: `${code}: the pay columns must be numbers.` }); return; }
+    good.push({ employeeId: e.id, v });
+  });
+  if (errors.length) return { saved: 0, errors };
+  for (const g of good) await saveSalary(db, tenantId, g.employeeId, siteId, g.v);
+  return { saved: good.length, errors };
 }

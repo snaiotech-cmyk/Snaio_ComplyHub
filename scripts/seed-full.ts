@@ -21,7 +21,7 @@ import { createBug, replyBug, updateBug } from "../src/lib/services/bugs";
 import { sendChat } from "../src/lib/services/chat";
 import { createJoining, updateChecklist, completeJoining } from "../src/lib/services/joining";
 import { saveLogo } from "../src/lib/services/logo";
-import { importAttendance, openMonth, postLeave, runPayroll, setPeriodStatus } from "../src/lib/services/monthly";
+import { importAttendance, openMonth, postLeave, runPayroll, setPeriodStatus, approveAttendance } from "../src/lib/services/monthly";
 import { sendNotice } from "../src/lib/services/notify";
 import { recordExit, reviseSalary } from "../src/lib/services/people";
 import { recordPayment } from "../src/lib/services/platform";
@@ -143,7 +143,7 @@ async function main() {
     const nov = await db.select().from(s.periods).where(and(eq(s.periods.tenantId, t), eq(s.periods.year, 2026), eq(s.periods.month, 11)));
     novIds = nov.map((p) => p.id);
     for (const p of nov) {
-      await runPayroll(db, t, p.id);
+      await approveAttendance(db, t, p.id, "HR").then(() => runPayroll(db, t, p.id));
       await setPeriodStatus(db, t, p.id, "approve", owner.name);
       await setPeriodStatus(db, t, p.id, "lock", owner.name);
     }

@@ -4,10 +4,11 @@ import { Badge, Flash, Kpi, one, PageHead, type SP } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { swatch } from "@/components/brand";
 import { initials } from "@/components/user-foot";
-import { requireUser } from "@/lib/auth";
+import { hasFeature, requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { dmy, inr, monthLabel } from "@/lib/format";
 import { employeeRecord, monthCalendar } from "@/lib/services/employee-record";
+import { saveSalaryAction } from "./actions";
 import { JOINING_CHECKLIST } from "@/lib/services/joining";
 import { OFFER_PARTS, offerTotal } from "@/lib/services/lifecycle";
 
@@ -77,6 +78,20 @@ export default async function EmployeeRecord({ params, searchParams }: { params:
 
       {tab === "job" ? (
         <>
+          {!hasFeature(u, "hr-modules") && hasFeature(u, "payroll") && u.licence.canWrite ? (
+            <form className="card" action={saveSalaryAction.bind(null, e.id)}>
+              <h3>Salary</h3>
+              <div className="fields">
+                <div className="field"><label>Designation *</label><input name="designation" defaultValue={p?.designation ?? ""} required /></div>
+                <div className="field"><label>Date of joining *</label><input type="date" name="doj" defaultValue={p?.dateOfJoining ?? ""} required /></div>
+                <div className="field"><label>Skill</label><select name="skill" defaultValue={p?.skill ?? "Unskilled"}>{["Unskilled", "Semi-Skilled", "Skilled", "Highly Skilled"].map((x) => <option key={x}>{x}</option>)}</select></div>
+                {(["basic", "da", "hra", "conveyance", "special"] as const).map((k) => (
+                  <div className="field" key={k}><label>{({ basic: "Basic", da: "DA", hra: "HRA", conveyance: "Conveyance", special: "Special allowance" })[k]} per month</label><input type="number" min={0} step="0.01" name={k} defaultValue={p ? p[k] : 0} /></div>
+                ))}
+              </div>
+              <div className="btnrow"><button className="btn">Save salary</button></div>
+            </form>
+          ) : null}
           {p ? (
             <div className="grid g2">
               <div className="card"><h3>Current placement</h3><dl className="kv">

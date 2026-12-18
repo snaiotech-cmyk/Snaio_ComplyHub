@@ -12,8 +12,10 @@ import { runMonthAction } from "./actions";
 
 export const metadata = { title: "Run month" };
 
-const STEPS = ["Open", "Attendance Validated", "Payroll Processed", "Approved", "Locked"];
-const STEP_WORDS: Record<string, string> = { Open: "Opened", "Attendance Validated": "Attendance in", "Payroll Processed": "Payroll run", Approved: "Approved", Locked: "Locked" };
+/** The month's process: register made from the attendance, approved by HR, then payroll, approval and lock. */
+const STEPS = ["Opened", "Attendance register", "Attendance approved", "Payroll run", "Approved", "Locked"];
+const stepOf = (p: { status: string; attendanceApprovedAt: Date | null }) =>
+  p.status === "Open" ? 0 : p.status === "Attendance Validated" ? (p.attendanceApprovedAt ? 2 : 1) : p.status === "Payroll Processed" ? 3 : p.status === "Approved" ? 4 : 5;
 
 /** Shows each line of a multi-line message (one line per site). */
 function Lines({ text, kind }: { text: string; kind: "ok" | "err" }) {
@@ -45,19 +47,19 @@ export default async function RunMonthPage({ searchParams }: { searchParams: SP 
   const canWrite = u.licence.canWrite;
   return (
     <>
-      <PageHead title={`Run month: ${monthLabel(y, m)}`} sub="One button: adds up the daily attendance, then runs payroll for each of your sites. If something is missing, it says what to fix." />
+      <PageHead title={`Run month: ${monthLabel(y, m)}`} sub="In order: the button makes each site's attendance register from the daily marks; HR opens it, checks the days and approves it; the button then runs payroll. If something is missing, it says what to fix." />
       <Lines text={one(sp.ok)} kind="ok" /><Lines text={one(sp.err)} kind="err" />
       <form className="btnrow" method="get"><input type="month" name="ym" defaultValue={ym} style={{ maxWidth: 180 }} /><button className="btn small secondary">Change month</button></form>
       <div className="table-wrap" style={{ marginTop: 10 }}><table className="data">
         <thead><tr><th>Site</th><th>Progress</th><th className="num">Days marked</th><th className="num">Attendance rows</th><th className="num">Net pay</th><th></th></tr></thead>
         <tbody>{mine.map((s) => {
           const p = pers.find((x) => x.siteId === s.id);
-          const at = p ? STEPS.indexOf(p.status) : -1;
+          const at = p ? stepOf(p) : -1;
           const pr = p ? pay.find((x) => x.id === p.id) : undefined;
           return (
             <tr key={s.id}>
               <td><b>{s.name}</b><div className="small muted">{s.code}</div></td>
-              <td><div className="steps" style={{ margin: 0 }}>{STEPS.map((st, i) => <span key={st} className={`step ${i <= at ? "done" : ""}`} style={{ padding: "4px 8px", flex: "0 1 auto" }}>{STEP_WORDS[st]}</span>)}</div></td>
+              <td><div className="steps" style={{ margin: 0 }}>{STEPS.map((st, i) => <span key={st} className={`step ${i <= at ? "done" : i === at + 1 ? "next" : ""}`} style={{ padding: "4px 8px", flex: "0 1 auto" }}>{st}</span>)}</div></td>
               <td className="num">{daily.find((x) => x.site === s.id)?.n ?? 0}</td>
               <td className="num">{p ? att.find((x) => x.id === p.id)?.n ?? 0 : 0}</td>
               <td className="num">{pr ? inr(pr.net) : ""}</td>

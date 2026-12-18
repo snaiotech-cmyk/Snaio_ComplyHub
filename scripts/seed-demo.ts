@@ -11,7 +11,7 @@ import { eq } from "drizzle-orm";
 import { closeDb, getDb } from "../src/lib/db";
 import * as s from "../src/lib/db/schema";
 import { getResource } from "../src/lib/resources";
-import { importAttendance, openMonth, runPayroll } from "../src/lib/services/monthly";
+import { importAttendance, openMonth, runPayroll, approveAttendance } from "../src/lib/services/monthly";
 import { importCsv } from "../src/lib/services/records";
 import { createCompany } from "../src/lib/tenant-setup";
 
@@ -55,7 +55,7 @@ async function main() {
   }
   const p3 = pl.find((x) => x.code === "FT-E003")!;
   await db.insert(s.advances).values({ tenantId: t, placementId: p3.id, kind: "Salary Advance", entryDate: "2026-12-05", reason: "Festival advance", totalAmount: 3000, installment: 1000, balance: 3000 });
-  for (const p of pers) await runPayroll(db, t, p.id);
+  for (const p of pers) await approveAttendance(db, t, p.id, "HR").then(() => runPayroll(db, t, p.id));
   console.log(`Demo company #${t} ready. Sign in as ${email}.`);
   await closeDb();
 }

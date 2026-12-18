@@ -183,7 +183,8 @@ export async function rollUpMonth(db: DB, tenantId: number, siteId: number, y: n
     });
   }
   if (withMarks.length) {
-    await db.update(periods).set({ status: "Attendance Validated" }).where(and(eq(periods.id, per.id), sql`${periods.status} not in ('Approved','Locked')`));
+    // a fresh register must be checked and approved again before payroll
+    await db.update(periods).set({ status: "Attendance Validated", attendanceApprovedAt: null, attendanceApprovedBy: null }).where(and(eq(periods.id, per.id), sql`${periods.status} not in ('Approved','Locked')`));
     const emps = await db.select({ e: placements.employeeId }).from(placements).where(inArray(placements.id, withMarks.map((r) => r.placementId)));
     await postLeave(db, tenantId, y, [...new Set(emps.map((x) => x.e))]);
   }
@@ -191,11 +192,12 @@ export async function rollUpMonth(db: DB, tenantId: number, siteId: number, y: n
   return { periodId: per.id, workers: withMarks.length, notMarked: grid.rows.length - withMarks.length, unmarkedDays: unmarked, notOver };
 }
 
-export interface RunMonthResult { siteId: number; siteName: string; periodId: number | null; ok: boolean; message: string }
+export interface RunMonthResult { siteId: number; siteName: string; periodId: number | null; ok: boolean; message: string; needsApproval?: boolean }
 
 /**
- * One button at month end for each site: opens the month, adds up the daily attendance (if any was marked),
- * then runs payroll. Each site gets a plain-language result; one site's problem does not stop the others.
+ * One button at month end for each site, in order: 1 the attendance register is made from the daily marks; 2 HR
+ * checks and approves it (on the month's page); 3 pressing the button again runs payroll. Each site gets a
+ * plain-language result; one site's problem does not stop the others.
  */
 export async function runMonth(db: DB, tenantId: number, y: number, m: number, siteIds?: number[] | null): Promise<RunMonthResult[]> {
   const list = await db.select().from(sites).where(and(eq(sites.tenantId, tenantId), eq(sites.status, "Active")));
@@ -208,20 +210,25 @@ export async function runMonth(db: DB, tenantId: number, y: number, m: number, s
         out.push({ siteId: s.id, siteName: s.siteName, periodId: already.id, ok: true, message: `Already ${already.status.toLowerCase()}. Nothing to do.` });
         continue;
       }
+      // approved register: payroll runs on it as it is
+      if (already?.attendanceApprovedAt) {
+        const r = await runPayroll(db, tenantId, already.id);
+        out.push({ siteId: s.id, siteName: s.siteName, periodId: already.id, ok: true, message: `Payroll done for ${r.workers} workers on the approved attendance register. Net pay Rs ${r.net.toLocaleString("en-IN")}. Your admin approves and locks the month.` });
+        continue;
+      }
       const roll = await rollUpMonth(db, tenantId, s.id, y, m, siteIds);
       const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(attendance).where(eq(attendance.periodId, roll.periodId));
       if (!n) {
         out.push({ siteId: s.id, siteName: s.siteName, periodId: roll.periodId, ok: false, message: "No attendance yet. Mark daily attendance or upload the month's file first." });
         continue;
       }
-      const r = await runPayroll(db, tenantId, roll.periodId);
       const notes = [
         roll.notOver && roll.workers ? "the month is not over yet, so days still to come are not counted" : "",
         roll.unmarkedDays ? `${roll.unmarkedDays} day(s) were not marked and count as absent` : "",
         roll.notMarked && roll.workers ? `${roll.notMarked} worker(s) have no daily marks and keep their uploaded attendance` : "",
       ].filter(Boolean);
-      out.push({ siteId: s.id, siteName: s.siteName, periodId: roll.periodId, ok: true,
-        message: `Payroll done for ${r.workers} workers. Net pay Rs ${r.net.toLocaleString("en-IN")}.${notes.length ? " Note: " + notes.join("; ") + "." : ""} Your admin approves and locks the month.` });
+      out.push({ siteId: s.id, siteName: s.siteName, periodId: roll.periodId, ok: true, needsApproval: true,
+        message: `Attendance register ready for ${roll.workers} workers.${notes.length ? " Note: " + notes.join("; ") + "." : ""} Open it, check the days and approve it; then press Run month again to run payroll.` });
     } catch (e) {
       out.push({ siteId: s.id, siteName: s.siteName, periodId: null, ok: false, message: e instanceof Error ? e.message : String(e) });
     }

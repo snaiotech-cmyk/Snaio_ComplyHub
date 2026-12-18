@@ -209,7 +209,7 @@ export async function templateVerified(db: DB, tenantId: number, code: string) {
 
 // ------------------------------------------------------------------ add and change (company or central)
 
-export interface ActInput { code: string; name: string; shortName: string; stateName: string; level: string; covers: string; appliesTo: string; verified: boolean; active: boolean }
+export interface ActInput { code: string; name: string; shortName: string; stateName: string; level: string; covers: string; appliesTo: string; source?: string; verified: boolean; active: boolean }
 export interface DocInput {
   code: string; formNo: string; title: string; ruleRef: string; frequency: string; due: string; kind: string; builderKey: string; fileKey: string;
   template: DocTemplate | null; howTo: string; verified: boolean; active: boolean;
@@ -350,14 +350,21 @@ export async function publishActs(db: DB) {
   const platformId = await ensureLibrary(db);
   const central = await db.select().from(acts).where(eq(acts.tenantId, platformId));
   const cdocs = central.length ? await db.select().from(actDocuments).where(eq(actDocuments.tenantId, platformId)) : [];
-  const out = { acts: 0, docsUpdated: 0, docsAdded: 0, docsRetired: 0, skipped: 0 };
+  const out = { acts: 0, docsUpdated: 0, docsAdded: 0, docsRetired: 0, actsOff: 0, skipped: 0 };
   const copies = await db.select().from(acts).where(and(ne(acts.tenantId, platformId), sql`${acts.centralId} is not null`));
+  // "active" is not copied as a field: a company's own switch-off stays; a switch-off by ComplyHub reaches everyone
+  const actKeys = ACT_FIELDS.filter((k) => k !== "code" && k !== "active" && k !== "sortOrder");
+  const docKeys = DOC_FIELDS.filter((k) => k !== "code" && k !== "active");
   for (const copy of copies) {
     const c = central.find((x) => x.id === copy.centralId);
     if (!c) continue;
+    if (!c.active) {
+      if (copy.active) { await db.update(acts).set({ active: false, updatedAt: new Date() }).where(eq(acts.id, copy.id)); out.actsOff++; }
+      continue;
+    }
     if (copy.overridden) out.skipped++;
-    else if (!same(copy, c, ACT_FIELDS.filter((k) => k !== "code" && k !== "active" && k !== "sortOrder"))) {
-      await db.update(acts).set({ ...pick(c, ACT_FIELDS.filter((k) => k !== "code" && k !== "active")), updatedAt: new Date() } as never).where(eq(acts.id, copy.id));
+    else if (!same(copy, c, actKeys)) {
+      await db.update(acts).set({ ...pick(c, actKeys), updatedAt: new Date() } as never).where(eq(acts.id, copy.id));
       out.acts++;
     }
     const mine = await db.select().from(actDocuments).where(eq(actDocuments.actId, copy.id));
@@ -365,15 +372,19 @@ export async function publishActs(db: DB) {
     for (const d of cdocs.filter((x) => x.actId === c.id)) {
       const m = mine.find((x) => x.centralId === d.id);
       if (!m) {
+        if (!d.active) continue;
         await db.insert(actDocuments).values({ ...pick(d, DOC_FIELDS), code: codes.has(d.code) ? `${d.code}-central` : d.code, tenantId: copy.tenantId, actId: copy.id, centralId: d.id, overridden: false } as typeof actDocuments.$inferInsert);
         out.docsAdded++;
-      } else if (m.overridden) out.skipped++;
-      else if (!same(m, d, DOC_FIELDS.filter((k) => k !== "code"))) {
-        await db.update(actDocuments).set(pick(d, DOC_FIELDS.filter((k) => k !== "code")) as never).where(eq(actDocuments.id, m.id));
+        continue;
+      }
+      if (!d.active && m.active) { await db.update(actDocuments).set({ active: false }).where(eq(actDocuments.id, m.id)); out.docsRetired++; continue; }
+      if (m.overridden) out.skipped++;
+      else if (!same(m, d, docKeys)) {
+        await db.update(actDocuments).set(pick(d, docKeys) as never).where(eq(actDocuments.id, m.id));
         out.docsUpdated++;
       }
     }
-    for (const m of mine.filter((x) => x.centralId && !x.overridden && x.active && !cdocs.some((d) => d.id === x.centralId))) {
+    for (const m of mine.filter((x) => x.centralId && x.active && !cdocs.some((d) => d.id === x.centralId))) {
       await db.update(actDocuments).set({ active: false }).where(eq(actDocuments.id, m.id));
       out.docsRetired++;
     }

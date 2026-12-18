@@ -8,7 +8,7 @@ import { DOC_KEYS } from "./docs";
 import { SITE_COLOR_NAMES } from "./site-colors";
 
 export type FieldType = "text" | "textarea" | "number" | "money" | "date" | "select" | "checkbox" | "email" | "ref";
-export type RefKey = "clients" | "sites" | "employees" | "salaryTemplates" | "payComponents" | "placements" | "periods" | "departments" | "leaveTypes";
+export type RefKey = "clients" | "sites" | "employees" | "salaryTemplates" | "payComponents" | "placements" | "periods" | "departments" | "leaveTypes" | "designations";
 
 /** Shown on masters that come from the central (Developer Admin) masters. */
 const CENTRAL_FIELDS: FieldDef[] = [
@@ -24,6 +24,8 @@ export interface FieldDef {
   options?: readonly string[];
   /** a select whose choices are the codes of a master (e.g. leave types) */
   optionsRef?: RefKey;
+  /** a free-text field that suggests the names of a master as you type */
+  suggestRef?: RefKey;
   ref?: RefKey;
   help?: string;
   default?: string | number | boolean;
@@ -96,7 +98,7 @@ export const RESOURCES: ResourceDef[] = [
     fields: [
       { name: "employeeId", label: "Employee", type: "ref", ref: "employees", required: yes, list: yes, aliases: ["Employee"], section: "Assignment" },
       { name: "siteId", label: "Site", type: "ref", ref: "sites", required: yes, list: yes, aliases: ["Site"] },
-      { name: "designation", label: "Designation", type: "text", required: yes, list: yes },
+      { name: "designation", label: "Designation", type: "text", required: yes, list: yes, suggestRef: "designations" },
       { name: "skill", label: "Skill category", type: "select", options: SKILLS, required: yes, list: yes, aliases: ["Skill_Category"] },
       { name: "dateOfJoining", label: "Date of joining", type: "date", required: yes, list: yes, aliases: ["Date_of_Joining"] },
       { name: "dateOfExit", label: "Date of exit", type: "date", readOnly: yes, aliases: ["Date_of_Exit"] },
@@ -271,6 +273,25 @@ export const RESOURCES: ResourceDef[] = [
     fields: [
       { name: "name", label: "Department", type: "text", required: yes, list: yes },
       { name: "code", label: "Short code", type: "text", list: yes },
+      { name: "active", label: "In use", type: "checkbox", default: true, list: yes },
+    ],
+  },
+  {
+    key: "designations", title: "Designations", singular: "Designation", group: "HR Management", table: s.designations, labelField: "name",
+    importable: yes, orderBy: "name", help: "Designations are suggested when you add a candidate or a placement.",
+    fields: [
+      { name: "name", label: "Designation", type: "text", required: yes, list: yes },
+      { name: "active", label: "In use", type: "checkbox", default: true, list: yes },
+    ],
+  },
+  {
+    key: "hr-templates", title: "Letter templates", singular: "Letter template", group: "HR Management", table: s.hrTemplates, labelField: "name", orderBy: "name",
+    help: "Offer letter, NDA, appointment letter and any letter you add. Write the text; {{employee_name}}, {{position}}, {{site}}, {{joining_date}}, {{monthly_pay}}, {{pay_table}}, {{company_name}} and the others are filled in when the letter is printed for a candidate or employee.",
+    fields: [
+      { name: "name", label: "Template name", type: "text", required: yes, list: yes },
+      { name: "kind", label: "Kind", type: "select", options: ["offer", "nda", "appointment", "policy", "other"], required: yes, list: yes },
+      { name: "title", label: "Heading printed on the letter", type: "text" },
+      { name: "body", label: "Text (use {{placeholders}})", type: "textarea", required: yes },
       { name: "active", label: "In use", type: "checkbox", default: true, list: yes },
     ],
   },

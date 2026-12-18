@@ -5,7 +5,7 @@ import { audit, requireCompanyAdmin, requireWriter } from "@/lib/auth";
 import { approvePayrollStep, submitPayroll, tellApprovers } from "@/lib/services/approvals";
 import { getDb } from "@/lib/db";
 import { canApprove, isCompanyAdmin } from "@/lib/roles";
-import { assertPeriodInSites, importAttendance, openMonth, runPayroll, setPeriodStatus, UserError } from "@/lib/services/monthly";
+import { approveAttendance, assertPeriodInSites, importAttendance, openMonth, runPayroll, setPeriodStatus, UserError } from "@/lib/services/monthly";
 import { getResource } from "@/lib/resources";
 import { parseValues, refsForSubmit, saveRecord } from "@/lib/services/records";
 
@@ -33,6 +33,23 @@ export async function uploadAttendanceAction(fd: FormData) {
   await audit(u, "attendance-upload", "attendance_uploads", r.uploadId, `${f.name}: ${r.saved} saved, ${r.errors.length} errors`);
   revalidatePath("/monthly");
   redirect(`/monthly/uploads/${r.uploadId}`);
+}
+
+/** HR approves the month's attendance register (payroll can run after this). */
+export async function approveAttendanceAction(periodId: number) {
+  const u = await requireWriter("payroll");
+  const path = `/monthly/${periodId}`;
+  let text = "";
+  try {
+    await assertPeriodInSites(getDb(), u.tenantId, periodId, u.siteIds);
+    const r = await approveAttendance(getDb(), u.tenantId, periodId, u.name);
+    await audit(u, "attendance-approve", "periods", periodId, `${r.workers} workers`);
+    text = `Attendance register approved for ${r.workers} workers. Now run payroll.`;
+  } catch (e) {
+    back(path, "err", msg(e));
+  }
+  revalidatePath(path);
+  back(path, "ok", text);
 }
 
 export async function runPayrollAction(periodId: number) {

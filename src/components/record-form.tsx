@@ -64,8 +64,11 @@ export function RecordForm({ fields, values, refs, action, readOnly, submitLabel
           } else {
             const type = f.type === "money" || f.type === "number" ? "number" : f.type === "date" ? "date" : f.type === "email" ? "email" : "text";
             input = (
-              <input id={id} name={f.readOnly ? undefined : f.name} type={type} step={type === "number" ? "any" : undefined}
-                defaultValue={v == null ? "" : String(v)} readOnly={readOnly || f.readOnly} required={f.required} />
+              <>
+                <input id={id} name={f.readOnly ? undefined : f.name} type={type} step={type === "number" ? "any" : undefined} list={f.suggestRef ? `${id}-list` : undefined}
+                  defaultValue={v == null ? "" : String(v)} readOnly={readOnly || f.readOnly} required={f.required} />
+                {f.suggestRef && refs[f.suggestRef] ? <datalist id={`${id}-list`}>{refs[f.suggestRef]!.map((o) => <option key={o.id} value={o.label} />)}</datalist> : null}
+              </>
             );
           }
           return (

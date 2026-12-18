@@ -10,7 +10,7 @@ import { inr, monthLabel } from "@/lib/format";
 import { canApprove, isCompanyAdmin } from "@/lib/roles";
 import { PERIOD_FLOW } from "@/lib/services/monthly";
 import { duesSummary, payrollRows } from "@/lib/services/outputs";
-import { addComponentAction, periodStatusAction, runPayrollAction } from "../actions";
+import { addComponentAction, approveAttendanceAction, periodStatusAction, runPayrollAction } from "../actions";
 
 export default async function PeriodPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SP }) {
   const { id } = await params;
@@ -53,8 +53,18 @@ export default async function PeriodPage({ params, searchParams }: { params: Pro
       {canWrite ? (
         <div className="card no-print">
           <div className="btnrow" style={{ marginTop: 0 }}>
-            {["Attendance Validated", "Payroll Processed"].includes(p.status) ? (
-              <form action={runPayrollAction.bind(null, p.id)}><button className="btn">{p.status === "Payroll Processed" ? "Run payroll again" : "Run payroll"}</button></form>
+            {p.status === "Attendance Validated" && !p.attendanceApprovedAt ? (
+              <>
+                <Link className="btn secondary" href={`/reports/print/muster-roll?periods=${p.id}`}>Check the attendance register</Link>
+                <form action={approveAttendanceAction.bind(null, p.id)}><button className="btn ok">Attendance checked: approve the register</button></form>
+                <span className="small muted">Payroll runs only on an approved register. Waiting leave or correction requests must be decided first.</span>
+              </>
+            ) : null}
+            {["Attendance Validated", "Payroll Processed"].includes(p.status) && p.attendanceApprovedAt ? (
+              <>
+                <form action={runPayrollAction.bind(null, p.id)}><button className="btn">{p.status === "Payroll Processed" ? "Run payroll again" : "Run payroll"}</button></form>
+                <span className="small muted">Attendance approved{p.attendanceApprovedBy ? ` by ${p.attendanceApprovedBy}` : ""}.</span>
+              </>
             ) : null}
             {p.status === "Payroll Processed" && !p.submittedAt && !mayApprove ? <form action={periodStatusAction.bind(null, p.id, "submit")}><button className="btn ok">Checked: send for approval</button></form> : null}
             {p.status === "Payroll Processed" && mayApprove && !(u.role === "division" && p.divisionApprovedAt) ? (

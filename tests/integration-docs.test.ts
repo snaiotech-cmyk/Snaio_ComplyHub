@@ -12,7 +12,7 @@ import { buildDocument } from "@/lib/registers/load";
 import { renderPdf } from "@/lib/registers/render-pdf";
 import { getResource } from "@/lib/resources";
 import { ensurePlatform, publishCentral } from "@/lib/services/central";
-import { runPayroll, setPeriodStatus } from "@/lib/services/monthly";
+import { runPayroll, setPeriodStatus, approveAttendance } from "@/lib/services/monthly";
 import { deleteRecord, lookupWorkers, parseValues, refsForSubmit, saveRecord } from "@/lib/services/records";
 import { createCompany } from "@/lib/tenant-setup";
 import { dashboard } from "@/lib/services/dashboard";
@@ -137,7 +137,7 @@ d("documents, frozen months and central masters on Postgres", () => {
     const [comp] = await db.select().from(schema.payComponents).where(eq(schema.payComponents.tenantId, tenantId));
     const adv = await saveRecord(db, tenantId, getResource("advances")!, null, { placementId: pl.id, kind: "Salary Advance", entryDate: "2026-12-02", totalAmount: 3000, installment: 1000 });
     const input = await saveRecord(db, tenantId, getResource("monthly-inputs")!, null, { periodId: kl.p.id, placementId: pl.id, componentId: comp.id, amount: 250 });
-    await runPayroll(db, tenantId, kl.p.id);
+    await approveAttendance(db, tenantId, kl.p.id, "HR").then(() => runPayroll(db, tenantId, kl.p.id));
     await setPeriodStatus(db, tenantId, kl.p.id, "approve", "test");
     await setPeriodStatus(db, tenantId, kl.p.id, "lock", "test");
 
@@ -157,7 +157,7 @@ d("documents, frozen months and central masters on Postgres", () => {
 
   it("guide map, setup wizard and dashboard read the company's data", async () => {
     // an earlier test reopened one month: process it again
-    for (const p of await db.select().from(schema.periods).where(eq(schema.periods.tenantId, tenantId))) await runPayroll(db, tenantId, p.id);
+    for (const p of await db.select().from(schema.periods).where(eq(schema.periods.tenantId, tenantId))) await approveAttendance(db, tenantId, p.id, "HR").then(() => runPayroll(db, tenantId, p.id));
     const g = await monthGuideFor(db, tenantId, 2026, 12, "2027-01-04");
     const st = Object.fromEntries(g.steps.map((s) => [s.key, s]));
     expect(st.open.state).toBe("done");

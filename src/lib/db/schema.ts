@@ -541,6 +541,9 @@ export const periods = pgTable("periods", {
   submittedBy: text("submitted_by"),
   divisionApprovedAt: timestamp("division_approved_at", { withTimezone: true }),
   divisionApprovedBy: text("division_approved_by"),
+  /** the month's attendance register checked and approved by HR; payroll runs only after this */
+  attendanceApprovedAt: timestamp("attendance_approved_at", { withTimezone: true }),
+  attendanceApprovedBy: text("attendance_approved_by"),
   createdAt: created(),
 }, (t) => [uniqueIndex("periods_uq").on(t.tenantId, t.siteId, t.year, t.month), index("periods_month_idx").on(t.tenantId, t.year, t.month)]);
 
@@ -1131,3 +1134,27 @@ export const savedReports = pgTable("saved_reports", {
   createdAt: created(),
 });
 
+
+/** Designations (master): Security guard, Housekeeper, Supervisor… picked for candidates and placements. */
+export const designations = pgTable("designations", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  name: text("name").notNull(),
+  active: boolean("active").notNull().default(true),
+  createdAt: created(),
+}, (t) => [uniqueIndex("designations_uq").on(t.tenantId, t.name)]);
+
+/**
+ * HR letter templates (master): offer letter, NDA, appointment letter, policy acknowledgement and any the company
+ * adds. The body is plain text with {{placeholders}} filled from the candidate or employee; {{pay_table}} prints the pay.
+ */
+export const hrTemplates = pgTable("hr_templates", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  kind: varchar("kind", { length: 20 }).notNull().default("other"), // offer | nda | appointment | policy | other
+  name: text("name").notNull(),
+  title: text("title").notNull().default(""),
+  body: text("body").notNull(),
+  active: boolean("active").notNull().default(true),
+  createdAt: created(),
+}, (t) => [uniqueIndex("hr_templates_uq").on(t.tenantId, t.name)]);

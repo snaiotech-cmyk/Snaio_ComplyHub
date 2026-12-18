@@ -24,7 +24,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       { href: "/admin/bugs", label: "Bug reports", icon: "bug", badge: bugs.open || undefined }, { href: "/admin/chat", label: "Chat", icon: "chat", badge: chats || undefined },
       { href: "/admin/notices", label: "Send a notice", icon: "megaphone" },
     ] },
-    { title: "Content", icon: "book", items: [{ href: "/admin/masters", label: "Central masters", icon: "database" }, { href: "/admin/acts", label: "Acts library", icon: "book" }] },
+    { title: "Content", icon: "book", items: [{ href: "/admin/masters", label: "Central masters", icon: "database" }, { href: "/admin/acts", label: "Statutory master (acts and documents)", icon: "book" }] },
     { title: "System", icon: "settings", items: [
       { href: "/admin/email", label: "Email settings", icon: "mail" }, { href: "/admin/outbox", label: "Email outbox", icon: "inbox" },
       { href: "/admin/activity", label: "Activity", icon: "activity" }, { href: "/admin/account", label: "My account", icon: "user" },

@@ -6,7 +6,7 @@ import postgres from "postgres";
 import * as schema from "@/lib/db/schema";
 import type { DB } from "@/lib/db";
 import { getResource } from "@/lib/resources";
-import { importAttendance, openMonth, runPayroll } from "@/lib/services/monthly";
+import { importAttendance, openMonth, runPayroll, approveAttendance } from "@/lib/services/monthly";
 import { importCsv } from "@/lib/services/records";
 import { createCompany } from "@/lib/tenant-setup";
 import { readText } from "./fixtures";
@@ -41,7 +41,7 @@ export async function decemberCompany(db: DB, name = "Sunrise Facility Services 
   const att = await importAttendance(db, tenant.id, 1, "dec.csv", readText("11_Attendance_Dec2026_all_sites.csv"));
   if (att.errors.length) throw new Error(JSON.stringify(att.errors));
   const pers = await db.select().from(schema.periods).where(eq(schema.periods.tenantId, tenant.id));
-  for (const p of pers) await runPayroll(db, tenant.id, p.id);
+  for (const p of pers) await approveAttendance(db, tenant.id, p.id, "HR").then(() => runPayroll(db, tenant.id, p.id));
   return tenant.id;
 }
 

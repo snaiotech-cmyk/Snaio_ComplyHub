@@ -120,9 +120,9 @@ export async function importAttendance(db: DB, tenantId: number, userId: number,
       },
     });
   }
-  // attendance changed: the month goes back to "Attendance Validated" and payroll must be run again
+  // attendance changed: the month goes back to "Attendance Validated", HR approves the register again, payroll runs again
   if (touched.size) {
-    await db.update(periods).set({ status: "Attendance Validated" })
+    await db.update(periods).set({ status: "Attendance Validated", attendanceApprovedAt: null, attendanceApprovedBy: null })
       .where(and(eq(periods.tenantId, tenantId), inArray(periods.id, [...touched]), sql`${periods.status} not in ('Approved','Locked')`));
   }
   const years = new Map<number, Set<number>>();
@@ -192,6 +192,7 @@ export async function runPayroll(db: DB, tenantId: number, periodId: number) {
   const per = await getPeriod(db, tenantId, periodId);
   if (CLOSED.includes(per.status)) throw new UserError(`This month is ${per.status}. Reopen it before running payroll again.`);
   if (per.status === "Open") throw new UserError("Upload attendance for this month first.");
+  if (!per.attendanceApprovedAt) throw new UserError("Approve the attendance register first: HR checks the month's days and approves them, then payroll runs.");
   const [site] = await db.select().from(sites).where(eq(sites.id, per.siteId));
   const rules = rulesLoader(db, tenantId);
   const { statutory, pt, bonus } = await rules.forState(site.stateName, per.year, per.month);
@@ -300,7 +301,7 @@ export async function setPeriodStatus(db: DB, tenantId: number, periodId: number
       if (!reason || reason.trim().length < 5) throw new UserError("Give a reason (at least 5 characters) to reopen a month.");
       if (!CLOSED.includes(per.status) && per.status !== "Payroll Processed") throw new UserError("Only processed, approved or locked months can be reopened.");
       const log = `${new Date().toISOString().slice(0, 16).replace("T", " ")} ${by}: reopened from ${per.status}. Reason: ${reason.trim()}`;
-      await t.update(periods).set({ status: "Attendance Validated", lockedAt: null, approvedAt: null, submittedAt: null, submittedBy: null, divisionApprovedAt: null, divisionApprovedBy: null, reopenLog: per.reopenLog ? per.reopenLog + "\n" + log : log }).where(eq(periods.id, periodId));
+      await t.update(periods).set({ status: "Attendance Validated", attendanceApprovedAt: null, attendanceApprovedBy: null, lockedAt: null, approvedAt: null, submittedAt: null, submittedBy: null, divisionApprovedAt: null, divisionApprovedBy: null, reopenLog: per.reopenLog ? per.reopenLog + "\n" + log : log }).where(eq(periods.id, periodId));
       await unfreezePeriod(t, tenantId, periodId);
     }
   });
@@ -319,4 +320,23 @@ export async function assertPeriodInSites(db: DB, tenantId: number, periodId: nu
   if (!siteIds) return;
   const per = await getPeriod(db, tenantId, periodId);
   if (!siteIds.includes(per.siteId)) throw new UserError("Month not found.");
+}
+
+/**
+ * HR checks the month's attendance register and approves it. Refused while leave or attendance-correction requests
+ * for the site's workers in that month are still waiting, so payroll never runs on attendance that will change.
+ */
+export async function approveAttendance(db: DB, tenantId: number, periodId: number, by: string) {
+  const per = await getPeriod(db, tenantId, periodId);
+  if (CLOSED.includes(per.status)) throw new UserError(`This month is ${per.status}.`);
+  if (per.status === "Open") throw new UserError("There is no attendance for this month yet. Upload it or generate the register from the daily marks first.");
+  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(attendance).where(and(eq(attendance.tenantId, tenantId), eq(attendance.periodId, periodId)));
+  if (!n) throw new UserError("The attendance register is empty. Upload attendance or generate it from the daily marks first.");
+  const { pendingForPeriod } = await import("./approvals");
+  const pending = await pendingForPeriod(db, tenantId, per.siteId, per.year, per.month);
+  if (pending.leave || pending.attendance) {
+    throw new UserError(`Decide the waiting requests first: ${[pending.leave ? `${pending.leave} leave` : "", pending.attendance ? `${pending.attendance} attendance correction` : ""].filter(Boolean).join(" and ")} request(s) for this site and month are under Approvals.`);
+  }
+  await db.update(periods).set({ attendanceApprovedAt: new Date(), attendanceApprovedBy: by }).where(eq(periods.id, periodId));
+  return { workers: n };
 }

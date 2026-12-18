@@ -14,7 +14,7 @@ import * as schema from "@/lib/db/schema";
 import type { DB } from "@/lib/db";
 import { getResource } from "@/lib/resources";
 import { importCsv } from "@/lib/services/records";
-import { importAttendance, openMonth, runPayroll, setPeriodStatus } from "@/lib/services/monthly";
+import { importAttendance, openMonth, runPayroll, setPeriodStatus, approveAttendance } from "@/lib/services/monthly";
 import { createCompany } from "@/lib/tenant-setup";
 import { bankFile, ecrFile, esiFile } from "@/lib/services/outputs";
 import { num, readCsv, readText } from "./helpers/fixtures";
@@ -102,9 +102,9 @@ d("full monthly run on Postgres (Sunrise Facility Services, Dec 2026)", () => {
 
   it("runs payroll for every site and matches 14_Expected_Payroll_Dec2026.csv", async () => {
     const pers = await db.select().from(schema.periods).where(eq(schema.periods.tenantId, tenantId));
-    for (const p of pers) await runPayroll(db, tenantId, p.id);
+    for (const p of pers) await approveAttendance(db, tenantId, p.id, "HR").then(() => runPayroll(db, tenantId, p.id));
     // running twice must not recover the advance twice
-    for (const p of pers) await runPayroll(db, tenantId, p.id);
+    for (const p of pers) await approveAttendance(db, tenantId, p.id, "HR").then(() => runPayroll(db, tenantId, p.id));
     const rows = await db.select({ r: schema.payrollRecords, code: schema.employees.employeeCode })
       .from(schema.payrollRecords).innerJoin(schema.employees, eq(schema.employees.id, schema.payrollRecords.employeeId))
       .where(eq(schema.payrollRecords.tenantId, tenantId));
@@ -162,7 +162,7 @@ d("full monthly run on Postgres (Sunrise Facility Services, Dec 2026)", () => {
     const again = await importAttendance(db, tenantId, 1, "old.csv", readText("13_Attendance_Dec2026_old_12col_KL.csv"));
     expect(again.saved).toBe(0);
     expect(again.errors[0].message).toMatch(/Locked/);
-    await expect(runPayroll(db, tenantId, per.periods.id)).rejects.toThrow(/Locked/);
+    await expect(approveAttendance(db, tenantId, per.periods.id, "HR").then(() => runPayroll(db, tenantId, per.periods.id))).rejects.toThrow(/Locked/);
     await setPeriodStatus(db, tenantId, per.periods.id, "reopen", "test", "Correction from client");
     const ok = await importAttendance(db, tenantId, 1, "old.csv", readText("13_Attendance_Dec2026_old_12col_KL.csv"));
     expect(ok.saved).toBe(1);

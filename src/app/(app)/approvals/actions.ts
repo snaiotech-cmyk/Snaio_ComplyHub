@@ -9,7 +9,7 @@ const go = (path: string, k: "ok" | "err", m: string) => redirect(`${path}${path
 const msg = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong.");
 
 export async function decideAction(kind: "leave" | "attendance" | "site", id: number, approve: boolean, fd: FormData) {
-  const u = await requireWriter("payroll");
+  const u = await requireWriter("approvals");
   const a = { id: u.id, tenantId: u.tenantId, role: u.role, siteIds: u.siteIds, features: u.features };
   const note = String(fd.get("note") ?? "");
   try {

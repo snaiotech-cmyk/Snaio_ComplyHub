@@ -10,7 +10,7 @@ import type { DB } from "@/lib/db";
 import { countsAsLogin, featureForPath, FEATURES, limitForRole } from "@/lib/plans";
 import { canApproveTransfer, creatableRoles, homeFor, roleAllowsPath, roleLabel } from "@/lib/roles";
 import { dayRoster, localToday, monthGrid, rollUpMonth, runMonth, saveDay, totalsFromCodes } from "@/lib/services/daily";
-import { setPeriodStatus } from "@/lib/services/monthly";
+import { approveAttendance, runPayroll, setPeriodStatus } from "@/lib/services/monthly";
 import { exitPreview, recordExit } from "@/lib/services/people";
 import { setTenantPlan, usage } from "@/lib/services/plans";
 import { checkInOut, myPayslip, myPayslips, portalHome, saveDeclaration } from "@/lib/services/portal";
@@ -108,6 +108,17 @@ d("daily attendance, transfers and portal on Postgres", () => {
     const [attB] = await db.select().from(schema.attendance).where(and(eq(schema.attendance.periodId, roll.periodId), eq(schema.attendance.placementId, b.placementId)));
     expect(attB).toMatchObject({ worked: 24.5, lop: 0.5 });
 
+    // the process: 1 the button makes the attendance register; 2 HR approves it; 3 the button runs payroll
+    const first = await runMonth(db, tenantId, 2026, 11, [tn]);
+    expect(first[0]).toMatchObject({ ok: true, needsApproval: true });
+    expect(first[0].message).toMatch(/Attendance register ready for 2 workers/);
+    await expect(runPayroll(db, tenantId, roll.periodId)).rejects.toThrow(/Approve the attendance register first/);
+    // a leave request still waiting blocks the approval
+    const [pl0] = await db.select().from(schema.placements).where(eq(schema.placements.id, a.placementId));
+    const [lr] = await db.insert(schema.leaveRequests).values({ tenantId, employeeId: pl0.employeeId, placementId: pl0.id, leaveType: "CL", fromDate: "2026-11-20", toDate: "2026-11-20", days: 1, requestedBy: ownerId }).returning();
+    await expect(approveAttendance(db, tenantId, roll.periodId, "HR")).rejects.toThrow(/1 leave request/);
+    await db.delete(schema.leaveRequests).where(eq(schema.leaveRequests.id, lr.id));
+    await approveAttendance(db, tenantId, roll.periodId, "HR");
     const res = await runMonth(db, tenantId, 2026, 11, [tn]);
     expect(res).toHaveLength(1);
     expect(res[0].ok).toBe(true);

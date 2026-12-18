@@ -203,3 +203,14 @@ export async function tellApprovers(db: DB, tenantId: number, title: string, lin
 }
 
 
+
+/** Leave and attendance-correction requests still waiting for a site's workers within a month (they block the attendance register). */
+export async function pendingForPeriod(db: DB, tenantId: number, siteId: number, year: number, month: number) {
+  const from = `${year}-${String(month).padStart(2, "0")}-01`;
+  const to = `${year}-${String(month).padStart(2, "0")}-${String(new Date(Date.UTC(year, month, 0)).getUTCDate()).padStart(2, "0")}`;
+  const [lv] = await db.select({ n: sql<number>`count(*)::int` }).from(leaveRequests).innerJoin(placements, eq(placements.id, leaveRequests.placementId))
+    .where(and(eq(leaveRequests.tenantId, tenantId), eq(leaveRequests.status, "Pending"), eq(placements.siteId, siteId), sql`${leaveRequests.fromDate} <= ${to} and ${leaveRequests.toDate} >= ${from}`));
+  const [at] = await db.select({ n: sql<number>`count(*)::int` }).from(attendanceRequests).innerJoin(placements, eq(placements.id, attendanceRequests.placementId))
+    .where(and(eq(attendanceRequests.tenantId, tenantId), eq(attendanceRequests.status, "Pending"), eq(placements.siteId, siteId), sql`${attendanceRequests.day} between ${from} and ${to}`));
+  return { leave: lv.n, attendance: at.n };
+}

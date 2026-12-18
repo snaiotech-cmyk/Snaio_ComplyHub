@@ -1,13 +1,15 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { sql } from "drizzle-orm";
-import { ActForm, DocForm, DocsTable } from "@/components/statutory";
+import { ActForm, DocForm, kindTone, KIND_SHORT } from "@/components/statutory";
+import { SwitchForm } from "@/components/switch-form";
+import { Badge } from "@/components/ui";
 import { Flash, one, PageHead, type SP } from "@/components/ui";
 import { requireSuperAdmin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { acts, tenants } from "@/lib/db/schema";
 import { ensureLibrary, getAct } from "@/lib/services/statutory";
-import { assignActAction, offerActAction, removeCentralActAction, saveCentralActAction, saveCentralDocAction } from "../actions";
+import { assignActAction, offerActAction, removeCentralActAction, saveCentralActAction, saveCentralDocAction, setCentralDocOnAction } from "../actions";
 
 export const metadata = { title: "Central act" };
 
@@ -32,7 +34,16 @@ export default async function CentralAct({ params, searchParams }: { params: Pro
       <Flash ok={one(sp.ok)} err={one(sp.err)} />
       <div className="card">
         <p>{act.stateName} · {act.level} · used by {cos.filter((c) => c.has).length} of {cos.length} companies</p>
-        <DocsTable docs={docs} href={(d) => `/admin/acts/${act.id}/documents/${d.id}`} />
+        {act.source ? <p className="small muted">Forms from: {act.source}</p> : null}
+        <table className="data"><thead><tr><th style={{ width: 50 }}>On</th><th>Document</th><th>Form</th><th>How often</th><th>Kind</th></tr></thead>
+          <tbody>{docs.map((d) => (
+            <tr key={d.id} className={d.active ? undefined : "muted"}>
+              <td><SwitchForm action={setCentralDocOnAction.bind(null, d.id)} on={d.active} back={`/admin/acts/${act.id}`} label={`${d.active ? "Switch off" : "Switch on"} ${d.title}`} /></td>
+              <td><Link href={`/admin/acts/${act.id}/documents/${d.id}`}>{d.title}</Link></td><td className="small">{d.formNo}</td><td className="small">{d.frequency}</td>
+              <td><Badge tone={kindTone(d.kind)}>{KIND_SHORT[d.kind]}</Badge></td>
+            </tr>
+          ))}</tbody></table>
+        <p className="small muted">A switch publishes at once to every company that has this act. To change a document, open it; then press Publish changes on the master page.</p>
       </div>
       <div className="grid g2">
         <div className="card">

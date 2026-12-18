@@ -7,7 +7,7 @@ const g = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
 export function readActForm(fd: FormData): ActInput {
   return {
     code: g(fd, "code"), name: g(fd, "name"), shortName: g(fd, "shortName"), stateName: g(fd, "stateName"), level: g(fd, "level"),
-    covers: g(fd, "covers"), appliesTo: g(fd, "appliesTo"), verified: fd.get("verified") === "on", active: fd.get("has_active") ? fd.get("active") === "on" : true,
+    covers: g(fd, "covers"), appliesTo: g(fd, "appliesTo"), source: g(fd, "source"), verified: fd.get("verified") === "on", active: fd.get("has_active") ? fd.get("active") === "on" : true,
   };
 }
 

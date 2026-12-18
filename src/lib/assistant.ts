@@ -41,7 +41,7 @@ const FAQ: Faq[] = [
     a: "Transfers: pick the employee, the new site and the date. The Division Manager who looks after both sites, or the Super Admin, approves it.", links: [{ label: "Transfers", href: "/transfers" }] },
   { q: "How do I process an exit and full & final?", feature: "exits", words: ["exit", "resign", "full and final", "f&f", "fnf", "gratuity", "settlement"], roles: ["owner", "division", "sitehr"],
     a: "Exits and F&F: pick the worker and the last day, press Preview to see leave encashment, gratuity, bonus, advances and notice recovery, then record it. The Division Manager (or the Super Admin) approves.", links: [{ label: "Exits and F&F", href: "/exits" }] },
-  { q: "What is waiting for my approval?", feature: "payroll", words: ["approve", "approval", "pending", "waiting"], roles: ["owner", "division", "sitehr"],
+  { q: "What is waiting for my approval?", feature: "approvals", words: ["approve", "approval", "pending", "waiting"], roles: ["owner", "division", "sitehr"],
     a: "Approvals lists everything waiting for you: payroll, transfers, exits, leave and corrections, and new sites. The bell shows the count.", links: [{ label: "Approvals", href: "/approvals" }] },
   { q: "How do I add a site?", feature: "masters", words: ["site", "new site", "add site", "branch", "location"], roles: ["owner", "division"],
     a: "Clients and sites › Site list › Add. A site added by a Division Manager waits for the Super Admin's approval.", links: [{ label: "Site list", href: "/r/sites" }] },
@@ -82,7 +82,7 @@ export function quickChips(role: Role, features?: string[]): string[] {
   if (role === "employee") return ["What should I do today?", "Where are my payslips?", "How do I ask for leave?", "My attendance is wrong"];
   const base = [
     ...(has(features, "payroll") ? ["What's my next step?", "Where did I stop?"] : []),
-    ...(has(features, "payroll") ? ["What is waiting for my approval?"] : []),
+    ...(has(features, "approvals") ? ["What is waiting for my approval?"] : []),
     has(features, "payroll") ? "How do I run payroll?" : "How do acts and documents work?",
     "Raise a bug",
   ];
@@ -114,7 +114,7 @@ export function answer(question: string, ctx: AssistantContext): Reply {
     return p.next ? { text: `${head}${late} You stopped at: ${p.next.label}.`, links: [{ label: "Do it now", href: p.next.href }, { label: "Open the map", href: "/guide" }] }
       : { text: `${head} Everything for this month is done.`, links: [{ label: "Open the map", href: "/guide" }] };
   }
-  if (/\bapprov/.test(q) && ctx.approvals !== undefined && has(ctx.features, "payroll")) {
+  if (/\bapprov/.test(q) && ctx.approvals !== undefined && has(ctx.features, "approvals")) {
     return { text: ctx.approvals ? `${ctx.approvals} ${ctx.approvals === 1 ? "item waits" : "items wait"} for your approval.` : "Nothing waits for your approval right now.", links: [{ label: "Approvals", href: "/approvals" }] };
   }
 

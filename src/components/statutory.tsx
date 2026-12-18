@@ -5,7 +5,7 @@ import { STATES } from "@/lib/seeds";
 import { DOC_KINDS, FIELD_GROUPS, FIELDS, FILE_KEYS, FREQUENCIES, KIND_LABELS, type DocTemplate } from "@/lib/statutory";
 import { Badge } from "./ui";
 
-type Act = { id?: number; code: string; name: string; shortName: string; stateName: string; level: string; covers: string; appliesTo: string; verified: boolean; active: boolean };
+type Act = { id?: number; code: string; name: string; shortName: string; stateName: string; level: string; covers: string; appliesTo: string; source?: string; verified: boolean; active: boolean };
 type Doc = {
   id: number; code: string; formNo: string; title: string; ruleRef: string; frequency: string; due: string; kind: string; builderKey: string | null; fileKey: string | null;
   template: DocTemplate | null; howTo: string; verified: boolean; active: boolean; centralId?: number | null; overridden?: boolean;
@@ -27,6 +27,7 @@ export function ActForm({ act, action, submit, lockCode }: { act?: Partial<Act>;
         <div className="field"><label>Level</label><input name="level" defaultValue={a.level} placeholder="Central Act, Tamil Nadu Rules" /></div>
         <div className="field" style={{ gridColumn: "1 / -1" }}><label>What it covers</label><textarea name="covers" defaultValue={a.covers} rows={2} /></div>
         <div className="field" style={{ gridColumn: "1 / -1" }}><label>Who it applies to</label><textarea name="appliesTo" defaultValue={a.appliesTo} rows={2} /></div>
+        <div className="field" style={{ gridColumn: "1 / -1" }}><label>Forms from (rules, notification or official link)</label><input name="source" defaultValue={a.source} placeholder="Karnataka Minimum Wages Rules, 1958 / labour.karnataka.gov.in" /></div>
       </div>
       <input type="hidden" name="has_active" value="1" />
       <p className="checks">

@@ -14,7 +14,7 @@ import { renderPdf } from "@/lib/registers/render-pdf";
 import { renderXlsx } from "@/lib/registers/render-xlsx";
 import { dashboard } from "@/lib/services/dashboard";
 import { dailyTasks, monthGuideFor } from "@/lib/services/guide";
-import { importAttendance, openMonth, runPayroll, setPeriodStatus } from "@/lib/services/monthly";
+import { importAttendance, openMonth, runPayroll, setPeriodStatus, approveAttendance } from "@/lib/services/monthly";
 import { importCsv } from "@/lib/services/records";
 import { createCompany } from "@/lib/tenant-setup";
 import { readText } from "./helpers/fixtures";
@@ -83,7 +83,7 @@ d(`performance with ${N} workers`, () => {
     const r = await timed("attendance import", () => importAttendance(db, tenantId, 1, "scale.csv", lines.join("\n")));
     expect(r.errors.slice(0, 3)).toEqual([]);
     const pers = await db.select().from(schema.periods).where(eq(schema.periods.tenantId, tenantId));
-    await timed("payroll (all sites)", async () => { for (const p of pers) await runPayroll(db, tenantId, p.id); });
+    await timed("payroll (all sites)", async () => { for (const p of pers) await approveAttendance(db, tenantId, p.id, "HR").then(() => runPayroll(db, tenantId, p.id)); });
     const lines2 = await db.select({ id: schema.payrollRecords.id }).from(schema.payrollRecords).where(eq(schema.payrollRecords.tenantId, tenantId));
     expect(lines2.length).toBeGreaterThanOrEqual(lines.length - 1);
     await timed("approve + lock (snapshots)", async () => {

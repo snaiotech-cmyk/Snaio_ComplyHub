@@ -1,6 +1,6 @@
 import type { DB } from "./db";
 import {
-  bankLayouts, companyProfile, formNumbers, holidays, leavePolicies, leaveTypes, payComponents, ptSlabs, statutoryConfigs, taxConfigs, taxSlabs, tenants, users,
+  bankLayouts, companyProfile, designations, formNumbers, hrTemplates, holidays, leavePolicies, leaveTypes, payComponents, ptSlabs, statutoryConfigs, taxConfigs, taxSlabs, tenants, users,
 } from "./db/schema";
 import { DOC_DEFS } from "./docs";
 import {
@@ -77,6 +77,10 @@ export async function createCompany(db: DB, opts: {
     await ensurePlans(tx as unknown as DB);
     const platformId = await ensurePlatform(tx as unknown as DB);
     await copyCentralToCompany(tx as unknown as DB, platformId, t.id);
+    // HR masters the company edits: designations and letter templates (offer, NDA, appointment, policies)
+    const { DEFAULT_DESIGNATIONS, DEFAULT_TEMPLATES } = await import("./hr-templates");
+    await tx.insert(designations).values(DEFAULT_DESIGNATIONS.map((name) => ({ tenantId: t.id, name })));
+    await tx.insert(hrTemplates).values(DEFAULT_TEMPLATES.map((x) => ({ tenantId: t.id, ...x })));
     return { tenant: t, user: u };
   });
 }

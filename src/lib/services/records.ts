@@ -3,7 +3,7 @@ import { and, asc, desc, eq, ilike, inArray, lte, or, sql, type SQL } from "driz
 import Papa from "papaparse";
 import type { DB } from "../db";
 import {
-  accidentReports, advances, clients, employees, leaveBalances, maternityRecords, minimumWages, monthlyInputs, payComponents, periods, placements, salaryTemplates, sites, departments, leaveTypes,
+  accidentReports, advances, clients, employees, leaveBalances, maternityRecords, minimumWages, monthlyInputs, payComponents, periods, placements, salaryTemplates, sites, departments, leaveTypes, designations,
 } from "../db/schema";
 import { r2 } from "../payroll/round";
 import type { FieldDef, RefKey, ResourceDef } from "../resources";
@@ -112,6 +112,9 @@ export async function refOptions(db: DB, tenantId: number, ref: RefKey, ids?: nu
     case "departments":
       return (await db.select().from(departments).where(and(eq(departments.tenantId, tenantId), only(departments.id))).orderBy(departments.name))
         .map((d) => ({ id: d.id, code: d.code ?? d.name, label: d.name }));
+    case "designations":
+      return (await db.select().from(designations).where(and(eq(designations.tenantId, tenantId), only(designations.id), eq(designations.active, true))).orderBy(designations.name))
+        .map((d) => ({ id: d.id, code: d.name, label: d.name }));
     case "leaveTypes":
       return (await db.select().from(leaveTypes).where(and(eq(leaveTypes.tenantId, tenantId), only(leaveTypes.id), eq(leaveTypes.active, true))).orderBy(leaveTypes.code))
         .map((l) => ({ id: l.id, code: l.code, label: `${l.code} · ${l.name}` }));
@@ -393,6 +396,7 @@ export async function loadRefs(db: DB, tenantId: number, res: ResourceDef, siteI
   for (const f of res.fields) {
     if (f.ref && !refs[f.ref]) refs[f.ref] = await refOptions(db, tenantId, f.ref, undefined, siteIds);
     if (f.optionsRef && !refs[f.optionsRef]) refs[f.optionsRef] = await refOptions(db, tenantId, f.optionsRef, undefined, siteIds);
+    if (f.suggestRef && !refs[f.suggestRef]) refs[f.suggestRef] = await refOptions(db, tenantId, f.suggestRef, undefined, siteIds);
   }
   return refs;
 }
@@ -451,9 +455,19 @@ export async function deleteRecord(db: DB, tenantId: number, res: ResourceDef, i
 }
 
 export function friendlyDbError(e: unknown): Error {
-  const err = e as { code?: string; cause?: { code?: string }; message?: string };
+  const err = e as { code?: string; detail?: string; cause?: { code?: string; detail?: string }; message?: string };
   const code = err.code ?? err.cause?.code;
-  if (code === "23505") return new UserError("A record with the same code already exists.");
+  if (code === "23505") {
+    // name the field that clashes: "Key (tenant_id, name)=(2, Security) already exists."
+    const m = /Key \(([^)]*)\)=\(([^)]*)\)/.exec(err.detail ?? err.cause?.detail ?? "");
+    if (m) {
+      const cols = m[1].split(",").map((c) => c.trim());
+      const vals = m[2].split(",").map((v) => v.trim());
+      const i = cols.findIndex((c) => c !== "tenant_id");
+      if (i >= 0) return new UserError(`There is already one with the ${cols[i].replace(/_id$/, "").replace(/_/g, " ")} "${vals[i]}". Use another, or open the existing one.`);
+    }
+    return new UserError("A record with the same name or code already exists.");
+  }
   if (code === "23503") return new UserError("This record is used elsewhere (for example in a placement or payroll), so it cannot be deleted. Mark it inactive instead.");
   return e instanceof Error ? e : new Error(String(e));
 }
