@@ -271,3 +271,12 @@ download CSV, or **save** the report. Saved reports also show to the Super Admin
 - **Exits**: start the exit, approve it, mark the worker as exited, then mark the settlement as paid. The site's HR can do every step. The worker stays active until marked as exited. The service certificate and the experience letter open after that; none is given for absconding. Change the experience letter under *Masters > Letter templates*.
 - **Maternity benefit**: record the leave under *HR Management > Maternity benefit* (leave the end date empty for the full 26 weeks). Payroll pays nothing for those days when ESI covers her; otherwise the company pays her salary. *Benefit paid by* changes this for one person. The employee record (Leave) shows the days taken and left, and the report builder has a *Maternity benefit* report.
 - **Employment form**: in onboarding, *Send the employment form* emails a private link (also shown to copy). It works for 14 days and once. The person fills in and confirms; the details appear in the onboarding form.
+
+## Bank, PF and ESI papers, documents per site (December 2026)
+
+- **Bank salary sheet**: *Registers and files > Bank salary sheet* prints the list for the branch on your letterhead with the total in words and the authorised signatory.
+- **Your bank's own template**: *Settings > Bank templates (Excel)*. Upload the bank's .xlsx once, check which detail goes in each column, save. Every month download it filled under *Registers and files*.
+- **PF and ESI papers**: *Monthly run > PF and ESI papers*. Keep the PF challan, ECR copy and payment confirmation, and the ESI challan, monthly contribution and MC template. The guide map ticks the step when they are all there.
+- **Documents per site**: *Statutory > Setup > Choose per site*. Switch off an act or document for one site: it is then not made there. *Something missing?* at the end of that page asks the ComplyHub team.
+- **Documents** are grouped as Monthly, Half-yearly, Yearly and When needed.
+- **Setup wizard** and **Guide map** list every master with what it is for, where it is and how to fill it.

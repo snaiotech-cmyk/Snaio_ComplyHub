@@ -14,7 +14,8 @@ import { listBatches } from "@/lib/services/quick";
 import { ensureCompanyActs, listGenerated, monthTracker, setupView, type TrackRow } from "@/lib/services/statutory";
 import { FILE_KEYS } from "@/lib/statutory";
 import { ALL_INDIA, formState, stateLabel } from "@/lib/statutory-library";
-import { addStateAction, setActOnAction, setDocOnAction } from "./actions";
+import { siteSummary } from "@/lib/services/site-docs";
+import { addStateAction, requestDocAction, setActOnAction, setDocOnAction } from "./actions";
 import { HistoryTable } from "./history/table";
 
 export const metadata = { title: "Statutory" };
@@ -25,6 +26,14 @@ const STEPS = [
   { key: "generate", label: "Generate", sub: "Make this month's documents" },
   { key: "archive", label: "Archive", sub: "Every month, kept" },
 ] as const;
+
+/** Documents by how often they are made. */
+const GROUPS = [
+  { key: "monthly", label: "Monthly", has: (f: string) => f === "Monthly", title: (m: string) => `Every month: ${m}` },
+  { key: "half", label: "Half-yearly", has: (f: string) => f === "Half-yearly", title: () => "Every half-year" },
+  { key: "year", label: "Yearly", has: (f: string) => f === "Yearly", title: () => "Once a year" },
+  { key: "other", label: "When needed", has: (f: string) => !["Monthly", "Half-yearly", "Yearly"].includes(f), title: () => "Per worker, on joining, on exit or after an event" },
+];
 
 /** The wage month being worked on: last month. */
 function defaultMonth() {
@@ -49,6 +58,9 @@ export default async function Statutory({ searchParams }: { searchParams: SP }) 
   const pct = track.due ? Math.round((track.done / track.due) * 100) : 0;
   const here = (s: string, extra = "") => `/statutory?step=${s}&m=${ym}${extra}`;
   const stored = hasFeature(u, "registers");
+  const group = GROUPS.find((g) => g.key === one(sp.f)) ?? GROUPS[0];
+  const shown = track.rows.filter((r) => group.has(r.doc.frequency));
+  const siteRows = step === "setup" ? await siteSummary(db, u.tenantId, u.siteIds) : [];
 
   return (
     <>
@@ -65,7 +77,7 @@ export default async function Statutory({ searchParams }: { searchParams: SP }) 
         ))}
       </div>
 
-      {step === "setup" ? <SetupStep setup={setup} manage={manage} back={here("setup")} /> : null}
+      {step === "setup" ? <SetupStep setup={setup} manage={manage} back={here("setup")} siteRows={siteRows} chat={hasFeature(u, "registers") || hasFeature(u, "quick")} /> : null}
 
       {step !== "setup" ? (
         <form method="get" className="card btnrow" style={{ alignItems: "center" }}>
@@ -84,12 +96,11 @@ export default async function Statutory({ searchParams }: { searchParams: SP }) 
             <Kpi tone={track.due - track.done ? 5 : 3} label="Still to do" value={track.due - track.done} sub={track.due - track.done ? <Link href={here("generate")}>Generate them</Link> : "all done"} />
             <Kpi tone={2} label="Complete" value={`${pct}%`} sub={monthLabel(y, m)} />
           </div>
-          <TrackTable rows={track.rows.filter((r) => r.due)} ym={ym} title={`Due for ${monthLabel(y, m)}`} />
-          {track.rows.some((r) => !r.due) ? (
-            <details className="card"><summary><b>Other documents</b> <span className="small muted">(yearly and half-yearly returns in other months, and documents per worker, on joining or on exit)</span></summary>
-              <TrackTable rows={track.rows.filter((r) => !r.due)} ym={ym} bare />
-            </details>
-          ) : null}
+          <nav className="seg" aria-label="How often">{GROUPS.map((g) => {
+            const rows = track.rows.filter((r) => g.has(r.doc.frequency));
+            return <Link key={g.key} href={here("documents", `&f=${g.key}`)} className={g === group ? "on" : ""}>{g.label} ({rows.length})</Link>;
+          })}</nav>
+          {shown.length ? <TrackTable rows={shown} ym={ym} title={group.title(monthLabel(y, m))} /> : <div className="card"><p className="muted">No {group.label.toLowerCase()} documents are switched on.</p></div>}
           {!track.rows.length ? <div className="card"><p className="muted">No documents are switched on yet. <Link href={here("setup")}>Open Setup</Link> and switch on the acts for your states.</p></div> : null}
         </>
       ) : null}
@@ -105,9 +116,18 @@ export default async function Statutory({ searchParams }: { searchParams: SP }) 
 
 type Setup = Awaited<ReturnType<typeof setupView>>;
 
-function SetupStep({ setup, manage, back }: { setup: Setup; manage: boolean; back: string }) {
+function SetupStep({ setup, manage, back, siteRows, chat }: { setup: Setup; manage: boolean; back: string; siteRows: { id: number; code: string; name: string; state: string; on: number; total: number }[]; chat: boolean }) {
   return (
     <>
+      {siteRows.length ? (
+        <div className="card">
+          <h3>Choose per site</h3>
+          <p className="small muted">A site follows every act and document switched on below for its state. Open a site to switch off what does not apply there: only its own documents are then made.</p>
+          <table className="data"><tbody>{siteRows.map((s) => (
+            <tr key={s.id}><td><b>{s.name}</b> <span className="small muted">{s.code}, {s.state}</span></td><td className="num nowrap">{s.on} of {s.total} documents on</td><td className="num"><Link href={`/statutory/sites/${s.id}`}>{manage ? "Choose" : "See"}</Link></td></tr>
+          ))}</tbody></table>
+        </div>
+      ) : null}
       <div className="card">
         <h3>Your states and sites</h3>
         <p className="small muted">Each state where you have a site gets its standard acts and documents from the ComplyHub master, switched on. Switch off what does not apply to you.
@@ -141,6 +161,19 @@ function SetupStep({ setup, manage, back }: { setup: Setup; manage: boolean; bac
           Switch a Code on when your state's rules are notified; its new forms then appear under Documents.</p>
         <ActRows rows={setup.codes} manage={manage} back={back} />
       </div>
+
+      {manage && chat ? (
+        <form className="card" action={requestDocAction}>
+          <h3>Something missing?</h3>
+          <p className="small muted">Ask the ComplyHub team to add an act or a document. The answer comes in Chat with us.</p>
+          <div className="fields">
+            <div className="field"><label htmlFor="rq_name">Act or document *</label><input id="rq_name" type="text" name="name" required maxLength={200} placeholder="For example Form 25, Factories Act" /></div>
+            <div className="field"><label htmlFor="rq_state">State</label><input id="rq_state" type="text" name="state" maxLength={60} /></div>
+            <div className="field"><label htmlFor="rq_note">Why you need it</label><input id="rq_note" type="text" name="note" maxLength={500} /></div>
+          </div>
+          <div className="btnrow"><button className="btn secondary">Send the request</button></div>
+        </form>
+      ) : null}
 
       {setup.own.length ? (
         <div className="card"><h3>Acts your company added</h3>

@@ -39,10 +39,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ doc: str
     let periodIds: number[] = [];
     for (const key of PACK_DOCS) {
       const r = await buildDocument(db, u.tenantId, { doc: key, ...base });
-      if ("error" in r) return new Response(r.error, { status: 400 });
-      periodIds = r.periodIds;
+      if ("error" in r) { if (r.off) continue; return new Response(r.error, { status: 400 }); }
+      periodIds = [...new Set([...periodIds, ...r.periodIds])];
       zip.file(`${r.model.fileName}.${format}`, format === "pdf" ? await renderPdf(r.model) : await renderXlsx(r.model));
     }
+    if (!Object.keys(zip.files).length) return new Response("Every register is switched off for these sites (Statutory, step 1 Setup).", { status: 400 });
     await markTaskForPeriods(db, u.tenantId, periodIds, "registers", u.name);
     await logGenerated(db, { id: u.id, name: u.name, tenantId: u.tenantId }, { docKey: "pack", title: `All registers (${PACK_DOCS.length} documents)`, format: "zip", periodIds, query: { periods: q.periods, format } });
     const body = await zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });

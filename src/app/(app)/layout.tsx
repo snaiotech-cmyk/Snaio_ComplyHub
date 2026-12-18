@@ -26,7 +26,7 @@ const NAV: NavGroup[] = [
   ] },
   { title: "Monthly run", icon: "calendar", items: [
     { href: "/monthly", label: "Monthly run", icon: "list" }, { href: "/attendance", label: "Daily attendance", icon: "calendar" }, { href: "/run-month", label: "Run month", icon: "play" },
-    { href: "/r/monthly-inputs", label: "Monthly inputs", icon: "layers" }, { href: "/r/advances", label: "Advances and fines", icon: "wallet" }, { href: "/compliance", label: "Compliance calendar", icon: "alarm" },
+    { href: "/r/monthly-inputs", label: "Monthly inputs", icon: "layers" }, { href: "/r/advances", label: "Advances and fines", icon: "wallet" }, { href: "/filings", label: "PF and ESI papers", icon: "file" }, { href: "/compliance", label: "Compliance calendar", icon: "alarm" },
   ] },
   { title: "HR Management", icon: "users", items: [
     { href: "/hr", label: "Employee lifecycle", icon: "userPlus" }, { href: "/r/employees", label: "Employees", icon: "users" }, { href: "/r/placements", label: "Placements", icon: "briefcase" },
@@ -49,7 +49,7 @@ const NAV: NavGroup[] = [
   ] },
   { title: "Settings", icon: "settings", items: [
     { href: "/settings/company", label: "Company profile", icon: "building" }, { href: "/settings/users", label: "Users", icon: "users" }, { href: "/settings/account", label: "My account", icon: "user" },
-    { href: "/r/bank-layouts", label: "Bank file layouts", icon: "bank" }, { href: "/settings/licence", label: "Licence", icon: "key" }, { href: "/bugs", label: "Report a bug", icon: "bug" },
+    { href: "/r/bank-layouts", label: "Bank file layouts", icon: "bank" }, { href: "/settings/bank-templates", label: "Bank templates (Excel)", icon: "bank" }, { href: "/settings/licence", label: "Licence", icon: "key" }, { href: "/bugs", label: "Report a bug", icon: "bug" },
     { href: "/notifications", label: "Notifications", icon: "bell" }, { href: "/chat", label: "Chat with us", icon: "chat" }, { href: "/settings/audit", label: "Activity log", icon: "activity" },
   ] },
 ];

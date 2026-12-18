@@ -5,7 +5,7 @@
 import { and, asc, eq, gte, inArray, isNull, lte, or } from "drizzle-orm";
 import type { DB } from "../db";
 import {
-  accidentReports, advanceRecoveries, advances, clients, employees, exits, formNumbers, holidays, joinings, maternityRecords,
+  accidentReports, advanceRecoveries, advances, bankLayouts, bankTemplates, clients, employees, exits, formNumbers, holidays, joinings, maternityRecords,
   periods, placements, sites, statutoryConfigs,
   companyProfile,
 } from "../db/schema";
@@ -121,7 +121,7 @@ export interface DocRequest {
   scopeSites?: number[] | null;
 }
 
-export type DocResult = { model: DocModel; periodIds: number[]; months: { year: number; month: number }[]; unverified?: boolean } | { error: string };
+export type DocResult = { model: DocModel; periodIds: number[]; months: { year: number; month: number }[]; unverified?: boolean } | { error: string; /** switched off for the chosen sites */ off?: boolean };
 
 async function periodExtras(db: DB, tenantId: number, ids: number[], rows: RegRow[]) {
   const recRows = ids.length ? await db.select({ r: advanceRecoveries, a: advances, e: employees, s: sites, per: periods }).from(advanceRecoveries)
@@ -239,6 +239,15 @@ async function buildInner(db: DB, tenantId: number, req: DocRequest, scope: stri
   // own company only
   ids = (await db.select({ id: periods.id }).from(periods).where(and(eq(periods.tenantId, tenantId), ids.length ? inArray(periods.id, ids) : eq(periods.id, -1),
     req.scopeSites ? inArray(periods.siteId, req.scopeSites.length ? req.scopeSites : [-1]) : undefined))).map((x) => x.id);
+  // only the sites this document is switched on for (Statutory > Setup)
+  const chosen = ids.length;
+  if (chosen) ids = await (await import("../services/site-docs")).allowedPeriods(db, tenantId, req.doc, ids);
+  if (chosen && !ids.length) return { error: "This document is switched off for the chosen sites. Switch it on under Statutory, step 1 Setup.", off: true };
+  if (req.doc === "bank-sheet") {
+    const ls = await db.select({ d: bankLayouts.debitAccount, on: bankLayouts.isDefault }).from(bankLayouts).where(eq(bankLayouts.tenantId, tenantId));
+    const ts = await db.select({ d: bankTemplates.debitAccount }).from(bankTemplates).where(eq(bankTemplates.tenantId, tenantId)).orderBy(bankTemplates.id);
+    extra.debitAccount = (ls.find((l) => l.on) ?? ls[0])?.d || ts.findLast((x) => x.d)?.d || "";
+  }
   let rows = await loadRegRows(db, tenantId, ids);
   if (req.doc === "employment-register") rows = [...rows, ...(await employmentRowsWithoutPayroll(db, tenantId, ids, rows))];
   const months = [...new Map(rows.map((r) => [r.year * 100 + r.month, { year: r.year, month: r.month }])).values()];
@@ -287,6 +296,9 @@ async function buildPerson(db: DB, tenantId: number, req: DocRequest, forms: For
   // a site HR sees only the placements at their own sites
   if (req.scopeSites) list = list.filter((x) => req.scopeSites!.includes(x.p.siteId));
   if (!list.length) return { error: "Worker not found." };
+  const on = await (await import("../services/site-docs")).allowedSites(db, tenantId, req.doc, list.map((x) => ({ id: x.s.id, state: x.s.stateName })));
+  list = list.filter((x) => on.has(x.s.id));
+  if (!list.length) return { error: "This document is switched off for the worker's site. Switch it on under Statutory, step 1 Setup.", off: true };
   const e = list[0].e;
   const ctx: PersonCtx = {
     lh, forms, exit, details,
@@ -297,4 +309,4 @@ async function buildPerson(db: DB, tenantId: number, req: DocRequest, forms: For
 }
 
 /** Documents that are built from the selected months, for the ZIP pack. */
-export const PACK_DOCS = DOC_DEFS.filter((d) => d.scope === "period").map((d) => d.key);
+export const PACK_DOCS = DOC_DEFS.filter((d) => d.scope === "period" && d.key !== "bank-sheet").map((d) => d.key);

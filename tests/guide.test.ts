@@ -69,7 +69,7 @@ describe("guide map", () => {
 
   it("all done", () => {
     const tasks = Object.fromEntries(["bank-file", "registers", "pf-ecr", "esi-file", "owner-signoff", "auditor"].map((k) => [k, { at: "z" }]));
-    const f = base({ periods: [{ status: "Locked", hasAttendance: true }, { status: "Locked", hasAttendance: true }], tasks, totals: { tds: 0, pt: 0, lwf: 0, pf: 1, esi: 1 } });
+    const f = base({ periods: [{ status: "Locked", hasAttendance: true }, { status: "Locked", hasAttendance: true }], filings: ["pf-challan", "pf-ecr", "pf-payment", "esi-challan", "esi-contribution"], tasks, totals: { tds: 0, pt: 0, lwf: 0, pf: 1, esi: 1 } });
     const s = summary(monthGuide(f));
     expect(s.next).toBeNull();
     expect(s.done).toBe(s.total);

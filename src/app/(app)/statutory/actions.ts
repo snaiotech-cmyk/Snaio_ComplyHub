@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { audit, requireCompanyAdmin, requireWriter } from "@/lib/auth";
 import { canManageActs } from "@/lib/roles";
 import { getDb } from "@/lib/db";
+import { sendChat } from "@/lib/services/chat";
+import { setSiteDoc } from "@/lib/services/site-docs";
 import { addStateActs, chooseCentralAct, removeAct, saveAct, saveActDoc, setActOn, setDocOn } from "@/lib/services/statutory";
 import { readActForm, readDocForm } from "@/lib/statutory-forms";
 
@@ -113,6 +115,39 @@ export async function addStateAction(fd: FormData) {
     const n = await addStateActs(getDb(), u.tenantId, state, u.id);
     await audit(u, "act-state", "acts", undefined, state);
     dest = `/statutory?step=setup&ok=${enc(`${state}: ${n} acts switched on with their documents.`)}`;
+  } catch (e) {
+    dest = `/statutory?step=setup&err=${enc(msg(e))}`;
+  }
+  redirect(dest);
+}
+
+/** One act or document, on or off for one site. */
+export async function setSiteDocAction(siteId: number, kind: "act" | "doc", refId: number, fd: FormData) {
+  const on = fd.get("on") === "1";
+  let dest = `/statutory/sites/${Number(siteId)}`;
+  try {
+    const u = await requireActManager();
+    if (u.siteIds && !u.siteIds.includes(siteId)) throw new Error("This is not one of your sites.");
+    await setSiteDoc(getDb(), u.tenantId, siteId, kind === "act" ? "act" : "doc", refId, on);
+    await audit(u, on ? "site-doc-on" : "site-doc-off", "sites", siteId, `${kind} ${refId}`);
+    dest = withMsg(dest, "ok", `Switched ${on ? "on" : "off"} for this site.`);
+  } catch (e) {
+    dest = withMsg(dest, "err", msg(e));
+  }
+  redirect(dest);
+}
+
+/** Asks the Developer Admin for an act or a document that is not in the master. */
+export async function requestDocAction(fd: FormData) {
+  const s = (k: string, n: number) => String(fd.get(k) ?? "").trim().slice(0, n);
+  let dest: string;
+  try {
+    const u = await requireActManager();
+    const name = s("name", 200);
+    if (!name) throw new Error("Write which act or document you need.");
+    await sendChat(getDb(), u.tenantId, "company", u.id, [`Please add this act or document: ${name}`, s("state", 60) && `State: ${s("state", 60)}`, s("note", 500) && `Why: ${s("note", 500)}`].filter(Boolean).join("\n"));
+    await audit(u, "act-request", "acts", undefined, name);
+    dest = `/statutory?step=setup&ok=${enc("Request sent to the ComplyHub team. The answer comes in Chat with us.")}`;
   } catch (e) {
     dest = `/statutory?step=setup&err=${enc(msg(e))}`;
   }

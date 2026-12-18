@@ -5,6 +5,8 @@ import { getDb } from "@/lib/db";
 import type { Cell, DocColumn, DocModel } from "@/lib/registers/model";
 import { plainXlsx, renderXlsx } from "@/lib/registers/render-xlsx";
 import { bankFile, ecrFile, ESI_HEADERS, esiFile, payrollRows, periodLabel } from "@/lib/services/outputs";
+import { fillBankTemplate } from "@/lib/services/bank-templates";
+import { UserError } from "@/lib/services/monthly";
 import { loadLetterhead, type Letterhead } from "@/lib/services/snapshot";
 import { markTaskForPeriods } from "@/lib/services/tasks";
 import { toCsv } from "@/lib/services/records";
@@ -44,6 +46,13 @@ export async function GET(req: Request, { params }: { params: Promise<{ kind: st
     await logGenerated(db, { id: u.id, name: u.name, tenantId: u.tenantId }, { docKey: `file-${kind}`, title: fileDef.name, format: fmt, periodIds: ids, query: { periods: url.searchParams.get("periods") ?? undefined, format: url.searchParams.get("format") ?? undefined } });
   }
 
+  const template = Number(url.searchParams.get("template")) || null;
+  if (kind === "bank" && template && !problemsOnly) {
+    let r;
+    try { r = await fillBankTemplate(db, u.tenantId, template, ids); } catch (e) { if (e instanceof UserError) return new Response(e.message, { status: 400 }); throw e; }
+    await markTaskForPeriods(db, u.tenantId, ids, "bank-file", u.name);
+    return xlsx(`${r.bankName.replace(/[^A-Za-z0-9]+/g, "-")}-salary-${tag}.xlsx`, r.body);
+  }
   if (kind === "bank" || kind === "ecr" || kind === "esi") {
     const r = kind === "bank" ? await bankFile(db, u.tenantId, ids, Number(url.searchParams.get("layout")) || null)
       : kind === "ecr" ? await ecrFile(db, u.tenantId, ids) : await esiFile(db, u.tenantId, ids);

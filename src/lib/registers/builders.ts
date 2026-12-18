@@ -20,6 +20,8 @@ export interface BuildCtx {
   recoveries?: Recovery[];
   accidents?: Accident[];
   maternity?: Maternity[];
+  /** our account the salaries are paid from (bank sheet) */
+  debitAccount?: string;
   /** bonus % declared (Form C / D); defaults to the minimum */
   bonusPct?: number;
   /** financial year start (Form C / D), e.g. 2026 for 2026-27 */
@@ -325,6 +327,29 @@ export function esiForm11(ctx: BuildCtx): DocModel {
   }]);
 }
 
+// ---------------------------------------------------------------- Bank salary sheet
+/** Letter to the bank on the company letterhead with every worker's account and net pay, signed by the authorised signatory. */
+export function bankSheet(ctx: BuildCtx): DocModel {
+  const due = ctx.rows.filter((r) => r.pay.netPay > 0);
+  const ok = due.filter((r) => r.emp.account && r.emp.ifsc), left = due.filter((r) => !r.emp.account || !r.emp.ifsc);
+  const total = r2(ok.reduce((s, r) => s + r.pay.netPay, 0));
+  const months = [...new Set(due.map((r) => monthLabel(r.year, r.month)))].join(", ");
+  const sections: DocSection[] = [{
+    title: `Salary payment for ${months || ctx.label}`, signature: true,
+    meta: [["To", "The Branch Manager"], ["Date", dmy(new Date().toISOString().slice(0, 10))], ["Our account to debit", ctx.debitAccount || ""], ["Employees", ok.length]],
+    paragraphs: [`Please debit our account and credit the salaries below to the employees' accounts. Total: Rs ${total.toLocaleString("en-IN", { minimumFractionDigits: 2 })} (${rupeesInWords(total)}).`],
+    table: {
+      columns: [{ label: "S.No", num: true, dp: 0 }, { label: "Employee ID" }, { label: "Name" }, { label: "Bank" }, { label: "Account number" }, { label: "IFSC" }, { label: "Net salary (Rs)", num: true }],
+      rows: ok.map((r, i) => [i + 1, r.emp.code, r.emp.name, r.emp.bankName, r.emp.account, r.emp.ifsc, r.pay.netPay]),
+      footer: ["", "", "Total", "", "", "", total], empty: "No salary to pay in this selection",
+    },
+  }];
+  return doc("bank-sheet", ctx, sections, {
+    orientation: "portrait",
+    notes: left.length ? [`Left out, no account number or IFSC in the employee master: ${left.map((r) => `${r.emp.code} ${r.emp.name}`).join(", ")}.`] : undefined,
+  });
+}
+
 // ---------------------------------------------------------------- Maternity Benefit Form A
 export function maternityFormA(ctx: BuildCtx): DocModel {
   const women = new Map<string, RegRow[]>();
@@ -457,7 +482,7 @@ export function lwfFormD(ctx: BuildCtx): DocModel {
 
 export const PERIOD_BUILDERS: Record<string, (ctx: BuildCtx) => DocModel> = {
   "wage-register": wageRegister, "wage-slips": wageSlips, "muster-roll": musterRoll, "employment-register": employmentRegister,
-  "deductions-register": deductionsRegister, "overtime-register": overtimeRegister, "statutory-dues": (c) => statutoryDues(c), "clm-pack": (c) => statutoryDues(c, true),
+  "deductions-register": deductionsRegister, "overtime-register": overtimeRegister, "statutory-dues": (c) => statutoryDues(c), "bank-sheet": bankSheet, "clm-pack": (c) => statutoryDues(c, true),
   "er-form-d": erFormD, "esi-form-11": esiForm11, "maternity-form-a": maternityFormA, "form-xxiv": formXxiv,
   "bonus-form-c": bonusFormC, "bonus-form-d": bonusFormD, "lwf-form-d": lwfFormD,
 };

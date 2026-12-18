@@ -17,6 +17,7 @@ import {
 import { ensurePlatform, PLATFORM_STATUS } from "./central";
 import { UserError } from "./monthly";
 import { notifyCompany } from "./notify";
+import { onAtSite, siteOffs } from "./site-docs";
 
 type Act = typeof acts.$inferSelect;
 type ActDoc = typeof actDocuments.$inferSelect;
@@ -558,11 +559,16 @@ export async function monthTracker(db: DB, tenantId: number, year: number, month
   const ps = await db.select({ id: periods.id, siteId: periods.siteId, state: sites.stateName }).from(periods).innerJoin(sites, eq(sites.id, periods.siteId))
     .where(and(eq(periods.tenantId, tenantId), eq(periods.year, year), eq(periods.month, month), scopeSites ? inArray(periods.siteId, scopeSites.length ? scopeSites : [-1]) : undefined));
   const gen = await listGenerated(db, tenantId, { scopeSites, month: ym, limit: 2000 });
+  const offs = await siteOffs(db, tenantId);
+  const allSites = await db.select({ id: sites.id, state: sites.stateName }).from(sites).where(and(eq(sites.tenantId, tenantId), eq(sites.status, "Active"), scopeSites ? inArray(sites.id, scopeSites.length ? scopeSites : [-1]) : undefined));
   const rows: TrackRow[] = [];
   for (const { act, docs } of list) {
-    const mine = ps.filter((p) => actCovers(act, p.state));
+    const here = ps.filter((p) => actCovers(act, p.state)), sitesHere = allSites.filter((x) => actCovers(act, x.state));
     for (const d of docs) {
       if (d.kind === "reference") continue;
+      // switched off for every site it would be made for
+      if (sitesHere.length && !sitesHere.some((x) => onAtSite(offs, x.id, act.id, d.id))) continue;
+      const mine = here.filter((p) => onAtSite(offs, p.siteId, act.id, d.id));
       const key = docKeyOf(d);
       const made = gen.filter((g) => g.docKey === key || (g.docKey === "pack" && d.kind === "builtin"));
       const covered = new Set(made.flatMap((g) => (g.siteIds as number[]).length ? (g.siteIds as number[]) : mine.map((p) => p.siteId)));

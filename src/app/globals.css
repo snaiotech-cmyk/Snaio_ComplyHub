@@ -763,3 +763,7 @@ table.breakup th, table.breakup td { padding: 8px 10px; }
 .public-form { max-width: 880px; margin: 0 auto; padding: 28px 16px 60px; }
 .public-form .logo { margin-bottom: 18px; }
 .public-form h1 { font-size: 24px; margin: 0 0 8px; }
+
+/* PF and ESI papers: one small upload form per paper */
+.filing-add { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; align-items: center; min-width: 260px; }
+.filing-add input[type="file"] { grid-column: 1 / -1; }

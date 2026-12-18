@@ -1227,3 +1227,47 @@ export const schedules = pgTable("schedules", {
   active: boolean("active").notNull().default(true),
   createdAt: created(),
 }, (t) => [uniqueIndex("schedules_uq").on(t.tenantId, t.name)]);
+
+/** The bank's own Excel template, kept as it was uploaded; the salary rows are written into it under its own headings. */
+export const bankTemplates = pgTable("bank_templates", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  bankName: text("bank_name").notNull(),
+  fileName: text("file_name").notNull(),
+  data: text("data").notNull(),
+  sheet: text("sheet").notNull(),
+  headerRow: integer("header_row").notNull(),
+  /** column number -> what goes in it: a token (NAME, ACCOUNT...) or "=fixed text" */
+  columns: jsonb("columns").$type<Record<string, string>>().notNull().default({}),
+  debitAccount: text("debit_account"),
+  paymentMode: text("payment_mode"),
+  createdAt: created(),
+}, (t) => [index("bank_templates_tenant_idx").on(t.tenantId)]);
+
+/** What was filed on the EPFO and ESIC portals for a wage month: challan, ECR copy, payment confirmation... */
+export const filingFiles = pgTable("filing_files", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  year: integer("year").notNull(),
+  month: integer("month").notNull(),
+  kind: varchar("kind", { length: 30 }).notNull(),
+  name: text("name").notNull(),
+  mime: text("mime").notNull(),
+  size: integer("size").notNull(),
+  data: text("data").notNull(),
+  amount: money("amount"),
+  refNo: text("ref_no"),
+  paidOn: date("paid_on", { mode: "string" }),
+  uploadedBy: text("uploaded_by"),
+  createdAt: created(),
+}, (t) => [index("filing_files_month_idx").on(t.tenantId, t.year, t.month)]);
+
+/** Acts and documents switched off for one site (a row = off). Everything the company switched on applies to a site otherwise. */
+export const siteDocOffs = pgTable("site_doc_offs", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  siteId: integer("site_id").notNull().references(() => sites.id, { onDelete: "cascade" }),
+  kind: varchar("kind", { length: 5 }).notNull(), // act | doc
+  refId: integer("ref_id").notNull(),
+  createdAt: created(),
+}, (t) => [uniqueIndex("site_doc_offs_uq").on(t.siteId, t.kind, t.refId), index("site_doc_offs_tenant_idx").on(t.tenantId)]);

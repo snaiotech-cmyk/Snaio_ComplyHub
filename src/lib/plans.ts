@@ -331,6 +331,7 @@ export function featureForPath(path: string): string | null {
     // approvals: Professional and up (Standard has one login)
     [/^\/approvals(\/|$)/, "approvals"],
     [/^\/employees(\/|$)/, "masters"],
+    [/^\/(filings|settings\/bank-templates)(\/|$)/, "statutory-files"],
     [/^\/(exits|revisions)(\/|$)/, "exits"],
     [/^\/reports(\/|$)/, "registers"],
     [/^\/settings\/audit(\/|$)/, "audit-log"],

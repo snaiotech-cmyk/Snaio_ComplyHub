@@ -6,7 +6,8 @@ import { Flash, one, PageHead, type SP } from "@/components/ui";
 import { audit, requireUser, requireWriter } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { tenants } from "@/lib/db/schema";
-import { setupState } from "@/lib/services/guide";
+import { MastersGuide } from "@/components/masters-guide";
+import { mastersFor, setupState } from "@/lib/services/guide";
 
 export const metadata = { title: "Setup wizard" };
 
@@ -32,6 +33,7 @@ export default async function SetupWizard({ searchParams }: { searchParams: SP }
   const sp = await searchParams;
   const u = await requireUser("payroll");
   const { steps, progress, completedAt } = await setupState(getDb(), u.tenantId);
+  const masters = await mastersFor(getDb(), u.tenantId, u.features);
   const canWrite = u.licence.canWrite;
   const current = progress.next;
   return (
@@ -70,6 +72,7 @@ export default async function SetupWizard({ searchParams }: { searchParams: SP }
         </ol>
         {canWrite && !completedAt && progress.requiredLeft === 0 && current ? <form action={finishSetup}><button className="btn secondary">Finish setup now</button></form> : null}
       </div>
+      <MastersGuide list={masters} open />
     </>
   );
 }

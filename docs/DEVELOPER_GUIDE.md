@@ -208,3 +208,10 @@ The database tests also include `integration-docs`, `joining` and `performance` 
 - `services/people.ts`: `startExit` (Initiated) > `approveExit` > `completeExit` (closes the placement, recalculates the figures) > `payExit`. `lettersAllowed` in `leave-exit.ts` decides who gets the service certificate and the `experience` letter.
 - `lib/maternity.ts` gives the leave length and the days in a month. Attendance keeps ML days in their own column; payroll uses them, or the LOP days inside a recorded leave. `calculatePayroll` decides who pays (ESI wage ceiling, or `paid_by`) and stores `maternity_days` and `maternity_pay`.
 - `services/employment-form.ts`: `/join/<token>` is public. Only the SHA-256 of the token is stored; only the person's own fields can be written.
+
+## Bank templates, filing papers and documents per site (December 2026)
+
+- `services/bank-templates.ts`: the uploaded .xlsx is stored as it is; `guessToken` matches the headings; `fillBankTemplate` writes the rows under them. `bankSheet` in `registers/builders.ts` is the letter to the bank (not part of the register pack).
+- `services/filings.ts` and `lib/filings.ts`: papers per wage month; `pf-proof` and `esi-proof` on the guide map read them (from wage month November 2026, `since`).
+- `site_doc_offs` holds only what is switched off for a site. `allowedPeriods` in `services/site-docs.ts` is checked by `buildDocument`, so a switched-off document cannot be made from any screen.
+- `lib/masters-guide.ts` holds the help text of every master.

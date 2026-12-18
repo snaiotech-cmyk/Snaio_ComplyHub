@@ -4,6 +4,7 @@
  *
  * States: done | next (the step to do now) | due (not yet late) | overdue | waiting (an earlier step is not done) | na
  */
+import { filingsComplete } from "./filings";
 import { isCompanyAdmin } from "./roles";
 export type StepState = "done" | "next" | "due" | "overdue" | "waiting" | "na";
 
@@ -23,6 +24,8 @@ export interface StepDef {
   after: string[];
   /** skipped when the month has no such amount */
   needs?: "tds" | "pt" | "lwf" | "pf" | "esi";
+  /** first wage month (yyyymm) that has this step: older months are not turned late by a new step */
+  since?: number;
 }
 
 export const MONTH_STEPS: StepDef[] = [
@@ -35,6 +38,8 @@ export const MONTH_STEPS: StepDef[] = [
   { key: "registers", title: "Generate registers and wage slips", help: "Wage register, muster roll, wage slips and the other forms (PDF or Excel).", href: "/reports?periods={periods}", dueDay: 10, how: "download", after: ["approve"] },
   { key: "pf-ecr", title: "Upload PF ECR and pay PF", help: "Download the ECR file, upload on the EPFO portal and pay the challan by the 15th.", href: "/reports?periods={periods}", dueDay: 15, how: "download", after: ["approve"], needs: "pf" },
   { key: "esi-file", title: "Upload ESI contributions and pay ESI", help: "Download the ESI Excel file, upload on the ESIC portal and pay by the 15th.", href: "/reports?periods={periods}", dueDay: 15, how: "download", after: ["approve"], needs: "esi" },
+  { key: "pf-proof", title: "Keep the PF papers", help: "Upload the PF challan, the ECR copy and the payment confirmation from the EPFO portal.", href: "/filings?ym={ym}", dueDay: 18, how: "auto", after: ["approve"], needs: "pf", since: 202611 },
+  { key: "esi-proof", title: "Keep the ESI papers", help: "Upload the ESI challan and the monthly contribution from the ESIC portal (the MC template too, if you keep it).", href: "/filings?ym={ym}", dueDay: 18, how: "auto", after: ["approve"], needs: "esi", since: 202611 },
   { key: "lwf-paid", title: "Pay labour welfare fund", help: "Only in the state's LWF months. Check the due date in your state's LWF rules.", href: "/compliance", dueDay: 15, how: "manual", after: ["approve"], needs: "lwf" },
   { key: "pt-paid", title: "Pay professional tax", help: "Monthly or half-yearly as per the state.", href: "/compliance", dueDay: 0, how: "manual", after: ["approve"], needs: "pt" },
   { key: "lock", title: "Lock the month", help: "No more changes once locked. Reopening needs a reason and is logged.", href: "/monthly", dueDay: 20, how: "auto", after: ["approve"] },
@@ -51,6 +56,8 @@ export interface MonthFacts {
   /** task key -> done at (ISO) and by whom */
   tasks: Record<string, { at: string; by?: string | null; note?: string | null }>;
   totals: { tds: number; pt: number; lwf: number; pf: number; esi: number };
+  /** kinds of PF and ESI papers uploaded for the month */
+  filings?: string[];
 }
 
 export interface StepView extends StepDef {
@@ -82,6 +89,8 @@ function autoDone(key: string, f: MonthFacts): boolean | undefined {
     case "attendance": return ps.every((p) => p.hasAttendance || atLeast(p.status, "Attendance Validated"));
     case "payroll": return ps.every((p) => atLeast(p.status, "Payroll Processed"));
     case "approve": return ps.every((p) => atLeast(p.status, "Approved"));
+    case "pf-proof": return filingsComplete("PF", f.filings ?? []);
+    case "esi-proof": return filingsComplete("ESI", f.filings ?? []);
     case "lock": return ps.every((p) => p.status === "Locked");
   }
   return undefined;
@@ -91,6 +100,10 @@ export function monthGuide(f: MonthFacts): StepView[] {
   const done = new Map<string, boolean>();
   const views: StepView[] = MONTH_STEPS.map((s) => {
     const due = dueDate(f.year, f.month, s.dueDay);
+    if (s.since && f.year * 100 + f.month < s.since) {
+      done.set(s.key, true);
+      return { ...s, due, state: "na" as StepState };
+    }
     if (s.needs && f.periods.length && atLeast(minStatus(f), "Payroll Processed") && !(f.totals[s.needs] > 0)) {
       done.set(s.key, true);
       return { ...s, due, state: "na" as StepState };
@@ -150,6 +163,9 @@ export interface SetupFacts {
   clients: number; sites: number; siteStatesWithoutRules: string[]; siteStatesWithoutMinWage: string[];
   employees: number; placements: number; bankLayouts: number; periods: number;
   skipped: string[];
+  /** documents switched off for single sites */
+  siteChoices?: number;
+  salaryTemplates?: number;
 }
 
 export interface SetupStep { key: string; title: string; help: string; href: string; done: boolean; optional?: boolean; skipped?: boolean; detail?: string }
@@ -165,9 +181,11 @@ export function setupSteps(f: SetupFacts): SetupStep[] {
     { key: "rules", title: "Check rules and minimum wages for your states", help: "PF, ESI, PT, LWF and minimum wages come from the central masters. Add any minimum wage rows that are missing.", href: "/r/minimum-wages",
       done: f.sites > 0 && !f.siteStatesWithoutRules.length && !f.siteStatesWithoutMinWage.length,
       detail: [f.siteStatesWithoutRules.length ? `No PF/ESI rule for: ${f.siteStatesWithoutRules.join(", ")}` : "", f.siteStatesWithoutMinWage.length ? `No minimum wage for: ${f.siteStatesWithoutMinWage.join(", ")}` : ""].filter(Boolean).join(". ") },
+    { key: "acts", title: "Choose acts and documents per site", help: "Every site starts with all the acts of its state. Open a site to switch off what does not apply there. Skip this if everything applies.", href: "/statutory?step=setup", done: (f.siteChoices ?? 0) > 0, optional: true },
+    { key: "salary-templates", title: "Salary template from the CTC", help: "Switch on the components your salaries have. Then typing a CTC on a worker fills in the whole breakup.", href: "/r/salary-templates/new", done: (f.salaryTemplates ?? 0) > 0, optional: true },
     { key: "employees", title: "Add employees", help: "Type them in, import a CSV, or use the joining form.", href: "/joining", done: f.employees > 0 },
     { key: "placements", title: "Place workers at sites", help: "Designation, skill and salary per site. The minimum wage is checked automatically.", href: "/r/placements/new?_return=/setup", done: f.placements > 0 },
-    { key: "bank", title: "Bank file layout", help: "The column order your bank needs for the salary upload.", href: "/r/bank-layouts", done: f.bankLayouts > 0, optional: true },
+    { key: "bank", title: "Bank salary file", help: "Upload your bank's own Excel template, or set the column order of its CSV file.", href: "/settings/bank-templates", done: f.bankLayouts > 0, optional: true },
     { key: "first-month", title: "Open your first month", help: "Then follow the guide map for the monthly run.", href: "/monthly", done: f.periods > 0 },
   ];
   return steps.map((s) => ({ ...s, skipped: !s.done && f.skipped.includes(s.key) }));

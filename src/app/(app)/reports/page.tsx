@@ -5,6 +5,7 @@ import { getDb } from "@/lib/db";
 import { DOC_DEFS, FILES, YEAR_DOCS } from "@/lib/docs";
 import { monthLabel } from "@/lib/format";
 import { formResolver } from "@/lib/registers/load";
+import { bankTemplateList } from "@/lib/services/bank-templates";
 import { latestPeriods } from "@/lib/services/monthly";
 import { selectedPeriods } from "@/lib/services/selection";
 
@@ -19,6 +20,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: SP }
   const periodsQs = one(sp.periods) ?? "";
   const chosen = await selectedPeriods(db, u.tenantId, periodsQs, u.siteIds);
   const all = await latestPeriods(db, u.tenantId, 300, u.siteIds);
+  const bankTpls = await bankTemplateList(db, u.tenantId);
   const forms = await formResolver(db, u.tenantId);
   const states = [...new Set(chosen.map((c) => c.s.stateName))];
   const years = [...new Set(all.map((x) => x.p.year))].sort((a, b) => b - a);
@@ -85,6 +87,8 @@ export default async function ReportsPage({ searchParams }: { searchParams: SP }
                     {["esi", "payroll", "pt"].includes(f.key) ? <> · <a className="small" href={`/api/files/${f.key}?periods=${periodsQs}&format=csv`}>CSV</a></> : null}
                     {["bank", "ecr", "esi"].includes(f.key) ? <> · <a className="small" href={`/api/files/${f.key}?periods=${periodsQs}&problems=1`}>who was left out</a></> : null}
                     <div className="small muted">{f.note}</div>
+                    {f.key === "bank" ? <div className="small">In your bank&apos;s own template: {bankTpls.length ? bankTpls.map((b, i) => <span key={b.id}>{i ? " · " : ""}<a href={`/api/files/bank?periods=${periodsQs}&template=${b.id}`}>{b.bankName}</a></span>) : <Link href="/settings/bank-templates">upload the template</Link>}
+                      <br />For the branch, signed on letterhead: <Link href={`/reports/print/bank-sheet?periods=${periodsQs}`}>Bank salary sheet</Link></div> : null}
                   </td></tr>
                 ))}
               </tbody></table>

@@ -4,7 +4,8 @@ import { requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { dmy, monthLabel } from "@/lib/format";
 import { canMark, type StepState } from "@/lib/guide";
-import { guideMonths, monthGuideFor, setupState } from "@/lib/services/guide";
+import { MastersGuide } from "@/components/masters-guide";
+import { guideMonths, mastersFor, monthGuideFor, setupState } from "@/lib/services/guide";
 import { markStepAction, unmarkStepAction } from "./actions";
 import { isCompanyAdmin, isScopedRole } from "@/lib/roles";
 import { currentMonth, firstMonth, monthProgress, monthsFor, periodicItems } from "@/lib/services/maps";
@@ -174,9 +175,11 @@ export default async function Guide({ searchParams }: { searchParams: SP }) {
         </ol>
       </div>
 
+      <MastersGuide list={await mastersFor(db, u.tenantId, u.features)} />
+
       <div className="card">
         <h3>The attendance file</h3>
-        <p>One CSV per month for all sites. One row per worker per site with month totals: Site_Code, Wage_Month, Wage_Year, Employee_ID, Days_Worked, Weekly_Offs, Paid_Holidays, CL_Days, SL_Days, EL_Days, Paid_Leave_Days, LOP_Days, Overtime_Hours, Daily_Muster_Codes, Remarks.</p>
+        <p>One CSV per month for all sites. One row per worker per site with month totals: Site_Code, Wage_Month, Wage_Year, Employee_ID, Days_Worked, Weekly_Offs, Paid_Holidays, CL_Days, SL_Days, EL_Days, LOP_Days, Overtime_Hours, Daily_Muster_Codes, Remarks.</p>
         <p>The total of days cannot be more than the days in the month. The old 12-column file (Paid_Leave_Days without the CL/SL/EL split) is also accepted. You never type day codes: the muster roll is built from the totals, the site&apos;s weekly off day and the holiday calendar.</p>
         <p className="small">No payroll yet? <Link href="/quick">Quick Generate</Link> makes the registers straight from one 24-column sheet.</p>
       </div>
@@ -185,9 +188,9 @@ export default async function Guide({ searchParams }: { searchParams: SP }) {
         <ul className="small">
           <li>Paid days = worked + weekly offs + paid holidays + paid leave (capped at days in month). Monthly salary is reduced by paid days / wage basis (calendar days, 26 or 30).</li>
           <li>Overtime = (Basic + DA) / wage basis / 8 hours x 2 x OT hours.</li>
-          <li>PF 12% of Basic + DA + components marked for PF, up to the PF wage ceiling of the state rule in force.</li>
+          <li>PF 12%: from September 2026, when Basic + DA is below Rs 25,000 the other monthly components except HRA are added, up to Rs 25,000. Overtime and bonus do not count. Earlier months: Basic + DA.</li>
           <li>ESI 0.75% / 3.25% when the monthly rate is within the ESI ceiling (Rs 25,000 for disabled workers); no employee share when the average daily wage is Rs 176 or less.</li>
-          <li>PT from the state slab (half-yearly states test 6 months&apos; salary); LWF in the state&apos;s LWF months.</li>
+          <li>PT from the state slab: Tamil Nadu, Kerala and Puducherry in September and March on the earnings of the half-year, other states monthly. LWF in the state&apos;s LWF months.</li>
           <li>Bonus wages each month: Basic + DA earned, counted up to the higher of Rs 7,000 or the minimum wage (Payment of Bonus Act).</li>
           <li>TDS = yearly projection of the monthly salary on the chosen regime, with standard deduction, rebate and 4% cess, divided by 12.</li>
           <li>Advances and fines are recovered within the 50% total deduction limit; fines are limited to 3% of wages.</li>
