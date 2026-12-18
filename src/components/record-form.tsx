@@ -1,8 +1,9 @@
 "use client";
-import { useActionState } from "react";
-import type { FieldDef } from "@/lib/resources";
+import { useActionState, useState } from "react";
+import { NEW_OPTION, type FieldDef } from "@/lib/resource-types";
 import type { RefOption } from "@/lib/services/records";
 import type { SaveState } from "@/app/(app)/r/actions";
+import { CtcField } from "./ctc-breakup";
 import { IdPicker } from "./id-picker";
 
 type Value = string | number | boolean | null | undefined;
@@ -19,6 +20,10 @@ export function RecordForm({ fields, values, refs, action, readOnly, submitLabel
 }) {
   const [state, formAction, pending] = useActionState<SaveState, FormData>(action, {});
   const val = (f: FieldDef): Value => (state.values ? state.values[f.name] : values[f.name] ?? f.default);
+  // ticks that show or hide other fields, and selects where "Add new…" is open
+  const truthy = (v: Value) => v === true || v === "on" || v === "true";
+  const [ticks, setTicks] = useState<Record<string, boolean>>(() => Object.fromEntries(fields.filter((f) => fields.some((x) => x.showIf === f.name)).map((f) => [f.name, truthy(val(f))])));
+  const [adding, setAdding] = useState<Record<string, boolean>>({});
   return (
     <form action={formAction}>
       {returnTo ? <input type="hidden" name="_return" value={returnTo} /> : null}
@@ -26,7 +31,7 @@ export function RecordForm({ fields, values, refs, action, readOnly, submitLabel
         <div className="alert err">Please fix:<ul className="errors">{state.errors.map((e) => <li key={e}>{e}</li>)}</ul></div>
       ) : null}
       <div className="fields">
-        {fields.map((f) => {
+        {fields.filter((f) => !f.showIf || ticks[f.showIf]).map((f) => {
           const v = val(f);
           const id = `f_${f.name}`;
           const label = <label htmlFor={id}>{f.label}{f.required ? <span className="req"> *</span> : null}</label>;
@@ -36,19 +41,23 @@ export function RecordForm({ fields, values, refs, action, readOnly, submitLabel
               <div key={f.name} className="field">
                 {f.section ? <div className="section-title">{f.section}</div> : null}
                 <div className="check">
-                  <input id={id} type="checkbox" name={f.name} defaultChecked={v === true || v === "on" || v === "true"} disabled={readOnly || f.readOnly} />
+                  <input id={id} type="checkbox" name={f.name} defaultChecked={truthy(v)} disabled={readOnly || f.readOnly}
+                    onChange={f.name in ticks ? (e) => { const on = e.currentTarget.checked; setTicks((t) => ({ ...t, [f.name]: on })); } : undefined} />
                   <label htmlFor={id} style={{ margin: 0 }}>{f.label}</label>
                 </div>
               </div>
             );
           }
           if (f.type === "select") {
-            input = (
-              <select id={id} name={f.name} defaultValue={(v as string) ?? ""} disabled={readOnly || f.readOnly} required={f.required}>
-                {!f.required ? <option value="">(none)</option> : null}
+            input = (<>
+              <select id={id} name={f.name} defaultValue={(v as string) ?? ""} disabled={readOnly || f.readOnly} required={f.required}
+                onChange={f.addable ? (e) => { const on = e.currentTarget.value === NEW_OPTION; setAdding((a) => ({ ...a, [f.name]: on })); } : undefined}>
+                {!f.required ? <option value="">(none)</option> : v ? null : <option value="">Choose...</option>}
                 {(f.optionsRef && refs[f.optionsRef] ? refs[f.optionsRef]!.map((o) => ({ v: o.code, l: o.label })) : (f.options ?? []).map((o) => ({ v: o, l: o }))).map((o) => <option key={o.v} value={o.v}>{o.l}</option>)}
+                {f.addable && !readOnly ? <option value={NEW_OPTION}>+ Add new…</option> : null}
               </select>
-            );
+              {adding[f.name] ? <input type="text" name={`${f.name}__new`} placeholder={`New ${f.label.toLowerCase()}`} maxLength={120} required autoFocus style={{ marginTop: 6 }} /> : null}
+            </>);
           } else if (f.type === "ref" && (f.ref === "employees" || f.ref === "placements")) {
             const cur = v == null || v === "" ? null : (refs[f.ref] ?? []).find((o) => String(o.id) === String(v));
             input = <IdPicker id={id} name={f.name} refKind={f.ref} initial={cur ? { id: cur.id, label: cur.label } : null} required={f.required} disabled={readOnly || f.readOnly} />;
@@ -59,6 +68,8 @@ export function RecordForm({ fields, values, refs, action, readOnly, submitLabel
                 {(refs[f.ref!] ?? []).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
               </select>
             );
+          } else if (f.name === "ctcMonthly") {
+            input = <CtcField id={id} defaultValue={v == null || Number(v) === 0 ? "" : String(v)} readOnly={readOnly} />;
           } else if (f.type === "textarea") {
             input = <textarea id={id} name={f.name} rows={f.rows} defaultValue={(v as string) ?? ""} readOnly={readOnly || f.readOnly} required={f.required} />;
           } else {

@@ -29,7 +29,7 @@ The **Setup wizard** (left menu) shows these steps, ticks each one that is done 
 2. **Statutory rules**: PF, ESI and LWF per state, professional tax slabs, leave policies and TDS slabs are filled in for TN, AP, KA, KL, TS, Puducherry and MH. When a rate changes, add a new row with a new *Effective from* date instead of editing the old row, so earlier months stay correct.
 3. **Masters > Minimum wages**: one row per state, zone, schedule of employment and skill, with Basic and VDA per month. Use *Import CSV* for many rows. When a new notification comes, add rows with the new effective date: every active placement is re-checked automatically.
 4. **Masters > Pay components**: arrears, bonus, incentive, night shift, washing, canteen and so on come ready. Add your own: choose Earning or Deduction, how it is calculated, and whether it counts for PF, ESI and TDS.
-5. **Masters > Salary templates** (optional): a salary structure per designation. Basic + DA follows the minimum wage (equal, plus a top-up, or fixed); HRA as a % ; conveyance and special allowance fixed. Add allowances under *Template lines*.
+5. **Masters > Salary templates** (optional): a salary structure per designation. Start from the **CTC**: switch on the components the salary has, say how each is worked out, and try a CTC beside it. Then pick the template on a placement and type the CTC: the breakup opens and fills in the pay. A template can also follow the minimum wage. Switch components on or off under *Pay components*.
 6. **Clients**, then **Sites**: each site's state, zone and schedule decide minimum wage, PT, LWF and leave. Set the *wage basis* (calendar days, 26 or 30) and the *weekly off day*.
 7. **Employees**: add one by one or *Import CSV* (Employee ID, name, father/spouse, gender, date of birth, Aadhaar, PAN, UAN, ESI number, bank, IFSC, TDS regime and 80C for old regime).
 8. **Placements**: put each employee at a site with designation, skill, date of joining and salary (or pick a salary template and leave Basic empty to fill it). The *Minimum wage check* column shows OK, BELOW or Not checked.
@@ -258,3 +258,16 @@ download CSV, or **save** the report. Saved reports also show to the Super Admin
 - **Uploaded documents**, on the same three screens: choose the document, pick a PDF, JPG or PNG (up to 5 MB) and upload. It ticks
   the checklist. Open it, compare it with the original and click **Mark verified**. Converting a candidate moves the files to the
   employee record. A Site HR sees only people at their own sites, and each opening is written to the activity log.
+
+## Masters added in December 2026
+
+- **Schedules of employment**: your own list; sites, minimum wages and templates pick from it. *+ Add new…* on the site form adds to it.
+- **Minimum wages**: one screen per state, schedule, zone and date with all skill levels together.
+- **Site**: tick *This site has a CLRA licence* to enter its number. **Client**: *Vendor code* replaces the contract number.
+- **Company profile > Statutory bonus**: paid every month with the salary, every half-year or once a year, and the percentage.
+
+## HR changes in December 2026
+
+- **Exits**: start the exit, approve it, mark the worker as exited, then mark the settlement as paid. The site's HR can do every step. The worker stays active until marked as exited. The service certificate and the experience letter open after that; none is given for absconding. Change the experience letter under *Masters > Letter templates*.
+- **Maternity benefit**: record the leave under *HR Management > Maternity benefit* (leave the end date empty for the full 26 weeks). Payroll pays nothing for those days when ESI covers her; otherwise the company pays her salary. *Benefit paid by* changes this for one person. The employee record (Leave) shows the days taken and left, and the report builder has a *Maternity benefit* report.
+- **Employment form**: in onboarding, *Send the employment form* emails a private link (also shown to copy). It works for 14 days and once. The person fills in and confirms; the details appear in the onboarding form.

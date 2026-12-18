@@ -1,5 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { SwitchForm } from "@/components/switch-form";
+import { setActiveAction } from "../actions";
+import { WageBoard } from "@/components/wage-board";
+import { wageGroups } from "@/lib/services/wage-grid";
 import { Badge, Flash, one, PageHead, type SP } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
@@ -24,6 +28,8 @@ export default async function ResourceList({ params, searchParams }: { params: P
   const cols = res.fields.filter((f) => f.list);
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const canWrite = u.licence.canWrite;
+  const switches = ["pay-components", "salary-templates", "schedules", "designations", "departments", "leave-types"].includes(res.key);
+  const board = res.key === "minimum-wages" ? await wageGroups(getDb(), u.tenantId) : null;
   const filterQs = Object.fromEntries(Object.entries(filter).map(([k, v]) => [`f_${k}`, v]));
 
   return (
@@ -45,6 +51,7 @@ export default async function ResourceList({ params, searchParams }: { params: P
         </form>
       ) : null}
       {Object.keys(filter).length ? <p className="small">Filtered. <Link href={`/r/${res.key}`}>Show all</Link></p> : null}
+      {board ? <WageBoard groups={board} base="/r/minimum-wages" edit={canWrite} /> : <>
       <div className="table-wrap">
         <table className="data">
           <thead><tr>{cols.map((c) => <th key={c.name} className={c.type === "money" ? "num" : ""}>{c.label}</th>)}<th></th></tr></thead>
@@ -56,6 +63,7 @@ export default async function ResourceList({ params, searchParams }: { params: P
                   const v = r[c.name];
                   let out: React.ReactNode = v as string;
                   if (c.type === "ref") out = refs[c.ref!]?.find((o) => o.id === v)?.label ?? "";
+                  else if (c.name === "active" && switches && canWrite) out = <SwitchForm action={setActiveAction.bind(null, res.key, r.id)} on={!!v} back="" label={`${v ? "Switch off" : "Switch on"} ${String(r[res.labelField] ?? "")}`} />;
                   else if (c.type === "checkbox") out = v ? "Yes" : "No";
                   else if (c.type === "money") out = inr(v as number);
                   else if (c.type === "date") out = dmy(v as string);
@@ -74,6 +82,7 @@ export default async function ResourceList({ params, searchParams }: { params: P
         <span>Page {page} of {pages}</span>
         {page < pages ? <Link href={`/r/${res.key}${qs({ ...filterQs, q, page: page + 1 })}`}>Next</Link> : null}
       </div>
+      </>}
     </>
   );
 }

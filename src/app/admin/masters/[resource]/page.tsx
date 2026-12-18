@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { WageBoard } from "@/components/wage-board";
+import { wageGroups } from "@/lib/services/wage-grid";
 import { Flash, one, PageHead, type SP } from "@/components/ui";
 import { getDb } from "@/lib/db";
 import { dmy, inr, qs } from "@/lib/format";
@@ -30,6 +32,7 @@ export default async function CentralList({ params, searchParams }: { params: Pr
           <input type="text" name="q" defaultValue={q} placeholder={`Search ${res.title.toLowerCase()}`} /><button className="btn secondary">Search</button>
         </form>
       ) : null}
+      {res.key === "minimum-wages" ? <WageBoard groups={await wageGroups(db, platformId)} base="/admin/masters/minimum-wages" edit /> : <>
       <div className="table-wrap"><table className="data">
         <thead><tr>{cols.map((c) => <th key={c.name} className={c.type === "money" ? "num" : ""}>{c.label}</th>)}<th></th></tr></thead>
         <tbody>
@@ -53,6 +56,7 @@ export default async function CentralList({ params, searchParams }: { params: Pr
         <span>Page {page} of {pages}</span>
         {page < pages ? <Link href={`/admin/masters/${res.key}${qs({ q, page: page + 1 })}`}>Next</Link> : null}
       </div>
+      </>}
       {res.importable ? (
         <div className="card">
           <h3>Import CSV into the central master</h3>

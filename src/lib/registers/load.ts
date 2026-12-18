@@ -7,6 +7,7 @@ import type { DB } from "../db";
 import {
   accidentReports, advanceRecoveries, advances, clients, employees, exits, formNumbers, holidays, joinings, maternityRecords,
   periods, placements, sites, statutoryConfigs,
+  companyProfile,
 } from "../db/schema";
 import { DOC_DEFS, getDocDef } from "../docs";
 import { monthLabel } from "../format";
@@ -18,6 +19,7 @@ import { templateDoc, templateVerified } from "../services/statutory";
 import { PERIOD_BUILDERS, type BuildCtx } from "./builders";
 import type { DocModel } from "./model";
 import { PERSON_BUILDERS, type PersonCtx } from "./person";
+import { lettersAllowed } from "../leave-exit";
 import type { Accident, FormResolver, Maternity, Recovery, RegClient, RegEmp, RegPlacement, RegRow, RegSite } from "./types";
 
 type Site = typeof sites.$inferSelect;
@@ -31,7 +33,7 @@ export const toRegSite = (s: Partial<Site>): RegSite => ({
 });
 export const toRegClient = (c: Partial<Client>): RegClient => ({
   code: c.clientCode ?? "", name: c.clientName ?? "", address: c.clientAddress ?? "", peRegNo: c.principalEmployerRegNo ?? "",
-  contractNo: c.contractNumber ?? "", contractStart: c.contractStart ?? "", contractEnd: c.contractEnd ?? "", natureOfWork: c.natureOfWork ?? "",
+  contractNo: c.vendorCode ?? (c as { contractNumber?: string | null }).contractNumber ?? "", contractStart: c.contractStart ?? "", contractEnd: c.contractEnd ?? "", natureOfWork: c.natureOfWork ?? "",
 });
 export const toRegEmp = (e: Partial<Emp>): RegEmp => ({
   code: e.employeeCode ?? "", name: e.name ?? "", father: e.fatherSpouseName ?? "", gender: e.gender ?? "", dob: e.dateOfBirth ?? "",
@@ -189,6 +191,8 @@ async function employmentRowsWithoutPayroll(db: DB, tenantId: number, ids: numbe
 }
 
 async function bonusPct(db: DB, tenantId: number) {
+  const [co] = await db.select({ pct: companyProfile.bonusPct }).from(companyProfile).where(eq(companyProfile.tenantId, tenantId));
+  if (co?.pct) return co.pct;
   const rows = await db.select({ pct: statutoryConfigs.bonusMinPct }).from(statutoryConfigs).where(eq(statutoryConfigs.tenantId, tenantId));
   return rows.find((r) => r.pct)?.pct ?? 8.33;
 }
@@ -265,6 +269,7 @@ async function buildPerson(db: DB, tenantId: number, req: DocRequest, forms: For
     list = await q.where(and(eq(placements.tenantId, tenantId), eq(placements.employeeId, Number(req.employee) || -1)));
   } else if (req.doc === "service-certificate") {
     const [x] = await db.select().from(exits).where(and(eq(exits.tenantId, tenantId), eq(exits.id, Number(req.exit) || -1)));
+    if (x && !lettersAllowed(x)) return { error: x.exitReason === "Absconding" ? "No service certificate is given for an absconding exit." : "The service certificate is available after the exit is completed." };
     if (x) {
       list = await q.where(and(eq(placements.tenantId, tenantId), eq(placements.id, x.placementId)));
       exit = { date: x.exitDate, reason: x.exitReason };

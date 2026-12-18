@@ -8,6 +8,10 @@ import { withinLimits } from "@/lib/services/plans";
 import {
   convertToEmployee, createCandidate, dropCandidate, OFFER_PARTS, releaseOffer, saveOnboarding, setOfferAnswer, toOnboarding, updateRecruitment, type RecruitInput,
 } from "@/lib/services/lifecycle";
+import { headers } from "next/headers";
+import type { LinkState } from "@/components/employment-form-link";
+import { FORM_DAYS, issueEmploymentForm } from "@/lib/services/employment-form";
+import { sendMail } from "@/lib/services/mail";
 import type { SaveState } from "../r/actions";
 
 const go = (path: string, k: "ok" | "err", m: string) => redirect(`${path}${path.includes("?") ? "&" : "?"}${k}=${encodeURIComponent(m)}`);
@@ -78,6 +82,22 @@ export async function onboardingAction(id: number, _: SaveState, fd: FormData): 
   }
   revalidatePath(`/hr/${id}`);
   redirect(`/hr/${id}?ok=${encodeURIComponent("Onboarding details saved.")}`);
+}
+
+/** Employment form: a private link, emailed when the person has an email and always shown to copy. */
+export async function employmentFormAction(id: number): Promise<LinkState> {
+  const u = await requireWriter("joining");
+  const db = getDb();
+  try {
+    const f = await issueEmploymentForm(db, u.tenantId, id, u.siteIds);
+    const origin = process.env.APP_URL?.replace(/\/+$/, "") || (await headers()).get("origin") || "";
+    const link = `${origin}/join/${f.token}`, name = (await company(db, u.tenantId))?.companyName ?? u.tenantName ?? "";
+    await audit(u, "employment-form-send", "candidates", id);
+    const sent = f.email ? await sendMail(db, { tenantId: u.tenantId, to: f.email, secret: true, subject: `Employment form: ${name}`,
+      text: `Dear ${f.name},\n\nWelcome to ${name}. Please fill in your employment form here:\n\n${link}\n\nThe link is only for you and works for ${FORM_DAYS} days. Keep your Aadhaar, PAN and bank passbook with you while filling it in.\n\n${name}\n` }) : null;
+    revalidatePath(`/hr/${id}`);
+    return { link, note: sent === "sent" ? `Emailed to ${f.email}.` : f.email ? "The email could not be sent. Copy the link and send it yourself." : "No email is recorded. Copy the link and send it yourself." };
+  } catch (e) { return { error: msg(e) }; }
 }
 
 export async function convertAction(id: number) {

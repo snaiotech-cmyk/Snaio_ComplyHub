@@ -12,10 +12,13 @@ import { parseValues, refsForSubmit, saveRecord } from "./records";
 
 export const JOINING_CHECKLIST: { key: string; label: string; required: boolean }[] = [
   { key: "aadhaar", label: "Aadhaar copy", required: true },
-  { key: "pan", label: "PAN copy (if any)", required: false },
+  { key: "pan", label: "PAN copy", required: true },
+  { key: "govid", label: "Government photo ID with address (voter ID, driving licence or passport)", required: true },
   { key: "bank", label: "Bank passbook or cancelled cheque", required: true },
   { key: "photo", label: "Photographs", required: true },
   { key: "age", label: "Age proof (18 or above)", required: true },
+  { key: "education", label: "Education certificates (for freshers)", required: false },
+  { key: "experience", label: "Experience or relieving letter (if worked before)", required: false },
   { key: "epf11", label: "EPF Form 11 signed", required: true },
   { key: "nomination", label: "EPF Form 2 nomination", required: true },
   { key: "esi", label: "ESI declaration / e-Pehchan card", required: false },
@@ -36,11 +39,15 @@ export const JOINING_FIELDS: FieldDef[] = [
 const EMP_SKIP = new Set(["status", "declared80C", "otherDeclarations"]);
 const PL_SKIP = new Set(["employeeId", "dateOfExit", "minWage", "minWageCheck", "status"]);
 
+/** The employee fields of a new joiner: Aadhaar and PAN are mandatory (the master and CSV import still accept older records without). */
+const joinerFields = () => getResource("employees")!.fields.filter((f) => !EMP_SKIP.has(f.name)).map((f) => (f.name === "pan" || f.name === "aadhaar" ? { ...f, required: true } : f));
+
 /** All fields of the joining form: worker, placement and nominee. */
 export function joiningFields(): FieldDef[] {
-  const emp = getResource("employees")!.fields.filter((f) => !EMP_SKIP.has(f.name));
+  const emp = joinerFields();
   const pl = getResource("placements")!.fields.filter((f) => !PL_SKIP.has(f.name));
-  return [...emp, ...pl.map((f, i) => (i === 0 ? { ...f, section: "Placement" } : f)), ...JOINING_FIELDS];
+  // the joining form picks from the masters; new names are added on the masters themselves
+  return [...emp, ...pl.map((f) => (f.addable ? { ...f, addable: false } : f)).map((f, i) => (i === 0 ? { ...f, section: "Placement" } : f)), ...JOINING_FIELDS];
 }
 
 /** Next Employee ID: the most used prefix with the highest number + 1 (FT-E024 -> FT-E025). */
@@ -60,7 +67,7 @@ export async function nextEmployeeCode(db: DB, tenantId: number) {
 export async function createJoining(db: DB, tenantId: number, raw: Record<string, string>, siteIds?: number[] | null) {
   const empRes = getResource("employees")!;
   const plRes = getResource("placements")!;
-  const empFields = empRes.fields.filter((f) => !EMP_SKIP.has(f.name));
+  const empFields = joinerFields();
   const plFields = plRes.fields.filter((f) => !PL_SKIP.has(f.name));
   const e = parseValues({ ...empRes, fields: empFields }, raw, await refsForSubmit(db, tenantId, { ...empRes, fields: empFields }, raw, siteIds));
   const p = parseValues({ ...plRes, fields: plFields }, raw, await refsForSubmit(db, tenantId, plRes, raw, siteIds));

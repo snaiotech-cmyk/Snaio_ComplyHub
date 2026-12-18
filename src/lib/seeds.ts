@@ -16,12 +16,12 @@ export const STATE_CODES: Record<string, string> = {
 
 export const SEED_PAY_COMPONENTS: {
   code: string; name: string; type: "Earning" | "Deduction"; calculation: Calculation; defaultValue: number;
-  prorate: boolean; inPf: boolean; inEsi: boolean; inBonus: boolean; taxable: boolean; sortOrder: number;
+  prorate: boolean; inPf: boolean; excludePf?: boolean; inEsi: boolean; inBonus: boolean; taxable: boolean; sortOrder: number;
 }[] = [
   { code: "OA", name: "Other Allowance", type: "Earning", calculation: "Monthly input", defaultValue: 0, prorate: true, inPf: false, inEsi: true, inBonus: false, taxable: true, sortOrder: 1 },
   { code: "ARR", name: "Arrears", type: "Earning", calculation: "Monthly input", defaultValue: 0, prorate: false, inPf: true, inEsi: true, inBonus: false, taxable: true, sortOrder: 2 },
-  { code: "BON", name: "Bonus (paid monthly)", type: "Earning", calculation: "Monthly input", defaultValue: 0, prorate: false, inPf: false, inEsi: false, inBonus: false, taxable: true, sortOrder: 3 },
-  { code: "INC", name: "Incentive", type: "Earning", calculation: "Monthly input", defaultValue: 0, prorate: false, inPf: false, inEsi: true, inBonus: false, taxable: true, sortOrder: 4 },
+  { code: "BON", name: "Bonus (paid monthly)", type: "Earning", calculation: "Monthly input", defaultValue: 0, prorate: false, inPf: false, excludePf: true, inEsi: false, inBonus: false, taxable: true, sortOrder: 3 },
+  { code: "INC", name: "Incentive", type: "Earning", calculation: "Monthly input", defaultValue: 0, prorate: false, inPf: false, excludePf: true, inEsi: true, inBonus: false, taxable: true, sortOrder: 4 },
   { code: "NSA", name: "Night Shift Allowance", type: "Earning", calculation: "Fixed per month", defaultValue: 0, prorate: true, inPf: false, inEsi: true, inBonus: false, taxable: true, sortOrder: 5 },
   { code: "WA", name: "Washing Allowance", type: "Earning", calculation: "Fixed per month", defaultValue: 0, prorate: true, inPf: false, inEsi: true, inBonus: false, taxable: true, sortOrder: 6 },
   { code: "MED", name: "Medical Allowance", type: "Earning", calculation: "Fixed per month", defaultValue: 0, prorate: true, inPf: false, inEsi: true, inBonus: false, taxable: true, sortOrder: 7 },
@@ -54,8 +54,8 @@ export const SEED_PT: Record<string, { basis: "Monthly" | "Half-yearly"; months:
 
 /** Two EPF regimes: Rs 15,000 ceiling before 17 Sep 2026, Rs 25,000 from then (as researched for v19). */
 export const SEED_STATUTORY = [
-  { effectiveFrom: "2024-04-01", regimeVersion: "Pre-17 Sep 2026", epfWageCeiling: 15000, sourceNote: "EPF ceiling Rs 15,000." },
-  { effectiveFrom: "2026-09-17", regimeVersion: "Labour Code 2026 Rules", epfWageCeiling: 25000, sourceNote: "EPF ceiling Rs 25,000 from 17 Sep 2026 (PIB / Gazette Sep 2026)." },
+  { effectiveFrom: "2024-04-01", regimeVersion: "Pre-17 Sep 2026", epfWageCeiling: 15000, epfWageBasis: "Basic + DA", sourceNote: "EPF ceiling Rs 15,000." },
+  { effectiveFrom: "2026-09-17", regimeVersion: "Labour Code 2026 Rules", epfWageCeiling: 25000, epfWageBasis: "All except HRA", sourceNote: "EPF ceiling Rs 25,000 from 17 Sep 2026 (PIB / Gazette Sep 2026); PF on Basic + DA and the other components except HRA." },
 ].map((r) => ({
   ...r,
   epfEmployeePct: 12, epfEmployerPct: 12, epfCeilingApplies: true,

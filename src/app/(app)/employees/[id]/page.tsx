@@ -10,6 +10,11 @@ import { hasFeature, requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { dmy, inr, monthLabel } from "@/lib/format";
 import { employeeRecord, monthCalendar } from "@/lib/services/employee-record";
+import { CtcField } from "@/components/ctc-breakup";
+import { ctcTemplateList } from "@/lib/services/salary";
+import { lettersAllowed } from "@/lib/leave-exit";
+import { maternityEnd, maternityOverlap } from "@/lib/maternity";
+import { localToday } from "@/lib/services/daily";
 import { listFiles } from "@/lib/services/employee-files";
 import { listTemplates } from "@/lib/services/letters";
 import { saveSalaryAction } from "./actions";
@@ -47,6 +52,7 @@ export default async function EmployeeRecord({ params, searchParams }: { params:
   // uploads and letters come with the joining workflow (Professional and up)
   const hrDocs = tab === "documents" && hasFeature(u, "joining")
     ? await Promise.all([listFiles(db, u.tenantId, { kind: "employee", id: e.id }, u.siteIds), listTemplates(db, u.tenantId)]) : null;
+  const ctcTemplates = tab === "job" ? await ctcTemplateList(db, u.tenantId) : [];
   const prev = m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
   const next = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
 
@@ -92,6 +98,8 @@ export default async function EmployeeRecord({ params, searchParams }: { params:
                 <div className="field"><label>Designation *</label><input name="designation" defaultValue={p?.designation ?? ""} required /></div>
                 <div className="field"><label>Date of joining *</label><input type="date" name="doj" defaultValue={p?.dateOfJoining ?? ""} required /></div>
                 <div className="field"><label>Skill</label><select name="skill" defaultValue={p?.skill ?? "Unskilled"}>{["Unskilled", "Semi-Skilled", "Skilled", "Highly Skilled"].map((x) => <option key={x}>{x}</option>)}</select></div>
+                <div className="field"><label htmlFor="sal_tpl">Salary template</label><select id="sal_tpl" name="salaryTemplateId" defaultValue={p?.salaryTemplateId ?? ""}><option value="">(none)</option>{ctcTemplates.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></div>
+                <div className="field"><label htmlFor="sal_ctc">CTC per month</label><CtcField id="sal_ctc" defaultValue={p?.ctcMonthly ? String(p.ctcMonthly) : ""} /><input type="hidden" name="siteId" value={p?.siteId ?? ""} /></div>
                 {(["basic", "da", "hra", "conveyance", "special"] as const).map((k) => (
                   <div className="field" key={k}><label>{({ basic: "Basic", da: "DA", hra: "HRA", conveyance: "Conveyance", special: "Special allowance" })[k]} per month</label><input type="number" min={0} step="0.01" name={k} defaultValue={p ? p[k] : 0} /></div>
                 ))}
@@ -161,6 +169,20 @@ export default async function EmployeeRecord({ params, searchParams }: { params:
         );
       })() : null}
 
+      {tab === "leave" && (e.gender === "Female" || r.maternity.length) ? (
+        <div className="card"><h3>Maternity benefit</h3>
+          {r.maternity.length ? (
+            <table className="data"><thead><tr><th>Event</th><th>Leave</th><th className="num">Days</th><th className="num">Taken</th><th className="num">Left</th><th>Paid by</th><th></th></tr></thead>
+              <tbody>{r.maternity.map((x) => {
+                const from = x.leaveFrom ?? "", days = maternityOverlap(x, from, maternityEnd(x) ?? from), taken = from ? maternityOverlap(x, from, localToday()) : 0;
+                return <tr key={x.id}><td>{x.eventType}{x.eventDate ? ` on ${dmy(x.eventDate)}` : ""}</td><td>{dmy(x.leaveFrom)} to {dmy(maternityEnd(x))}</td><td className="num">{days}</td><td className="num">{taken}</td><td className="num"><b>{days - taken}</b></td>
+                  <td>{x.paidBy === "Automatic" ? "ESI if covered, else the company" : x.paidBy}</td><td><Link href={`/r/maternity/${x.id}`}>Open</Link></td></tr>;
+              })}</tbody></table>
+          ) : <p className="small muted">No maternity leave recorded.</p>}
+          {r.matPay.length ? <p className="small">In payroll: {r.matPay.map((x) => `${monthLabel(x.y, x.m, true)} ${x.days} days, ${x.pay ? `Rs ${inr(x.pay, 0)} from the company` : "paid by ESI"}`).join("; ")}.</p> : null}
+          <div className="btnrow"><Link className="btn secondary small" href="/r/maternity/new">Record maternity leave</Link></div>
+        </div>
+      ) : null}
       {tab === "leave" ? (
         <div className="grid g2">
           <div className="card"><h3>Leave balances</h3>
@@ -185,7 +207,7 @@ export default async function EmployeeRecord({ params, searchParams }: { params:
             {[...r.placements].reverse().map(({ p: x, site }) => <li key={`p${x.id}`}><b>{dmy(x.dateOfJoining)}</b> · joined {site} as {x.designation}{x.dateOfExit ? `, until ${dmy(x.dateOfExit)}` : ""}</li>)}
             {r.revisions.map((x) => <li key={`r${x.id}`}><b>{dmy(x.effectiveFrom)}</b> · salary revised: {x.reason}</li>)}
             {r.transfers.map((x) => <li key={`t${x.id}`}><b>{dmy(x.effectiveDate)}</b> · transfer {x.status.toLowerCase()}: {x.reason}</li>)}
-            {r.exits.map((x) => <li key={`x${x.id}`}><b>{dmy(x.exitDate)}</b> · exit ({x.exitReason}), net settlement Rs {inr(x.netSettlement, 0)} · <Link href={`/exits/${x.id}`}>F&amp;F</Link></li>)}
+            {r.exits.map((x) => <li key={`x${x.id}`}><b>{dmy(x.exitDate)}</b> · exit{["Initiated", "Approved"].includes(x.status) ? ` ${x.status.toLowerCase()}` : ""} ({x.exitReason}), net settlement Rs {inr(x.netSettlement, 0)} · <Link href={`/exits/${x.id}`}>F&amp;F</Link></li>)}
           </ol>
         </div>
       ) : null}
@@ -193,7 +215,7 @@ export default async function EmployeeRecord({ params, searchParams }: { params:
       {tab === "documents" ? (
         <>
         {hrDocs ? <EmployeeFiles owner={{ kind: "employee", id: e.id }} files={hrDocs[0]} canWrite={u.licence.canWrite} /> : null}
-        {hrDocs ? <div className="card"><h3>Letters</h3><LetterLinks templates={hrDocs[1]} who={`employee=${e.id}`} /></div> : null}
+        {hrDocs ? <div className="card"><h3>Letters</h3><LetterLinks templates={hrDocs[1].filter((t) => t.kind !== "experience" || r.exits.some(lettersAllowed))} who={`employee=${e.id}`} /></div> : null}
         <div className="card"><h3>Joining documents</h3>
           {r.joining ? (
             <>

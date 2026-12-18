@@ -41,9 +41,8 @@ export function clmSheets(rows: RegRow[], lh: Letterhead): PlainSheet[] {
     },
     {
       name: "Attendance", textCols: [2],
-      headers: ["Wage_Month", "Site_Code", "Employee_ID", "Days_Worked", "Weekly_Offs", "Paid_Holidays", "Paid_Leave", "LOP_Days", "Paid_Days", "OT_Hours", ...Array.from({ length: 31 }, (_, i) => `D${i + 1}`)],
-      rows: rows.map((r) => [ym(r), r.site.code, r.emp.code, r.att?.worked ?? null, r.att?.weeklyOffs ?? null, r.att?.holidays ?? null,
-        r.att ? r2(r.att.cl + r.att.sl + r.att.el + (r.att.cl + r.att.sl + r.att.el ? 0 : r.att.paidLeave)) : null, r.att?.lop ?? null, r.pay.paidDays, r.pay.otHours,
+      headers: ["Wage_Month", "Site_Code", "Employee_ID", "Days_Worked", "Weekly_Offs", "Paid_Holidays", "LOP_Days", "Paid_Days", "OT_Hours", ...Array.from({ length: 31 }, (_, i) => `D${i + 1}`)],
+      rows: rows.map((r) => [ym(r), r.site.code, r.emp.code, r.att?.worked ?? null, r.att?.weeklyOffs ?? null, r.att?.holidays ?? null, r.att?.lop ?? null, r.pay.paidDays, r.pay.otHours,
         ...Array.from({ length: 31 }, (_, i) => r.muster[i] ?? "")]),
     },
     {

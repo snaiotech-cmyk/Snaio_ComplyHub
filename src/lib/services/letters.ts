@@ -2,21 +2,22 @@
  * Letters printed from the company's templates (HR Management > Letter templates) for a candidate or an employee.
  * Details that are not filled in yet print as a blank line, to be written by hand.
  */
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import type { DB } from "../db";
-import { candidates, departments, hrTemplates, sites } from "../db/schema";
+import { candidates, departments, exits, hrTemplates, placements, sites } from "../db/schema";
 import { dmy, inr, rupeesInWords } from "../format";
 import { DEFAULT_TEMPLATES, fillTemplate, PLACEHOLDERS } from "../hr-templates";
 import { employeeRecord } from "./employee-record";
 import { getCandidate, OFFER_PARTS } from "./lifecycle";
 import { UserError } from "./monthly";
+import { lettersAllowed, serviceLength } from "../leave-exit";
 import { loadLetterhead } from "./snapshot";
 
 export interface LetterFor { kind: "candidate" | "employee"; id: number }
 export interface PayLine { label: string; amount: number }
 interface Subject {
   name: string; code?: string | null; father?: string | null; position?: string | null; departmentId?: number | null; siteId?: number | null;
-  joining?: string | null; mobile?: string | null; email?: string | null; pay: PayLine[]; date?: string;
+  joining?: string | null; mobile?: string | null; email?: string | null; pay: PayLine[]; date?: string; exitDate?: string; service?: string;
 }
 const BLANK = "________________";
 const total = (pay: PayLine[]) => pay.reduce((s, p) => s + p.amount, 0);
@@ -44,6 +45,13 @@ async function subjectOf(db: DB, tenantId: number, who: LetterFor, siteIds: numb
   };
 }
 
+/** The employee's latest completed exit (at this user's sites). */
+export async function lastExit(db: DB, tenantId: number, employeeId: number, siteIds: number[] | null) {
+  const [x] = await db.select({ x: exits, p: placements }).from(exits).innerJoin(placements, eq(placements.id, exits.placementId))
+    .where(and(eq(exits.tenantId, tenantId), eq(placements.employeeId, employeeId), inArray(exits.status, ["Exited", "Paid"]), siteIds ? inArray(placements.siteId, siteIds.length ? siteIds : [-1]) : undefined)).orderBy(desc(exits.exitDate), desc(exits.id)).limit(1);
+  return x ?? null;
+}
+
 /** The templates in use, for the "Letters" list. */
 export async function listTemplates(db: DB, tenantId: number) {
   return db.select({ id: hrTemplates.id, kind: hrTemplates.kind, name: hrTemplates.name }).from(hrTemplates)
@@ -63,7 +71,7 @@ async function valuesFor(db: DB, tenantId: number, s: Subject, lh: Awaited<Retur
   const v: Record<string, string> = {
     employee_name: s.name, employee_id: s.code ?? "", father_name: s.father ?? "", position: s.position ?? "", department: dept?.name ?? "",
     site: site ? `${site.siteName}, ${site.location ?? site.stateName}` : "", joining_date: dmy(s.joining), monthly_pay: gross ? inr(gross, 0) : "", annual_pay: gross ? inr(gross * 12, 0) : "",
-    pay_in_words: gross ? rupeesInWords(gross) : "", company_name: lh.name, company_address: lh.address, signatory: lh.signatory, today: dmy(today), mobile: s.mobile ?? "", email: s.email ?? "",
+    pay_in_words: gross ? rupeesInWords(gross) : "", company_name: lh.name, company_address: lh.address, signatory: lh.signatory, today: dmy(today), exit_date: dmy(s.exitDate), service_period: s.service ?? "", mobile: s.mobile ?? "", email: s.email ?? "",
   };
   for (const p of PLACEHOLDERS) if (p.key !== "pay_table" && !v[p.key]?.trim()) v[p.key] = BLANK;
   return v;
@@ -79,13 +87,22 @@ export function letterBlocks(body: string, values: Record<string, string>): Lett
 /** One letter, ready to print. template: a template id, or "offer" for the offer letter. */
 export async function buildLetter(db: DB, tenantId: number, template: number | "offer", who: LetterFor, siteIds: number[] | null) {
   let t: { title: string; body: string };
+  let kind = "offer";
   if (template === "offer") t = await offerTemplate(db, tenantId);
   else {
     const [row] = await db.select().from(hrTemplates).where(and(eq(hrTemplates.tenantId, tenantId), eq(hrTemplates.id, template)));
     if (!row) throw new UserError("Letter template not found.");
     t = { title: row.title || row.name, body: row.body };
+    kind = row.kind;
   }
   const s = await subjectOf(db, tenantId, who, siteIds);
+  if (kind === "experience") {
+    // only after the exit is completed, and never for a worker who absconded
+    const x = who.kind === "employee" ? await lastExit(db, tenantId, who.id, siteIds) : null;
+    if (!x) throw new UserError("The experience letter is available after the exit is completed.");
+    if (!lettersAllowed(x.x)) throw new UserError(`No experience letter is given for an exit marked ${x.x.exitReason}.`);
+    Object.assign(s, { position: x.p.designation, siteId: x.p.siteId, joining: x.p.dateOfJoining, exitDate: x.x.exitDate, service: serviceLength(x.p.dateOfJoining, x.x.exitDate) });
+  }
   const lh = await loadLetterhead(db, tenantId);
   let date = new Date().toISOString().slice(0, 10);
   if (template === "offer" && who.kind === "candidate") {
@@ -93,7 +110,7 @@ export async function buildLetter(db: DB, tenantId: number, template: number | "
     if (c?.at) date = c.at.toISOString().slice(0, 10);
   }
   const values = await valuesFor(db, tenantId, s, lh, date);
-  return { title: t.title, date, name: s.name, mobile: s.mobile ?? "", email: s.email ?? "", blocks: letterBlocks(t.body, values), pay: s.pay, total: total(s.pay), letterhead: lh };
+  return { kind, title: t.title, date, name: s.name, mobile: s.mobile ?? "", email: s.email ?? "", blocks: letterBlocks(t.body, values), pay: s.pay, total: total(s.pay), letterhead: lh };
 }
 export type Letter = Awaited<ReturnType<typeof buildLetter>>;
 

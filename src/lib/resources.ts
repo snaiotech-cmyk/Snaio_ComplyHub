@@ -3,43 +3,20 @@
  * the add/edit form, CSV export and CSV import (see src/app/(app)/r/[resource]).
  */
 import * as s from "./db/schema";
-import { MONTHS, SCHEDULES, SKILLS, STATES, WAGE_BASES, WEEKDAYS, ZONES } from "./seeds";
+import { MONTHS, SKILLS, STATES, WAGE_BASES, WEEKDAYS, ZONES } from "./seeds";
 import { DOC_KEYS } from "./docs";
 import { PLACEHOLDERS } from "./hr-templates";
+import { PF_BASES } from "./payroll/engine";
 import { SITE_COLOR_NAMES } from "./site-colors";
 
-export type FieldType = "text" | "textarea" | "number" | "money" | "date" | "select" | "checkbox" | "email" | "ref";
-export type RefKey = "clients" | "sites" | "employees" | "salaryTemplates" | "payComponents" | "placements" | "periods" | "departments" | "leaveTypes" | "designations";
+export * from "./resource-types";
+import type { FieldDef, RefKey } from "./resource-types";
 
 /** Shown on masters that come from the central (Developer Admin) masters. */
 const CENTRAL_FIELDS: FieldDef[] = [
   { name: "centralId", label: "From central masters (row no.)", type: "number", readOnly: true, section: "Source" },
   { name: "overridden", label: "Changed by this company (central updates skip it)", type: "checkbox", readOnly: true },
 ];
-
-export interface FieldDef {
-  name: string;
-  label: string;
-  type: FieldType;
-  required?: boolean;
-  options?: readonly string[];
-  /** a select whose choices are the codes of a master (e.g. leave types) */
-  optionsRef?: RefKey;
-  /** a free-text field that suggests the names of a master as you type */
-  suggestRef?: RefKey;
-  ref?: RefKey;
-  help?: string;
-  default?: string | number | boolean;
-  /** shown in the list table */
-  list?: boolean;
-  /** filled by the app; shown but not editable */
-  readOnly?: boolean;
-  /** extra CSV header names accepted on import (v19 Creator export names) */
-  aliases?: string[];
-  section?: string;
-  /** height of a textarea, in lines */
-  rows?: number;
-}
 
 export interface ResourceDef {
   key: string;
@@ -106,8 +83,9 @@ export const RESOURCES: ResourceDef[] = [
       { name: "dateOfJoining", label: "Date of joining", type: "date", required: yes, list: yes, aliases: ["Date_of_Joining"] },
       { name: "dateOfExit", label: "Date of exit", type: "date", readOnly: yes, aliases: ["Date_of_Exit"] },
       { name: "zone", label: "Minimum wage zone (blank = site zone)", type: "select", options: ZONES, default: "All Zones" },
-      { name: "schedule", label: "Schedule of employment (blank = site)", type: "select", options: SCHEDULES, aliases: ["Schedule_Of_Employment"] },
+      { name: "schedule", label: "Schedule of employment (blank = site)", type: "select", optionsRef: "schedules", aliases: ["Schedule_Of_Employment"] },
       { name: "salaryTemplateId", label: "Salary template (fills rates)", type: "ref", ref: "salaryTemplates", aliases: ["Salary_Template"], section: "Salary" },
+      { name: "ctcMonthly", label: "CTC per month (with a CTC template)", type: "money", help: "Type the CTC to see the breakup and fill in the pay below.", aliases: ["CTC_Per_Month"] },
       { name: "wageType", label: "Wage type", type: "select", options: ["Monthly", "Daily"], default: "Monthly", required: yes, aliases: ["Wage_Type"] },
       { name: "dailyRate", label: "Daily wage rate", type: "money", aliases: ["Daily_Wage_Rate"] },
       { name: "basic", label: "Basic per month", type: "money", list: yes, aliases: ["Basic_Rate"] },
@@ -131,7 +109,7 @@ export const RESOURCES: ResourceDef[] = [
       { name: "contactNo", label: "Contact number", type: "text", aliases: ["Contact_No"] },
       { name: "email", label: "Email", type: "email" },
       { name: "principalEmployerRegNo", label: "Principal employer registration no", type: "text", aliases: ["Principal_Employer_Reg_No"] },
-      { name: "contractNumber", label: "Contract number", type: "text", aliases: ["Contract_Number"] },
+      { name: "vendorCode", label: "Vendor code", type: "text", list: yes, aliases: ["Vendor_Code", "Contract_Number"] },
       { name: "contractStart", label: "Contract start", type: "date", aliases: ["Contract_Start"] },
       { name: "contractEnd", label: "Contract end", type: "date", list: yes, aliases: ["Contract_End"] },
       { name: "natureOfWork", label: "Nature of work", type: "text", aliases: ["Nature_of_Work"] },
@@ -151,11 +129,11 @@ export const RESOURCES: ResourceDef[] = [
       { name: "siteAddress", label: "Address", type: "textarea", aliases: ["Site_Address"] },
       { name: "natureOfWork", label: "Nature of work at site", type: "text", aliases: ["Nature_of_Work_at_Site"] },
       { name: "zone", label: "Minimum wage zone", type: "select", options: ZONES, default: "All Zones" },
-      { name: "schedule", label: "Schedule of employment", type: "select", options: SCHEDULES, list: yes, aliases: ["Schedule_Of_Employment"] },
+      { name: "schedule", label: "Schedule of employment", type: "select", optionsRef: "schedules", addable: true, list: yes, aliases: ["Schedule_Of_Employment"] },
       { name: "wageBasis", label: "Monthly wage basis", type: "select", options: WAGE_BASES, default: "Calendar days of period", aliases: ["Monthly_Wage_Basis"] },
       { name: "weeklyOffDay", label: "Weekly off day", type: "select", options: WEEKDAYS, default: "Sunday", aliases: ["Weekly_Off_Day"] },
-      { name: "payDay", label: "Pay day (day of next month)", type: "number", default: 7, aliases: ["Pay_Day"] },
-      { name: "siteLicenceNo", label: "CLRA licence no for this site", type: "text", aliases: ["Site_Licence_No"] },
+      { name: "hasClra", label: "This site has a CLRA licence", type: "checkbox", aliases: ["Has_CLRA"] },
+      { name: "siteLicenceNo", showIf: "hasClra", label: "CLRA licence no for this site", type: "text", aliases: ["Site_Licence_No"] },
       { name: "esiSubCode", label: "ESI sub code", type: "text", aliases: ["ESI_Sub_Code"] },
       { name: "ptLocalBody", label: "PT local body", type: "text", aliases: ["PT_Local_Body"] },
       { name: "latitude", label: "Latitude (map)", type: "number" },
@@ -171,7 +149,7 @@ export const RESOURCES: ResourceDef[] = [
     central: true, fields: [
       { name: "stateName", label: "State", type: "select", options: states, required: yes, list: yes, aliases: ["State_Name"] },
       { name: "zone", label: "Zone", type: "select", options: ZONES, default: "All Zones", list: yes },
-      { name: "schedule", label: "Schedule of employment", type: "select", options: SCHEDULES, required: yes, list: yes, aliases: ["Schedule_Of_Employment"] },
+      { name: "schedule", label: "Schedule of employment", type: "select", optionsRef: "schedules", addable: true, required: yes, list: yes, aliases: ["Schedule_Of_Employment"] },
       { name: "skill", label: "Skill category", type: "select", options: SKILLS, required: yes, list: yes, aliases: ["Skill_Category"] },
       { name: "basicPerMonth", label: "Basic per month", type: "money", list: yes, aliases: ["Basic_Per_Month"] },
       { name: "vdaPerMonth", label: "VDA / DA per month", type: "money", list: yes, aliases: ["VDA_Per_Month"] },
@@ -184,7 +162,7 @@ export const RESOURCES: ResourceDef[] = [
   },
   {
     key: "pay-components", title: "Pay components", singular: "Pay component", group: "Wages and pay", table: s.payComponents, labelField: "name",
-    help: "Earnings and deductions you can add to any salary without code (arrears, bonus, canteen and so on).",
+    help: "Earnings and deductions you can add to any salary. Switch off the ones you do not use: they disappear from templates and payroll.",
     importable: yes, orderBy: "sortOrder",
     fields: [
       { name: "code", label: "Code", type: "text", required: yes, list: yes, aliases: ["Component_Code"] },
@@ -193,24 +171,25 @@ export const RESOURCES: ResourceDef[] = [
       { name: "calculation", label: "Calculation", type: "select", options: ["Fixed per month", "Percent of Basic", "Percent of Basic + DA", "Monthly input"], default: "Fixed per month", required: yes, list: yes },
       { name: "defaultValue", label: "Default value (Rs or %)", type: "money", aliases: ["Default_Value"] },
       { name: "prorate", label: "Reduce for unpaid days", type: "checkbox", default: true, aliases: ["Prorate_By_Paid_Days"] },
-      { name: "inPf", label: "Counts for PF wages", type: "checkbox", list: yes, aliases: ["In_PF_Wages"] },
+      { name: "inPf", label: "Counts for PF wages (months before September 2026)", type: "checkbox", aliases: ["In_PF_Wages"] },
+      { name: "excludePf", label: "Never counts for PF (HRA, bonus, incentive, reimbursement)", type: "checkbox", aliases: ["Exclude_From_PF"] },
       { name: "inEsi", label: "Counts for ESI wages", type: "checkbox", default: true, list: yes, aliases: ["In_ESI_Wages"] },
       { name: "inBonus", label: "Counts for bonus wages", type: "checkbox", aliases: ["In_Bonus_Wages"] },
       { name: "taxable", label: "Taxable for TDS", type: "checkbox", default: true, list: yes },
       { name: "sortOrder", label: "Order on wage slip", type: "number", aliases: ["Sort_Order"] },
-      { name: "active", label: "Active", type: "checkbox", default: true, aliases: ["Is_Active"] },
+      { name: "active", label: "In use", type: "checkbox", default: true, list: yes, aliases: ["Is_Active"] },
     ],
   },
   {
     key: "salary-templates", title: "Salary templates", singular: "Salary template", group: "Wages and pay", table: s.salaryTemplates, labelField: "name",
-    help: "Salary structure per designation. Basic + DA follows the minimum wage; add component lines below.",
+    help: "Salary structure per designation. Start from the CTC and switch on the components you need, or let Basic + DA follow the minimum wage.",
     importable: yes, orderBy: "name",
     fields: [
       { name: "name", label: "Template name", type: "text", required: yes, list: yes, aliases: ["Template_Name"] },
       { name: "designation", label: "Designation", type: "text", list: yes },
       { name: "stateName", label: "State", type: "select", options: states, required: yes, list: yes, aliases: ["State_Name"] },
       { name: "zone", label: "Zone", type: "select", options: ZONES, default: "All Zones" },
-      { name: "schedule", label: "Schedule of employment", type: "select", options: SCHEDULES, required: yes, aliases: ["Schedule_Of_Employment"] },
+      { name: "schedule", label: "Schedule of employment", type: "select", optionsRef: "schedules", addable: true, required: yes, aliases: ["Schedule_Of_Employment"] },
       { name: "skill", label: "Skill category", type: "select", options: SKILLS, required: yes, list: yes, aliases: ["Skill_Category"] },
       { name: "basicDaRule", label: "Basic + DA", type: "select", options: ["Equal to minimum wage", "Minimum wage plus fixed top-up", "Fixed amount"], default: "Equal to minimum wage", list: yes, aliases: ["Basic_DA_Rule"] },
       { name: "topUpAmount", label: "Top-up or fixed Basic + DA amount", type: "money", aliases: ["Top_Up_Amount"] },
@@ -218,7 +197,7 @@ export const RESOURCES: ResourceDef[] = [
       { name: "hraPct", label: "HRA (% of Basic + DA)", type: "number", aliases: ["HRA_Pct"] },
       { name: "conveyance", label: "Conveyance per month", type: "money" },
       { name: "specialAllowance", label: "Special allowance per month", type: "money", aliases: ["Special_Allowance"] },
-      { name: "active", label: "Active", type: "checkbox", default: true, aliases: ["Is_Active"] },
+      { name: "active", label: "In use", type: "checkbox", default: true, list: yes, aliases: ["Is_Active"] },
     ],
   },
   {
@@ -280,6 +259,14 @@ export const RESOURCES: ResourceDef[] = [
     ],
   },
   {
+    key: "schedules", title: "Schedules of employment", singular: "Schedule of employment", group: "Wages and pay", table: s.schedules, labelField: "name",
+    importable: yes, orderBy: "name", help: "The scheduled employments you work in (security, housekeeping…). Sites, minimum wages and salary templates pick from this list.",
+    fields: [
+      { name: "name", label: "Schedule of employment", type: "text", required: yes, list: yes },
+      { name: "active", label: "In use", type: "checkbox", default: true, list: yes },
+    ],
+  },
+  {
     key: "designations", title: "Designations", singular: "Designation", group: "HR Management", table: s.designations, labelField: "name",
     importable: yes, orderBy: "name", help: "Designations are suggested when you add a candidate or a placement.",
     fields: [
@@ -292,7 +279,7 @@ export const RESOURCES: ResourceDef[] = [
     help: "Offer letter, NDA, appointment letter and any letter you add. Write the text; {{employee_name}}, {{position}}, {{site}}, {{joining_date}}, {{monthly_pay}}, {{pay_table}}, {{company_name}} and the others are filled in when the letter is printed for a candidate or employee.",
     fields: [
       { name: "name", label: "Template name", type: "text", required: yes, list: yes },
-      { name: "kind", label: "Kind", type: "select", options: ["offer", "nda", "appointment", "policy", "other"], required: yes, list: yes },
+      { name: "kind", label: "Kind", type: "select", options: ["offer", "nda", "appointment", "policy", "experience", "other"], required: yes, list: yes },
       { name: "title", label: "Heading printed on the letter", type: "text" },
       { name: "body", label: "Text (use {{placeholders}})", type: "textarea", required: yes, rows: 18, help: `You can use: ${PLACEHOLDERS.map((p) => `{{${p.key}}}`).join(", ")}.` },
       { name: "active", label: "In use", type: "checkbox", default: true, list: yes },
@@ -334,7 +321,8 @@ export const RESOURCES: ResourceDef[] = [
       { name: "stateName", label: "State", type: "select", options: states, required: yes, list: yes },
       { name: "effectiveFrom", label: "Effective from", type: "date", required: yes, list: yes },
       { name: "regimeVersion", label: "Regime / version", type: "text", list: yes },
-      { name: "epfEmployeePct", label: "EPF employee %", type: "number", section: "EPF" },
+      { name: "epfWageBasis", label: "PF is worked out on", type: "select", options: PF_BASES, default: PF_BASES[0], list: yes, section: "EPF", help: "All except HRA: when Basic + DA is below the ceiling, the other monthly components except HRA are added, up to the ceiling. Overtime and bonus never count." },
+      { name: "epfEmployeePct", label: "EPF employee %", type: "number" },
       { name: "epfEmployerPct", label: "EPF employer %", type: "number" },
       { name: "epfWageCeiling", label: "EPF wage ceiling", type: "money", list: yes },
       { name: "epfCeilingApplies", label: "Apply EPF ceiling", type: "checkbox", default: true },
@@ -461,13 +449,15 @@ export const RESOURCES: ResourceDef[] = [
 
 RESOURCES.push({
   key: "maternity", title: "Maternity benefit", singular: "Maternity entry", group: "HR Management", table: s.maternityRecords, labelField: "eventType", orderBy: "leaveFrom",
-  help: "Notice, proofs, leave and payments under the Maternity Benefit Act. Printed on Form A.",
+  help: "Notice, proofs, leave and payments under the Maternity Benefit Act. Payroll follows it: nothing from the company when ESI pays, the salary when ESI does not cover her. Printed on Form A.",
   fields: [
     { name: "placementId", label: "Worker", type: "ref", ref: "placements", required: yes, list: yes },
     { name: "noticeDate", label: "Date of notice (section 6)", type: "date" },
     { name: "proofOfPregnancyDate", label: "Proof of pregnancy produced on", type: "date" },
     { name: "leaveFrom", label: "Leave from", type: "date", required: yes, list: yes },
-    { name: "leaveTo", label: "Leave to", type: "date", list: yes },
+    { name: "leaveTo", label: "Leave to", type: "date", list: yes, help: "Empty = the full leave: 26 weeks, 12 weeks with two or more children, 6 weeks after a miscarriage" },
+    { name: "twoChildren", label: "Already has two or more children", type: "checkbox" },
+    { name: "paidBy", label: "Benefit paid by", type: "select", options: ["Automatic", "ESI", "Company"], default: "Automatic", help: "Automatic: ESI when she is covered by ESI (the company pays nothing), else the company pays her salary" },
     { name: "eventType", label: "Event", type: "select", options: ["Delivery", "Miscarriage", "Medical termination", "Tubectomy", "Illness", "Death"], default: "Delivery", list: yes },
     { name: "eventDate", label: "Date of event (birth of child etc.)", type: "date", list: yes },
     { name: "proofOfEventDate", label: "Proof of event produced on", type: "date" },

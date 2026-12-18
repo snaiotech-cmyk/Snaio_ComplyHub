@@ -23,7 +23,7 @@ export async function saveSalaryAction(employeeId: number, fd: FormData) {
     const g = (k: string) => String(fd.get(k) ?? "");
     const n = (k: string) => Number(g(k) || 0);
     const doj = quickDate(g("doj"));
-    await saveSalary(db, u.tenantId, employeeId, site.id, { designation: g("designation"), doj: doj === "invalid" ? "" : doj, skill: g("skill"), basic: n("basic"), da: n("da"), hra: n("hra"), conveyance: n("conveyance"), special: n("special") });
+    await saveSalary(db, u.tenantId, employeeId, site.id, { salaryTemplateId: n("salaryTemplateId") || null, ctcMonthly: n("ctcMonthly"), designation: g("designation"), doj: doj === "invalid" ? "" : doj, skill: g("skill"), basic: n("basic"), da: n("da"), hra: n("hra"), conveyance: n("conveyance"), special: n("special") });
     await audit(u, "salary-save", "employees", employeeId);
     to = `${back}&ok=${enc("Salary saved.")}`;
   } catch (e) {

@@ -9,8 +9,10 @@ import { unknownPlaceholders } from "@/lib/hr-templates";
 import { featureForResource } from "@/lib/plans";
 import { getResource } from "@/lib/resources";
 import { roleAllowsResource } from "@/lib/roles";
+import { saveCtcTemplate } from "@/lib/services/salary";
+import { saveWageGrid } from "@/lib/services/wage-grid";
 import { LIMITED_RESOURCES, withinLimits } from "@/lib/services/plans";
-import { deleteRecord, importCsv, parseValues, refsForSubmit, saveRecord } from "@/lib/services/records";
+import { addNewOptions, deleteRecord, importCsv, parseValues, refsForSubmit, saveRecord } from "@/lib/services/records";
 
 const limitKeys = (key: string) => (LIMITED_RESOURCES[key] ? [LIMITED_RESOURCES[key]] : []);
 
@@ -29,6 +31,7 @@ export async function saveRecordAction(key: string, id: number | null, _: SaveSt
   const res = getResource(key);
   if (!res) return { errors: ["Unknown screen."] };
   const db = getDb();
+  await addNewOptions(db, u.tenantId, res, raw);
   const refs = await refsForSubmit(db, u.tenantId, res, raw, u.siteIds);
   const { values, errors } = parseValues(res, raw, refs);
   if (key === "hr-templates") for (const p of unknownPlaceholders(String(values.body ?? ""))) errors.push(`{{${p}}} is not a detail the app can fill in. Check the spelling against the list under the text.`);
@@ -55,6 +58,60 @@ export async function saveRecordAction(key: string, id: number | null, _: SaveSt
   const extra = key === "placements" && typeof saved.minWageCheck === "string" ? ` Minimum wage: ${saved.minWageCheck}.` : "";
   const to = raw._return === "/setup" ? "/setup" : `/r/${key}`;
   redirect(`${to}?ok=${encodeURIComponent(divisionSite ? "Site added. It waits for the Super Admin's approval before it can be used." : `${res.singular} saved.${extra}`)}`);
+}
+
+/** Minimum wages: every skill level of a state, zone, schedule and date in one go. */
+export async function saveWageGridAction(_: SaveState, fd: FormData): Promise<SaveState> {
+  const raw: Record<string, string> = {};
+  for (const [k, v] of fd.entries()) if (typeof v === "string") raw[k] = v;
+  let n = 0;
+  try {
+    const u = await requireWriter(featureForResource("minimum-wages"));
+    if (!roleAllowsResource(u.role, "minimum-wages")) throw new Error("Your role cannot change this.");
+    n = await saveWageGrid(getDb(), u.tenantId, raw, false);
+    await audit(u, "update", "minimum-wages", undefined, `${raw.stateName}, ${raw.schedule}, ${raw.effectiveFrom}: ${n} skill levels`);
+  } catch (e) {
+    return { errors: (e as Error).message.split("\n"), values: raw };
+  }
+  revalidatePath("/r/minimum-wages");
+  redirect(`/r/minimum-wages?ok=${encodeURIComponent(`Minimum wages saved for ${n} skill ${n === 1 ? "level" : "levels"}. Salaries were checked again.`)}`);
+}
+
+/** Salary template that starts from the CTC (the template builder). */
+export async function saveTemplateAction(id: number | null, _: SaveState, fd: FormData): Promise<SaveState> {
+  const raw: Record<string, string> = {};
+  for (const [k, v] of fd.entries()) if (typeof v === "string") raw[k] = v;
+  try {
+    const u = await requireWriter(featureForResource("salary-templates"));
+    if (!roleAllowsResource(u.role, "salary-templates")) throw new Error("Your role cannot change this.");
+    const json = (s: string | undefined) => { try { return JSON.parse(s ?? ""); } catch { throw new Error("The form could not be read. Reload the page and try again."); } };
+    const lines = (Array.isArray(json(raw.lines)) ? json(raw.lines) : []).map((l: { componentId: unknown; value: unknown }) => ({ componentId: Number(l.componentId), value: Number(l.value) || 0 }));
+    const saved = await saveCtcTemplate(getDb(), u.tenantId, id, { name: raw.name ?? "", designation: raw.designation ?? "", structure: json(raw.structure), lines, active: raw.active === "on" });
+    await audit(u, id ? "update" : "create", "salary-templates", saved);
+  } catch (e) {
+    return { errors: [(e as Error).message], values: raw };
+  }
+  revalidatePath("/r/salary-templates");
+  redirect(`/r/salary-templates?ok=${encodeURIComponent("Salary template saved. Pick it on a placement and enter the CTC.")}`);
+}
+
+/** Masters with an on/off switch in their list. */
+const SWITCHABLE = ["pay-components", "salary-templates", "schedules", "designations", "departments", "leave-types"];
+export async function setActiveAction(key: string, id: number, fd: FormData) {
+  const on = fd.get("on") === "1";
+  let to: string;
+  try {
+    const u = await requireWriter(featureForResource(key));
+    const res = getResource(key);
+    if (!res || !SWITCHABLE.includes(key) || !roleAllowsResource(u.role, key)) throw new Error("Your role cannot change this.");
+    await saveRecord(getDb(), u.tenantId, res, id, { active: on }, { siteIds: u.siteIds });
+    await audit(u, on ? "switch-on" : "switch-off", key, id);
+    to = `/r/${key}?ok=${encodeURIComponent(`${res.singular} switched ${on ? "on" : "off"}.`)}`;
+  } catch (e) {
+    to = `/r/${key}?err=${encodeURIComponent((e as Error).message)}`;
+  }
+  revalidatePath(`/r/${key}`);
+  redirect(to);
 }
 
 export async function deleteRecordAction(key: string, id: number) {

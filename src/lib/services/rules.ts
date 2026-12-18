@@ -36,7 +36,7 @@ export function rulesLoader(db: DB, tenantId: number) {
     const d = SEED_STATUTORY[SEED_STATUTORY.length - 1];
     const statutory: StatutoryRule = cfg
       ? {
-          epfEmployeePct: cfg.epfEmployeePct, epfEmployerPct: cfg.epfEmployerPct, epfWageCeiling: cfg.epfWageCeiling, epfCeilingApplies: cfg.epfCeilingApplies,
+          epfWageBasis: cfg.epfWageBasis, epfEmployeePct: cfg.epfEmployeePct, epfEmployerPct: cfg.epfEmployerPct, epfWageCeiling: cfg.epfWageCeiling, epfCeilingApplies: cfg.epfCeilingApplies,
           esiEmployeePct: cfg.esiEmployeePct, esiEmployerPct: cfg.esiEmployerPct, esiWageCeiling: cfg.esiWageCeiling,
           esiDisabilityCeiling: cfg.esiDisabilityCeiling, esiExemptDailyWage: cfg.esiExemptDailyWage,
           lwfEmployee: cfg.lwfEmployee, lwfEmployer: cfg.lwfEmployer, lwfMonths: parseMonths(cfg.lwfMonths),

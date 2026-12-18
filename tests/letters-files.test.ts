@@ -79,7 +79,7 @@ d("letters and uploaded documents on Postgres", () => {
     await addFile(db, t, o, { docKey: "aadhaar", name: "a.pdf", bytes: pdf }, 1, [tn]);
     const [c] = await db.select().from(schema.candidates).where(eq(schema.candidates.id, cand));
     expect(c.checklist.aadhaar).toBe(true);
-    await saveOnboarding(db, t, cand, { ...c.data, employeeCode: "NEW-001", gender: "Female", dateOfBirth: "1995-01-01", skill: "Unskilled", wageType: "Monthly", zone: "All Zones", schedule: "Security Services" }, ["bank"], { policies: true, nda: true }, null);
+    await saveOnboarding(db, t, cand, { ...c.data, employeeCode: "NEW-001", aadhaar: "888800001111", pan: "ABCDE1234F", gender: "Female", dateOfBirth: "1995-01-01", skill: "Unskilled", wageType: "Monthly", zone: "All Zones", schedule: "Security Services" }, ["bank"], { policies: true, nda: true }, null);
     const r = await convertToEmployee(db, t, cand, null);
     emp = r.employeeId; joining = r.joiningId;
     expect((await getJoining(db, t, joining))!.j.checklist).toMatchObject({ aadhaar: true, bank: true });

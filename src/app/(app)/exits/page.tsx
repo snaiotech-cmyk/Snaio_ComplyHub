@@ -37,12 +37,12 @@ export default async function Exits({ searchParams }: { searchParams: SP }) {
   }
   return (
     <>
-      <PageHead title="Exits and full and final" sub="Gratuity (5+ years), leave encashment, pro-rata bonus, advance and notice recovery are calculated. The placement is closed." />
+      <PageHead title="Exits and full and final" sub="Gratuity (5+ years), leave encashment, pro-rata bonus, advance and notice recovery are calculated. Service and experience letters come after the exit is completed." />
       <Flash ok={one(sp.ok)} err={one(sp.err) || previewErr} />
       {preview ? (
         <div className="card" style={{ borderColor: "#c7d2fe" }}>
           <h3>Preview: {pvWorker}, last day {dmy(pvIn.exitDate)}</h3>
-          <p className="small muted">Nothing is saved yet. Check the figures, then record the exit.</p>
+          <p className="small muted">Nothing is saved yet. Check the figures, then start the exit.</p>
           <table className="data"><tbody>
             <tr><td>Leave encashment</td><td className="small muted">{preview.calc.elBalance ?? ""} EL days</td><td className="num">{inr(preview.calc.leaveEncashment)}</td></tr>
             <tr><td>Gratuity</td><td className="small muted">{preview.calc.gratuity ? `${preview.calc.fullYears} years` : "Less than 5 years of service"}</td><td className="num">{inr(preview.calc.gratuity)}</td></tr>
@@ -56,13 +56,14 @@ export default async function Exits({ searchParams }: { searchParams: SP }) {
             <input type="hidden" name="placementId" value={pv} /><input type="hidden" name="exitDate" value={pvIn.exitDate} />
             <input type="hidden" name="exitReason" value={pvIn.exitReason} /><input type="hidden" name="noticeDaysShort" value={pvIn.noticeDaysShort} />
             <input type="hidden" name="remarks" value={pvIn.remarks} />
-            <button className="btn">Record this exit</button><Link className="btn secondary" href="/exits">Cancel</Link>
+            <button className="btn">Start this exit</button><Link className="btn secondary" href="/exits">Cancel</Link>
           </form>
         </div>
       ) : null}
       {canWrite ? (
         <div className="card">
-          <h3>Record an exit</h3>
+          <h3>Start an exit</h3>
+          <p className="small muted">Start → approve → mark as exited → settlement paid. The site&apos;s HR can do every step. The worker stays active until marked as exited.</p>
           <form action={exitAction}>
             <div className="fields">
               <div className="field"><label>Worker *</label><IdPicker name="placementId" refKind="placements" required /></div>
@@ -71,7 +72,7 @@ export default async function Exits({ searchParams }: { searchParams: SP }) {
               <div className="field"><label>Notice days short (recovered)</label><input type="number" name="noticeDaysShort" defaultValue={0} min={0} step="any" /></div>
               <div className="field"><label>Remarks</label><input type="text" name="remarks" /></div>
             </div>
-            <div className="btnrow"><button className="btn" name="intent" value="preview">Preview full and final</button><button className="btn secondary">Record exit now</button></div>
+            <div className="btnrow"><button className="btn" name="intent" value="preview">Preview full and final</button><button className="btn secondary">Start the exit</button></div>
           </form>
         </div>
       ) : null}

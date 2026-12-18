@@ -11,7 +11,7 @@ import { UserError } from "./monthly";
 
 export interface FileOwner { kind: "candidate" | "employee"; id: number }
 export const FILE_KINDS: { key: string; label: string }[] = [
-  ...JOINING_CHECKLIST.map(({ key, label }) => ({ key, label: label.replace(/ \(if any\)$/, "") })),
+  ...JOINING_CHECKLIST.map(({ key, label }) => ({ key, label })),
   { key: "nda", label: "Signed non-disclosure agreement (NDA)" },
   { key: "policies", label: "Signed policies acknowledgement" },
   { key: "other", label: "Other document" },

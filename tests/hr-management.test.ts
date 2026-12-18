@@ -56,7 +56,7 @@ d("HR management on Postgres", () => {
     const [on] = await db.select().from(schema.candidates).where(eq(schema.candidates.id, c.id));
     expect(on.data).toMatchObject({ name: "Meena R", designation: "Housekeeper", basic: "12000", siteId: String(tn), dateOfJoining: "2026-12-01" });
     await expect(convertToEmployee(db, t, c.id, null)).rejects.toThrow(/policies and the NDA/);
-    await saveOnboarding(db, t, c.id, { ...on.data, employeeCode: "NEW-001", gender: "Female", dateOfBirth: "1995-01-01", skill: "Unskilled", wageType: "Monthly", zone: "All Zones", schedule: "Security Services" },
+    await saveOnboarding(db, t, c.id, { ...on.data, employeeCode: "NEW-001", aadhaar: "888800001111", pan: "ABCDE1234F", gender: "Female", dateOfBirth: "1995-01-01", skill: "Unskilled", wageType: "Monthly", zone: "All Zones", schedule: "Security Services" },
       ["aadhaar", "bank"], { policies: true, nda: true }, null);
     const r = await convertToEmployee(db, t, c.id, null);
     const [e] = await db.select().from(schema.employees).where(eq(schema.employees.id, r.employeeId));

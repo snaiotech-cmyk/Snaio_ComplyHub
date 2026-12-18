@@ -32,7 +32,7 @@ d("joining workflow on Postgres", () => {
   afterAll(async () => { await client?.end(); });
 
   const base = (over: Record<string, string> = {}) => ({
-    employeeCode: "", name: "Kavya S", gender: "Female", dateOfBirth: "1998-05-10", uan: "", aadhaar: "888800009999",
+    employeeCode: "", name: "Kavya S", gender: "Female", dateOfBirth: "1998-05-10", uan: "", aadhaar: "888800009999", pan: "ABCDE1234F",
     siteId: String(siteId), designation: "Security Guard", skill: "Unskilled", dateOfJoining: "2026-12-10",
     wageType: "Monthly", basic: "12000", da: "3500", hra: "750", nominee: "Suresh S", nomineeRelation: "Father", maritalStatus: "Single", ...over,
   });
@@ -79,10 +79,10 @@ d("joining workflow on Postgres", () => {
     expect(list[0].code).toBe(code);
 
     await expect(completeJoining(db, tenantId, r.joining.id)).rejects.toThrow(/Still missing/);
-    await updateChecklist(db, tenantId, r.joining.id, ["aadhaar", "bank", "photo", "age", "epf11", "nomination", "appointment"]);
+    await updateChecklist(db, tenantId, r.joining.id, ["aadhaar", "pan", "govid", "bank", "photo", "age", "epf11", "nomination", "appointment"]);
     let j = await getJoining(db, tenantId, r.joining.id);
     expect(checklistLeft(j!.j.checklist).map((x) => x.key)).toEqual(["card"]);
-    await updateChecklist(db, tenantId, r.joining.id, ["aadhaar", "bank", "photo", "age", "epf11", "nomination", "appointment", "card"]);
+    await updateChecklist(db, tenantId, r.joining.id, ["aadhaar", "pan", "govid", "bank", "photo", "age", "epf11", "nomination", "appointment", "card"]);
     await completeJoining(db, tenantId, r.joining.id);
     j = await getJoining(db, tenantId, r.joining.id);
     expect(j!.j.status).toBe("Completed");

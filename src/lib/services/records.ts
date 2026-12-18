@@ -3,10 +3,11 @@ import { and, asc, desc, eq, ilike, inArray, lte, or, sql, type SQL } from "driz
 import Papa from "papaparse";
 import type { DB } from "../db";
 import {
-  accidentReports, advances, clients, employees, leaveBalances, maternityRecords, minimumWages, monthlyInputs, payComponents, periods, placements, salaryTemplates, sites, departments, leaveTypes, designations,
+  accidentReports, advances, clients, employees, leaveBalances, maternityRecords, minimumWages, monthlyInputs, payComponents, periods, placements, salaryTemplates, sites, departments, leaveTypes, designations, schedules,
 } from "../db/schema";
+import { maternityEnd, type MaternityLeave } from "../maternity";
 import { r2 } from "../payroll/round";
-import type { FieldDef, RefKey, ResourceDef } from "../resources";
+import { NEW_OPTION, type FieldDef, type RefKey, type ResourceDef } from "../resources";
 import { MONTHS } from "../seeds";
 import { assertAdvanceEditable, assertDateOpenForPlacement, assertPeriodOpen } from "./locks";
 import { UserError } from "./monthly";
@@ -115,6 +116,13 @@ export async function refOptions(db: DB, tenantId: number, ref: RefKey, ids?: nu
     case "designations":
       return (await db.select().from(designations).where(and(eq(designations.tenantId, tenantId), only(designations.id), eq(designations.active, true))).orderBy(designations.name))
         .map((d) => ({ id: d.id, code: d.name, label: d.name }));
+    case "schedules": {
+      // the master, plus names already used by minimum wages (for example just published centrally)
+      const own = await db.select().from(schedules).where(and(eq(schedules.tenantId, tenantId), only(schedules.id), ids ? undefined : eq(schedules.active, true))).orderBy(schedules.name);
+      const used = ids ? [] : await db.selectDistinct({ n: minimumWages.schedule }).from(minimumWages).where(and(eq(minimumWages.tenantId, tenantId), eq(minimumWages.active, true)));
+      const names = [...new Set([...own.map((x) => x.name), ...used.map((x) => x.n)])];
+      return names.map((n, i) => ({ id: own.find((x) => x.name === n)?.id ?? -1 - i, code: n, label: n }));
+    }
     case "leaveTypes":
       return (await db.select().from(leaveTypes).where(and(eq(leaveTypes.tenantId, tenantId), only(leaveTypes.id), eq(leaveTypes.active, true))).orderBy(leaveTypes.code))
         .map((l) => ({ id: l.id, code: l.code, label: `${l.code} · ${l.name}` }));
@@ -136,6 +144,7 @@ export const PICKER_REFS: RefKey[] = ["employees", "placements"];
 export async function loadRefsFor(db: DB, tenantId: number, res: ResourceDef, rows: Record<string, unknown>[], siteIds?: SiteIds) {
   const refs: Partial<Record<RefKey, RefOption[]>> = {};
   for (const f of res.fields) {
+    for (const k of [f.optionsRef, f.suggestRef]) if (k && !refs[k]) refs[k] = await refOptions(db, tenantId, k, undefined, siteIds);
     if (!f.ref) continue;
     if (PICKER_REFS.includes(f.ref)) {
       const ids = [...new Set(rows.map((r) => Number(r[f.name])).filter((n) => n > 0))];
@@ -296,7 +305,14 @@ async function placementHook(db: DB, tenantId: number, v: Record<string, unknown
   const mwBD = mw ? r2(mw.basicPerMonth + mw.vdaPerMonth) : 0;
   if (v.salaryTemplateId && v.wageType !== "Daily" && !Number(v.basic)) {
     const tp = c.templates.get(v.salaryTemplateId as number);
-    if (tp) {
+    if (tp?.ctcStructure) {
+      // a template that starts from the CTC
+      if (!Number(v.ctcMonthly)) throw new UserError("Enter the CTC per month: this salary template works the pay out from it.");
+      const { breakupFor } = await import("./salary");
+      const b = await breakupFor(db, tenantId, tp.id, Number(v.ctcMonthly), site.id);
+      if (b?.error) throw new UserError(b.error);
+      if (b) Object.assign(v, { basic: b.basic, da: b.da, hra: b.hra, conveyance: b.conveyance, special: b.special });
+    } else if (tp) {
       let bd = mwBD;
       if (tp.basicDaRule === "Minimum wage plus fixed top-up") bd = mwBD + tp.topUpAmount;
       else if (tp.basicDaRule === "Fixed amount") bd = tp.topUpAmount;
@@ -334,11 +350,20 @@ async function beforeSave(db: DB, tenantId: number, res: ResourceDef, v: Record<
     }
     await assertDateOpenForPlacement(db, tenantId, v.placementId as number, v[dateField] as string);
   }
+  if (res.key === "maternity") {
+    const [w] = await db.select({ g: employees.gender }).from(placements).innerJoin(employees, eq(employees.id, placements.employeeId)).where(and(eq(placements.tenantId, tenantId), eq(placements.id, v.placementId as number)));
+    if (w?.g === "Male") throw new UserError("Maternity benefit is for women workers: check the gender in the employee master.");
+    const m = v as unknown as MaternityLeave;
+    if (m.leaveFrom && !m.leaveTo) v.leaveTo = maternityEnd({ ...m, leaveTo: null });
+    else if (m.leaveFrom && m.leaveTo && m.leaveTo < m.leaveFrom) throw new UserError("The leave cannot end before it starts.");
+  }
   if (!isNew && CENTRAL_RESOURCES.includes(res.key) && !v.__central) {
     const old = await getRecord(db, tenantId, res, id!);
     if (old?.centralId) v.overridden = true;
   }
   delete v.__central;
+  // a licence number means the site has a licence (CSV files have no tick for it); without the tick there is no number
+  if (res.key === "sites" && "siteLicenceNo" in v) { v.hasClra = !!v.siteLicenceNo || !!v.hasClra; }
   if (res.key === "employees") {
     for (const k of ["pan", "ifsc"]) if (typeof v[k] === "string") v[k] = (v[k] as string).toUpperCase();
   }
@@ -399,6 +424,19 @@ export async function loadRefs(db: DB, tenantId: number, res: ResourceDef, siteI
     if (f.suggestRef && !refs[f.suggestRef]) refs[f.suggestRef] = await refOptions(db, tenantId, f.suggestRef, undefined, siteIds);
   }
   return refs;
+}
+
+/** "Add new…" chosen in a select: adds the typed name to its master and puts it in the submitted values. */
+export async function addNewOptions(db: DB, tenantId: number, res: ResourceDef, raw: Record<string, string>) {
+  for (const f of res.fields) {
+    if (!f.addable || f.optionsRef !== "schedules" || raw[f.name] !== NEW_OPTION) continue;
+    const name = (raw[`${f.name}__new`] ?? "").trim().replace(/\s+/g, " ").slice(0, 120);
+    if (!name) { raw[f.name] = ""; continue; }
+    const same = (await db.select().from(schedules).where(eq(schedules.tenantId, tenantId))).find((x) => x.name.toLowerCase() === name.toLowerCase());
+    if (!same) await db.insert(schedules).values({ tenantId, name });
+    else if (!same.active) await db.update(schedules).set({ active: true }).where(eq(schedules.id, same.id));
+    raw[f.name] = same?.name ?? name;
+  }
 }
 
 /** Parses raw form/CSV values into a record. Returns errors instead of throwing. */

@@ -139,11 +139,15 @@ export const companyProfile = pgTable("company_profile", {
   gstin: text("gstin"),
   pfCode: text("pf_code"),
   esiCode: text("esi_code"),
+  /** no longer asked for or printed (2026-12); kept so old values are not lost */
   tanNo: text("tan_no"),
   contractorLicenceNo: text("contractor_licence_no"),
   licenceValidTill: date("licence_valid_till", { mode: "string" }),
   ptRegistration: text("pt_registration"),
   lwfRegistration: text("lwf_registration"),
+  /** When the statutory bonus is paid (Monthly | Half-yearly | Yearly) and at what percentage. */
+  bonusFrequency: varchar("bonus_frequency", { length: 12 }).notNull().default("Yearly"),
+  bonusPct: dec("bonus_pct").default(8.33),
   logoId: integer("logo_id"),
   updatedAt: updated(),
 });
@@ -167,7 +171,8 @@ export const clients = pgTable("clients", {
   contactNo: text("contact_no"),
   email: text("email"),
   principalEmployerRegNo: text("principal_employer_reg_no"),
-  contractNumber: text("contract_number"),
+  /** the client's code for this vendor (was "Contract number"; same column, so old values carried over) */
+  vendorCode: text("contract_number"),
   contractStart: date("contract_start", { mode: "string" }),
   contractEnd: date("contract_end", { mode: "string" }),
   natureOfWork: text("nature_of_work"),
@@ -186,7 +191,10 @@ export const sites = pgTable("sites", {
   siteAddress: text("site_address"),
   natureOfWork: text("nature_of_work"),
   wageBasis: text("wage_basis").notNull().default("Calendar days of period"),
+  /** no longer on the form (2026-12) */
   payDay: integer("pay_day").notNull().default(7),
+  /** whether this site has a CLRA licence; the number is asked only then */
+  hasClra: boolean("has_clra").notNull().default(false),
   siteLicenceNo: text("site_licence_no"),
   esiSubCode: text("esi_sub_code"),
   ptLocalBody: text("pt_local_body"),
@@ -275,6 +283,8 @@ export const placements = pgTable("placements", {
   zone: text("zone").notNull().default("All Zones"),
   schedule: text("schedule"),
   salaryTemplateId: integer("salary_template_id"),
+  /** monthly cost to company the pay was worked out from (templates that start from the CTC) */
+  ctcMonthly: money("ctc_monthly"),
   minWage: money("min_wage"),
   minWageCheck: text("min_wage_check"),
   status: varchar("status", { length: 20 }).notNull().default("Active"), // Active | Completed
@@ -315,7 +325,13 @@ export const exits = pgTable("exits", {
   pendingAdvance: money("pending_advance"),
   noticeRecovery: money("notice_recovery"),
   netSettlement: money("net_settlement"),
-  status: varchar("status", { length: 20 }).notNull().default("Calculated"), // Calculated | Approved | Paid
+  /** Initiated -> Approved -> Exited (the placement is closed) -> Paid. */
+  status: varchar("status", { length: 20 }).notNull().default("Initiated"),
+  initiatedBy: text("initiated_by"),
+  approvedBy: text("approved_by"),
+  approvedAt: timestamp("approved_at", { withTimezone: true }),
+  exitedBy: text("exited_by"),
+  exitedAt: timestamp("exited_at", { withTimezone: true }),
   remarks: text("remarks"),
   createdAt: created(),
 });
@@ -348,6 +364,7 @@ export const payComponents = pgTable("pay_components", {
   defaultValue: money("default_value"),
   prorate: boolean("prorate").notNull().default(true),
   inPf: boolean("in_pf").notNull().default(false),
+  excludePf: boolean("exclude_pf").notNull().default(false),
   inEsi: boolean("in_esi").notNull().default(true),
   inBonus: boolean("in_bonus").notNull().default(false),
   taxable: boolean("taxable").notNull().default(true),
@@ -370,6 +387,8 @@ export const salaryTemplates = pgTable("salary_templates", {
   hraPct: dec("hra_pct"),
   conveyance: money("conveyance"),
   specialAllowance: money("special_allowance"),
+  /** a template that starts from the CTC: how each part is worked out (lib/payroll/ctc.ts); null = follows the minimum wage */
+  ctcStructure: jsonb("ctc_structure").$type<import("../payroll/ctc").CtcStructure | null>(),
   active: boolean("active").notNull().default(true),
 });
 
@@ -442,6 +461,8 @@ export const statutoryConfigs = pgTable("statutory_configs", {
   stateName: text("state_name").notNull(),
   effectiveFrom: date("effective_from", { mode: "string" }).notNull(),
   regimeVersion: text("regime_version"),
+  /** "Basic + DA", or "All except HRA" (from September 2026) */
+  epfWageBasis: text("epf_wage_basis").notNull().default("Basic + DA"),
   epfEmployeePct: dec("epf_employee_pct"),
   epfEmployerPct: dec("epf_employer_pct"),
   epfWageCeiling: money("epf_wage_ceiling"),
@@ -559,6 +580,8 @@ export const attendance = pgTable("attendance", {
   sl: dec("sl"),
   el: dec("el"),
   paidLeave: dec("paid_leave"),
+  /** Maternity leave days: paid by ESI when the woman is covered, else by the company. Not part of paidDays. */
+  maternity: dec("maternity"),
   lop: dec("lop"),
   paidDays: dec("paid_days"),
   otHours: dec("ot_hours"),
@@ -657,6 +680,9 @@ export const payrollRecords = pgTable("payroll_records", {
   /** Salary counted for bonus this month, after the ceiling (higher of Rs 7,000 or minimum wage). */
   bonusWages: money("bonus_wages"),
   bonusEligible: boolean("bonus_eligible").notNull().default(false),
+  maternityDays: dec("maternity_days"),
+  /** What the company paid for those days; 0 when ESI pays. */
+  maternityPay: money("maternity_pay"),
   /** Worker and placement details (and day-wise muster) frozen when the month is approved. */
   snapshot: jsonb("snapshot"),
   createdAt: created(),
@@ -706,6 +732,10 @@ export const maternityRecords = pgTable("maternity_records", {
   balanceAmount: money("balance_amount"),
   medicalBonusPaidOn: date("medical_bonus_paid_on", { mode: "string" }),
   medicalBonusAmount: money("medical_bonus_amount"),
+  /** Two or more surviving children: 12 weeks instead of 26. */
+  twoChildren: boolean("two_children").notNull().default(false),
+  /** Automatic (ESI when covered) | ESI | Company */
+  paidBy: varchar("paid_by", { length: 12 }).notNull().default("Automatic"),
   nominee: text("nominee"),
   dischargeDate: date("discharge_date", { mode: "string" }),
   remarks: text("remarks"),
@@ -1083,12 +1113,16 @@ export const candidates = pgTable("candidates", {
   checklist: jsonb("checklist").$type<Record<string, boolean>>().notNull().default({}),
   policiesAcceptedAt: timestamp("policies_accepted_at", { withTimezone: true }),
   ndaAcceptedAt: timestamp("nda_accepted_at", { withTimezone: true }),
+  /** Employment form filled by the person through a private link: only the hash of the link is kept. */
+  formTokenHash: varchar("form_token_hash", { length: 64 }),
+  formExpiresAt: timestamp("form_expires_at", { withTimezone: true }),
+  formSubmittedAt: timestamp("form_submitted_at", { withTimezone: true }),
   notes: text("notes"),
   employeeId: integer("employee_id").references(() => employees.id, { onDelete: "set null" }),
   createdBy: integer("created_by"),
   createdAt: created(),
   updatedAt: updated(),
-}, (t) => [index("candidates_stage_idx").on(t.tenantId, t.stage)]);
+}, (t) => [index("candidates_stage_idx").on(t.tenantId, t.stage), uniqueIndex("candidates_form_uq").on(t.formTokenHash)]);
 
 /** Leave asked for by an employee (portal) or entered by HR; approved by the Site HR (or above). */
 export const leaveRequests = pgTable("leave_requests", {
@@ -1184,3 +1218,12 @@ export const employeeFiles = pgTable("employee_files", {
   verifiedBy: text("verified_by"),
   createdAt: created(),
 }, (t) => [index("employee_files_owner_idx").on(t.tenantId, t.employeeId), index("employee_files_candidate_idx").on(t.tenantId, t.candidateId)]);
+
+/** Schedules of employment (master): the scheduled employments minimum wages are notified for. Sites, templates and wages pick from it. */
+export const schedules = pgTable("schedules", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  name: text("name").notNull(),
+  active: boolean("active").notNull().default(true),
+  createdAt: created(),
+}, (t) => [uniqueIndex("schedules_uq").on(t.tenantId, t.name)]);

@@ -115,6 +115,8 @@ export async function saveOnboarding(db: DB, tenantId: number, id: number, raw: 
   if (siteId) await inSites(db, tenantId, siteId, siteIds);
   const data: Record<string, string> = {};
   for (const [k, v] of Object.entries(raw)) if (typeof v === "string" && !k.startsWith("$") && !k.startsWith("chk_") && v.length < 2000) data[k] = v;
+  // what the person sent on the employment form is kept when HR's page was opened before it arrived
+  if (c.formSubmittedAt) for (const k of (await import("./employment-form")).FORM_FIELD_NAMES) if (!data[k] && c.data[k]) data[k] = c.data[k];
   await db.update(candidates).set({
     data, siteId: siteId ?? c.siteId, departmentId: Number(raw.departmentId) || c.departmentId, name: raw.name?.trim() || c.name,
     // a document with an uploaded file stays ticked

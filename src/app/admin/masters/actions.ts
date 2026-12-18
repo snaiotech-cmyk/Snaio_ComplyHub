@@ -5,7 +5,8 @@ import { audit, requireSuperAdmin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { getResource } from "@/lib/resources";
 import { CENTRAL_TABLES, ensurePlatform, publishCentral } from "@/lib/services/central";
-import { deleteRecord, importCsv, loadRefs, parseValues, saveRecord } from "@/lib/services/records";
+import { addNewOptions, deleteRecord, importCsv, loadRefs, parseValues, saveRecord } from "@/lib/services/records";
+import { saveWageGrid } from "@/lib/services/wage-grid";
 import type { SaveState } from "@/app/(app)/r/actions";
 
 const centralRes = (key: string) => (CENTRAL_TABLES.some((t) => t.key === key) ? getResource(key) : undefined);
@@ -19,6 +20,7 @@ export async function saveCentralAction(key: string, id: number | null, _: SaveS
   if (!res) return { errors: ["Not a central master."] };
   const db = getDb();
   const platformId = await ensurePlatform(db);
+  await addNewOptions(db, platformId, res, raw);
   const { values, errors } = parseValues(res, raw, await loadRefs(db, platformId, res));
   if (errors.length) return { errors, values: raw };
   let saved;
@@ -30,6 +32,23 @@ export async function saveCentralAction(key: string, id: number | null, _: SaveS
   await audit({ id: u.id, tenantId: null }, id ? "central-update" : "central-create", res.key, saved.id as number);
   revalidatePath(`/admin/masters/${key}`);
   go(`/admin/masters/${key}`, "ok", `${res.singular} saved centrally. Publish to send it to companies.`);
+  return {};
+}
+
+/** Central minimum wages: every skill level of a state, zone, schedule and date in one go. */
+export async function saveCentralWagesAction(_: SaveState, fd: FormData): Promise<SaveState> {
+  const raw: Record<string, string> = {};
+  for (const [k, v] of fd.entries()) if (typeof v === "string") raw[k] = v;
+  const u = await requireSuperAdmin();
+  const db = getDb();
+  let n = 0;
+  try {
+    n = await saveWageGrid(db, await ensurePlatform(db), raw, true);
+  } catch (e) {
+    return { errors: (e as Error).message.split("\n"), values: raw };
+  }
+  await audit({ id: u.id, tenantId: null }, "central-update", "minimum-wages", undefined, `${raw.stateName}, ${raw.schedule}, ${raw.effectiveFrom}: ${n} skill levels`);
+  go("/admin/masters/minimum-wages", "ok", `Minimum wages saved centrally for ${n} skill levels. Publish to send them to companies.`);
   return {};
 }
 

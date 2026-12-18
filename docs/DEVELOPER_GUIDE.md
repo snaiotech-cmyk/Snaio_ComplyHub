@@ -129,13 +129,14 @@ same whether or not the email exists.
 2. Divisor = site wage basis: calendar days, 26 or 30. Monthly heads are multiplied by min(paid / divisor, 1). Daily workers: rate x paid days; contract rate = daily x 26.
 3. OT = (Basic + DA) / divisor / 8 x OT multiplier (2) x hours. Daily: rate / 8 x 2 x hours.
 4. Template lines (fixed, % of Basic, % of Basic+DA; prorated if flagged) and monthly inputs are added as other earnings / deductions with their PF, ESI and TDS flags.
-5. EPF = 12% of (earned Basic + DA + PF components), capped at the ceiling of the state rule in force (Rs 15,000 before 17 Sep 2026, Rs 25,000 from then as seeded). Employer share uses the same wages.
+5. EPF = 12% of the PF wages (`pfWagesOf`). Rules before September 2026: earned Basic + DA + components marked for PF, capped at the ceiling. From September 2026 (`epf_wage_basis` = "All except HRA"): when the salary's Basic + DA is below Rs 25,000, the other monthly components (conveyance, special, other allowances) are added up to Rs 25,000; HRA, overtime and components marked "Never counts for PF" (bonus, incentive) are not. At or above Rs 25,000 nothing is added. Employer share uses the same wages.
 6. ESI only if the contract rate is within the ceiling (21,000, or 25,000 for disabled workers): 0.75% / 3.25% of (gross minus non-ESI components), each rounded up to the rupee; employee share is nil when the average daily wage is 176 or less.
-7. PT from the state slabs on the contract rate (x6 for half-yearly states) in the deduction months; February amount where set.
+7. PT from the state slabs. Half-yearly states (Tamil Nadu, Kerala, Puducherry) deduct in September and March on the gross **earned** in April-September or October-March, from the payroll of those months; a month worked but not in ComplyHub counts at the monthly salary, with a warning. Monthly states use the contract rate; February amount where set.
 8. LWF in the state's LWF months.
 9. TDS = ((contract rate + other earnings - non-taxable) x 12 - standard deduction [- 80C and other declarations, old regime]) on the slabs, minus rebate when within the limit, plus 4% cess, / 12, rounded. Can be overridden per worker (manual TDS).
 10. Advances and fines are recovered up to the instalment, the balance, and the room left under the 50% deduction cap; fines are capped at 3% of gross.
-11. Net = gross - (PF + ESI + PT + LWF + TDS + recoveries + other deductions). CTC = gross + employer PF + employer ESI + employer LWF.
+11. Salary from the CTC (`payroll/ctc.ts`): a salary template with `ctc_structure` splits the CTC; the employer's PF and ESI are inside it and the special allowance is the balance. The company profile says when the bonus is paid: "Monthly" adds it to each month's pay as component BON.
+12. Net = gross - (PF + ESI + PT + LWF + TDS + recoveries + other deductions). CTC = gross + employer PF + employer ESI + employer LWF.
 
 Running payroll again replaces that month's rows and recoveries, so advance balances are never recovered twice.
 
@@ -202,3 +203,8 @@ The database tests also include `integration-docs`, `joining` and `performance` 
   posts `f_<key>=on|off` only where the company differs from its plan. `lib/plan-form.ts` reads the company plan fields for
   both the company Plan tab and "New company". A new custom plan loads the chosen plan's features, limits and add-ons.
 
+## Exit steps, maternity and the employment form (December 2026)
+
+- `services/people.ts`: `startExit` (Initiated) > `approveExit` > `completeExit` (closes the placement, recalculates the figures) > `payExit`. `lettersAllowed` in `leave-exit.ts` decides who gets the service certificate and the `experience` letter.
+- `lib/maternity.ts` gives the leave length and the days in a month. Attendance keeps ML days in their own column; payroll uses them, or the LOP days inside a recorded leave. `calculatePayroll` decides who pays (ESI wage ceiling, or `paid_by`) and stores `maternity_days` and `maternity_pay`.
+- `services/employment-form.ts`: `/join/<token>` is public. Only the SHA-256 of the token is stored; only the person's own fields can be written.

@@ -2,12 +2,13 @@
  * Monthly run: open month, upload attendance, post leave, run payroll, approve, lock, reopen.
  * Every function takes tenantId and only touches that company's rows.
  */
-import { and, desc, eq, inArray, lte, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, lte, or, sql } from "drizzle-orm";
 import type { DB } from "../db";
 import {
-  advanceRecoveries, advances, attendance, attendanceUploads, employees, leaveBalances, leavePolicies, monthlyInputs, payComponents,
+  advanceRecoveries, advances, attendance, attendanceUploads, companyProfile, employees, leaveBalances, leavePolicies, maternityRecords, monthlyInputs, payComponents,
   payrollRecords, periods, placements, sites, templateComponents,
 } from "../db/schema";
+import { maternityOverlap } from "../maternity";
 import { daysInMonth, parseAttendanceCsv } from "../attendance";
 import { leaveAccrued } from "../leave-exit";
 import { calculatePayroll, paidDaysOf, type ComponentDef, type WageBasis } from "../payroll/engine";
@@ -116,7 +117,7 @@ export async function importAttendance(db: DB, tenantId: number, userId: number,
       target: [attendance.periodId, attendance.placementId],
       set: {
         worked: up("worked"), weeklyOffs: up("weekly_offs"), holidays: up("holidays"), cl: up("cl"), sl: up("sl"), el: up("el"), paidLeave: up("paid_leave"),
-        lop: up("lop"), paidDays: up("paid_days"), otHours: up("ot_hours"), musterCodes: up("muster_codes"), remarks: up("remarks"),
+        maternity: up("maternity"), lop: up("lop"), paidDays: up("paid_days"), otHours: up("ot_hours"), musterCodes: up("muster_codes"), remarks: up("remarks"),
       },
     });
   }
@@ -146,7 +147,7 @@ export async function postLeave(db: DB, tenantId: number, year: number, employee
   const rows = await db
     .select({
       employeeId: placements.employeeId, state: sites.stateName, month: periods.month,
-      worked: attendance.worked, cl: attendance.cl, sl: attendance.sl, el: attendance.el,
+      worked: attendance.worked, cl: attendance.cl, sl: attendance.sl, el: attendance.el, maternity: attendance.maternity,
     })
     .from(attendance)
     .innerJoin(periods, eq(periods.id, attendance.periodId))
@@ -166,6 +167,17 @@ export async function postLeave(db: DB, tenantId: number, year: number, employee
   }
   const exMap = new Map(existing.map((x) => [`${x.employeeId}|${x.leaveType}`, x]));
   const out: (typeof leaveBalances.$inferInsert)[] = [];
+  // maternity leave: the days of the leave that fall in this year, and those already taken
+  const mats = await db.select({ employeeId: placements.employeeId, leaveFrom: maternityRecords.leaveFrom, leaveTo: maternityRecords.leaveTo, eventType: maternityRecords.eventType, twoChildren: maternityRecords.twoChildren })
+    .from(maternityRecords).innerJoin(placements, eq(placements.id, maternityRecords.placementId)).where(and(eq(maternityRecords.tenantId, tenantId), inArray(placements.employeeId, employeeIds)));
+  const mlTaken = new Map<number, number>();
+  for (const r of rows) if (r.maternity) mlTaken.set(r.employeeId, (mlTaken.get(r.employeeId) ?? 0) + r.maternity);
+  for (const employeeId of new Set([...mlTaken.keys(), ...mats.map((x) => x.employeeId)])) {
+    const accrued = mats.filter((x) => x.employeeId === employeeId).reduce((s, x) => s + maternityOverlap(x, `${year}-01-01`, `${year}-12-31`), 0);
+    const taken = mlTaken.get(employeeId) ?? 0;
+    const opening = existing.find((x) => x.employeeId === employeeId && x.leaveType === "ML")?.opening ?? 0;
+    if (accrued || taken || opening) out.push({ tenantId, employeeId, year, leaveType: "ML", opening, accrued, taken, encashed: 0, closing: r1(opening + accrued - taken) });
+  }
   for (const [employeeId, a] of agg) {
     for (const lt of ["CL", "SL", "EL"] as const) {
       const pol = pols.find((p) => p.stateName === a.state && p.leaveType === lt);
@@ -185,6 +197,36 @@ export async function postLeave(db: DB, tenantId: number, year: number, employee
       set: { accrued: sql.raw("excluded.accrued"), taken: sql.raw("excluded.taken"), closing: sql.raw("excluded.closing") },
     });
   }
+}
+
+/** The earlier months of the PT half-year (April-September, October-March) a month belongs to. */
+export function halfYearMonths(year: number, month: number): { y: number; m: number }[] {
+  const start = month >= 4 && month <= 9 ? { y: year, m: 4 } : { y: month >= 10 ? year : year - 1, m: 10 };
+  const out: { y: number; m: number }[] = [];
+  for (let y = start.y, m = start.m; y * 12 + m < year * 12 + month; m === 12 ? (y++, m = 1) : m++) out.push({ y, m });
+  return out;
+}
+
+/** Gross already earned per worker and month in the half-year (all sites), from the payroll run for those months. */
+async function halfYearGross(db: DB, tenantId: number, year: number, month: number, employeeIds: number[]) {
+  const months = halfYearMonths(year, month), out = new Map<string, number>();
+  if (!months.length || !employeeIds.length) return out;
+  const rows = await db.select({ e: payrollRecords.employeeId, y: periods.year, m: periods.month, g: payrollRecords.gross }).from(payrollRecords).innerJoin(periods, eq(periods.id, payrollRecords.periodId))
+    .where(and(eq(payrollRecords.tenantId, tenantId), inArray(payrollRecords.employeeId, employeeIds), or(...months.map(({ y, m }) => and(eq(periods.year, y), eq(periods.month, m))))));
+  for (const r of rows) { const k = `${r.e}|${r.y}|${r.m}`; out.set(k, r2((out.get(k) ?? 0) + r.g)); }
+  return out;
+}
+
+/** One worker's earlier gross of the half-year; months worked but not in ComplyHub count at the monthly salary. */
+function halfYearPrior(got: Map<string, number>, employeeId: number, p: typeof placements.$inferSelect, year: number, month: number) {
+  const salary = p.wageType === "Daily" ? r2(p.dailyRate * 26) : r2(p.basic + p.da + p.hra + p.conveyance + p.special);
+  let gross = 0, estimated = 0;
+  for (const { y, m } of halfYearMonths(year, month)) {
+    const g = got.get(`${employeeId}|${y}|${m}`);
+    if (g != null) gross += g;
+    else if (p.dateOfJoining <= monthEnd(y, m)) { gross += salary; estimated++; }
+  }
+  return { gross: r2(gross), estimated };
 }
 
 /** Runs payroll for one site-month. Safe to run again: it replaces the month's rows and recoveries. */
@@ -208,11 +250,16 @@ export async function runPayroll(db: DB, tenantId: number, periodId: number) {
   const compById = new Map(comps.map((c) => [c.id, c]));
   const toDef = (c: (typeof comps)[number]): ComponentDef => ({
     code: c.code, name: c.name, type: c.type === "Deduction" ? "Deduction" : "Earning", calculation: c.calculation as ComponentDef["calculation"],
-    defaultValue: c.defaultValue, prorate: c.prorate, inPf: c.inPf, inEsi: c.inEsi, inBonus: c.inBonus, taxable: c.taxable,
+    defaultValue: c.defaultValue, prorate: c.prorate, inPf: c.inPf, excludePf: c.excludePf, inEsi: c.inEsi, inBonus: c.inBonus, taxable: c.taxable,
   });
+  const [company] = await db.select({ freq: companyProfile.bonusFrequency, pct: companyProfile.bonusPct }).from(companyProfile).where(eq(companyProfile.tenantId, tenantId));
+  const bon = comps.find((c) => c.code === "BON" && c.active && c.type !== "Deduction");
+  const monthlyBonus = company?.freq === "Monthly" ? { payMonthlyPct: company.pct || 8.33, payAs: bon ? toDef(bon) : { code: "BON", name: "Bonus", type: "Earning" as const, calculation: "Monthly input" as const, defaultValue: 0, prorate: false, inPf: false, excludePf: true, inEsi: false, inBonus: false, taxable: true } } : {};
+  const halfPrior = pt.some((s) => s.basis === "Half-yearly" && s.months.includes(per.month)) ? await halfYearGross(db, tenantId, per.year, per.month, att.map((x) => x.e.id)) : null;
   const tplLines = await db.select().from(templateComponents).where(eq(templateComponents.tenantId, tenantId));
   const inputs = await db.select().from(monthlyInputs).where(and(eq(monthlyInputs.tenantId, tenantId), eq(monthlyInputs.periodId, periodId)));
   const plIds = att.map((x) => x.p.id);
+  const matRows = plIds.length ? await db.select().from(maternityRecords).where(and(eq(maternityRecords.tenantId, tenantId), inArray(maternityRecords.placementId, plIds))) : [];
   const advRows = plIds.length
     ? await db.select().from(advances).where(and(eq(advances.tenantId, tenantId), inArray(advances.placementId, plIds), lte(advances.entryDate, monthEnd(per.year, per.month))))
     : [];
@@ -237,6 +284,11 @@ export async function runPayroll(db: DB, tenantId: number, periodId: number) {
       balance: r2(Math.max(x.totalAmount - (recoveredElsewhere.get(x.id) ?? 0), 0)),
     }));
     const prev = prevBy.get(p.id);
+    const [first, last] = [monthStart(per.year, per.month), monthEnd(per.year, per.month)];
+    const mat = matRows.find((x) => x.placementId === p.id && maternityOverlap(x, first, last) > 0);
+    // marked day by day as ML, else the days of the leave that the month's sheet has as loss of pay
+    const mlDays = a.maternity || (mat ? Math.min(a.lop, maternityOverlap(mat, first, last)) : 0);
+    const half = halfPrior ? halfYearPrior(halfPrior, e.id, p, per.year, per.month) : null;
     const minimumWage = await rules.minimumWage({ state: site.stateName, zone: p.zone, schedule: p.schedule ?? site.schedule, skill: p.skill, year: per.year, month: per.month });
     const res = calculatePayroll({
       month: per.month, year: per.year, calendarDays: cal, wageBasis: site.wageBasis as WageBasis,
@@ -249,9 +301,11 @@ export async function runPayroll(db: DB, tenantId: number, periodId: number) {
       advances: myAdv,
       isDisabled: e.isDisabled, taxRegime: e.taxRegime === "Old" ? "Old" : "New", declared80C: e.declared80C, otherDeclarations: e.otherDeclarations,
       manualTds: prev?.tdsManual ? prev.manualTds : null,
-      statutory, ptSlabs: pt, tax,
-      bonus: { calcFloor: bonus.calcFloor, minimumWage, eligibilityLimit: bonus.eligibilityLimit },
+      maternity: mlDays ? { days: mlDays, paidBy: mat?.paidBy ?? "Automatic" } : undefined,
+      statutory, ptSlabs: pt, tax, halfYearPrior: half?.gross,
+      bonus: { calcFloor: bonus.calcFloor, minimumWage, eligibilityLimit: bonus.eligibilityLimit, ...monthlyBonus },
     });
+    if (half?.estimated) res.warnings.push(`Professional tax: ${half.estimated} earlier ${half.estimated === 1 ? "month" : "months"} of the half-year ${half.estimated === 1 ? "is" : "are"} not in ComplyHub, so the monthly salary was used for ${half.estimated === 1 ? "it" : "them"}.`);
     for (const rc of res.recoveries) recoveries.push({ advanceId: rc.id, amount: rc.amount });
     records.push({
       tenantId, periodId, placementId: p.id, employeeId: e.id, paidDays: res.paidDays, otHours: a.otHours, contractGross: res.contractGross,
@@ -261,7 +315,7 @@ export async function runPayroll(db: DB, tenantId: number, periodId: number) {
       otherDeductions: res.otherDeductions, totalDeductions: res.totalDeductions, netPay: res.netPay, epfEmployer: res.epfEmployer,
       esiEmployer: res.esiEmployer, lwfEmployer: res.lwfEmployer, ctc: res.ctc, componentBreakup: res.componentBreakup,
       taxRegime: e.taxRegime, manualTds: prev?.manualTds ?? 0, tdsManual: prev?.tdsManual ?? false, warnings: res.warnings.join(" ") || null,
-      bonusWages: res.bonusWages, bonusEligible: res.bonusEligible,
+      bonusWages: res.bonusWages, bonusEligible: res.bonusEligible, maternityDays: res.maternityDays, maternityPay: res.maternityPay,
     });
   }
 

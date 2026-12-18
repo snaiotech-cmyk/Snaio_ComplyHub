@@ -1,10 +1,10 @@
 import type { DB } from "./db";
 import {
-  bankLayouts, companyProfile, designations, formNumbers, hrTemplates, holidays, leavePolicies, leaveTypes, payComponents, ptSlabs, statutoryConfigs, taxConfigs, taxSlabs, tenants, users,
+  bankLayouts, companyProfile, designations, formNumbers, hrTemplates, holidays, leavePolicies, leaveTypes, payComponents, ptSlabs, schedules, statutoryConfigs, taxConfigs, taxSlabs, tenants, users,
 } from "./db/schema";
 import { DOC_DEFS } from "./docs";
 import {
-  SEED_BANK_LAYOUT, SEED_HOLIDAYS, SEED_LEAVE, SEED_LWF, SEED_PAY_COMPONENTS, SEED_PT, SEED_STATUTORY, SEED_TAX_CONFIG, SEED_TAX_SLABS, STATES, seedFormNumbers,
+  SEED_BANK_LAYOUT, SEED_HOLIDAYS, SEED_LEAVE, SEED_LWF, SEED_PAY_COMPONENTS, SEED_PT, SEED_STATUTORY, SCHEDULES, SEED_TAX_CONFIG, SEED_TAX_SLABS, STATES, seedFormNumbers,
 } from "./seeds";
 import { copyCentralToCompany, ensurePlatform } from "./services/central";
 import { ensurePlans } from "./services/plans";
@@ -50,6 +50,7 @@ export async function seedMasters(db: DB, tenantId: number, year = new Date().ge
   await db.insert(taxConfigs).values({ tenantId, ...SEED_TAX_CONFIG });
   await db.insert(taxSlabs).values(SEED_TAX_SLABS.map((s) => ({ tenantId, financialYear: SEED_TAX_CONFIG.financialYear, ...s })));
   await db.insert(bankLayouts).values({ tenantId, ...SEED_BANK_LAYOUT });
+  await db.insert(schedules).values(SCHEDULES.map((name) => ({ tenantId, name })));
   await db.insert(leaveTypes).values(DEFAULT_LEAVE_TYPES.map((l) => ({ tenantId, ...l })));
   const hol: (typeof holidays.$inferInsert)[] = [];
   for (const y of [year, year + 1]) for (const h of SEED_HOLIDAYS) hol.push({ tenantId, stateName: h.stateName, holidayDate: `${y}${h.date}`, name: h.name, type: h.type });
@@ -79,6 +80,7 @@ export async function createCompany(db: DB, opts: {
     await copyCentralToCompany(tx as unknown as DB, platformId, t.id);
     // HR masters the company edits: designations and letter templates (offer, NDA, appointment, policies)
     const { DEFAULT_DESIGNATIONS, DEFAULT_TEMPLATES } = await import("./hr-templates");
+    await tx.insert(schedules).values(SCHEDULES.map((name) => ({ tenantId: t.id, name })));
     await tx.insert(designations).values(DEFAULT_DESIGNATIONS.map((name) => ({ tenantId: t.id, name })));
     await tx.insert(hrTemplates).values(DEFAULT_TEMPLATES.map((x) => ({ tenantId: t.id, ...x })));
     return { tenant: t, user: u };

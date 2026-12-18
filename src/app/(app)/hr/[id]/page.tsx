@@ -17,7 +17,8 @@ import { listFiles } from "@/lib/services/employee-files";
 import { listTemplates } from "@/lib/services/letters";
 import { getCandidate, OFFER_PARTS, offerTotal } from "@/lib/services/lifecycle";
 import { loadRefsFor } from "@/lib/services/records";
-import { convertAction, offerAction, onboardingAction, saveRecruitmentAction } from "../actions";
+import { EmploymentFormLink } from "@/components/employment-form-link";
+import { convertAction, employmentFormAction, offerAction, onboardingAction, saveRecruitmentAction } from "../actions";
 
 export const metadata = { title: "Candidate" };
 
@@ -135,9 +136,15 @@ export default async function CandidatePage({ params, searchParams }: { params: 
           </div>
         </div>
         <div className="card">
+          <h3>Employment form {c.formSubmittedAt ? <Badge tone="ok">Filled in</Badge> : c.formExpiresAt ? <Badge tone="warn">{c.formExpiresAt > new Date() ? "Waiting for the person" : "Link expired"}</Badge> : null}</h3>
+          <p className="small muted">{c.formSubmittedAt ? `Filled in and confirmed by the person on ${dmy(c.formSubmittedAt.toISOString().slice(0, 10))}. The details are in the form below: check them with the documents.`
+            : "The person fills in their own details through a private link and confirms them; they appear in the form below."}</p>
+          {canWrite ? <EmploymentFormLink action={employmentFormAction.bind(null, c.id)} again={!!c.formExpiresAt} /> : null}
+        </div>
+        <div className="card">
           <h3>Letters to print and sign</h3>
           <p className="small muted">Filled in from the saved details below. Anything missing prints as a blank line.</p>
-          <LetterLinks templates={templates} who={`candidate=${c.id}`} />
+          <LetterLinks templates={templates.filter((t) => t.kind !== "experience")} who={`candidate=${c.id}`} />
         </div>
         <EmployeeFiles owner={{ kind: "candidate", id: c.id }} files={files} canWrite={canWrite} />
         <div className="card">

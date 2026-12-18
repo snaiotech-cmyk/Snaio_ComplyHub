@@ -29,7 +29,7 @@ Date_of_Joining, Date_of_Exit, UAN, ESI_No`
 
 ## Attendance (one row per worker per site per month)
 
-`Wage_Month, Site_Code, Employee_ID, Days_Worked, Weekly_Offs, Paid_Holidays, Paid_Leave, LOP_Days,
+`Wage_Month, Site_Code, Employee_ID, Days_Worked, Weekly_Offs, Paid_Holidays, LOP_Days,
 Paid_Days, OT_Hours, D1 … D31` (daily muster codes: P present, A absent, WO weekly off, H holiday,
 L leave; blank when there is no daily muster).
 

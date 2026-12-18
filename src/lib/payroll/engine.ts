@@ -19,6 +19,8 @@ export interface ComponentDef {
   defaultValue: number;
   prorate: boolean;
   inPf: boolean;
+  /** never part of PF wages under the "all except HRA" rule (HRA, bonus, incentive, reimbursements) */
+  excludePf?: boolean;
   inEsi: boolean;
   inBonus: boolean;
   taxable: boolean;
@@ -45,9 +47,16 @@ export interface AttendanceDays {
   paidLeave: number;
   lop: number;
   otHours: number;
+  /** Maternity leave days the company pays (worked out by calculatePayroll). */
+  maternityPaid?: number;
 }
 
+/** What PF is worked out on. From September 2026: Basic + DA, topped up with the other components except HRA. */
+export const PF_BASES = ["Basic + DA", "All except HRA"] as const;
+
 export interface StatutoryRule {
+  /** missing = Basic + DA (rules before September 2026) */
+  epfWageBasis?: string;
   epfEmployeePct: number;
   epfEmployerPct: number;
   epfWageCeiling: number;
@@ -99,6 +108,9 @@ export interface AdvanceLine {
  * scheduled employment. Workers above the eligibility limit (Rs 21,000) get no bonus.
  */
 export interface BonusRule {
+  /** set when the company pays the bonus every month: the percentage, and the component it is paid as */
+  payMonthlyPct?: number;
+  payAs?: ComponentDef;
   /** the Rs 7,000 floor (from the statutory master) */
   calcFloor: number;
   /** monthly minimum wage (Basic + VDA) applicable to the worker in this month, 0 if unknown */
@@ -129,6 +141,10 @@ export interface PayrollInput {
   manualTds?: number | null;
   /** PT typed by hand; skips the slab lookup when set. */
   manualPt?: number | null;
+  /** Half-yearly PT states: gross earned in the earlier months of this half-year (April-September, October-March). */
+  halfYearPrior?: number;
+  /** Days of maternity leave this month, and who pays: "Automatic" = ESI when the worker is covered by it. */
+  maternity?: { days: number; paidBy: string };
   statutory: StatutoryRule;
   ptSlabs: PtSlab[];
   tax: TaxRule;
@@ -167,6 +183,9 @@ export interface PayrollResult {
   /** salary counted for bonus this month after the ceiling; 0 when not eligible */
   bonusWages: number;
   bonusEligible: boolean;
+  maternityDays: number;
+  /** salary paid by the company for those days; 0 when ESI pays */
+  maternityPay: number;
   /** How much was recovered from each advance or fine, so balances can be reduced. */
   recoveries: { id: number; amount: number }[];
   warnings: string[];
@@ -174,7 +193,7 @@ export interface PayrollResult {
 
 export function paidDaysOf(a: AttendanceDays, calendarDays: number): number {
   const leave = a.cl + a.sl + a.el > 0 ? a.cl + a.sl + a.el : a.paidLeave;
-  return Math.min(a.worked + a.weeklyOffs + a.holidays + leave, calendarDays);
+  return Math.min(a.worked + a.weeklyOffs + a.holidays + leave + (a.maternityPaid ?? 0), calendarDays);
 }
 
 export function divisorOf(basis: WageBasis, calendarDays: number): number {
@@ -183,10 +202,24 @@ export function divisorOf(basis: WageBasis, calendarDays: number): number {
   return calendarDays;
 }
 
-export function professionalTax(contractGross: number, month: number, slabs: PtSlab[]): number {
+/**
+ * PF wages for a month.
+ *  "Basic + DA": earned Basic + DA and the components marked for PF.
+ *  "All except HRA": when the Basic + DA of the salary is below the ceiling, the other regular components (conveyance,
+ *  special and other allowances; not HRA, overtime or bonus) are added, up to the ceiling. At or above it nothing is added.
+ */
+export function pfWagesOf(st: StatutoryRule, w: { basicDa: number; contractBasicDa: number; others: number; marked: number }): number {
+  const cap = (v: number) => (st.epfCeilingApplies && v > st.epfWageCeiling ? st.epfWageCeiling : v);
+  if (st.epfWageBasis !== "All except HRA") return cap(w.basicDa + w.marked);
+  if (w.contractBasicDa >= st.epfWageCeiling) return cap(w.basicDa);
+  return Math.max(w.basicDa, Math.min(w.basicDa + w.others, st.epfWageCeiling));
+}
+
+/** halfYearGross: gross earned in the half-year so far including this month (half-yearly states); without it, six months' salary. */
+export function professionalTax(contractGross: number, month: number, slabs: PtSlab[], halfYearGross?: number): number {
   for (const s of slabs) {
     if (!s.months.includes(month)) continue;
-    const income = s.basis === "Half-yearly" ? r2(contractGross * 6) : contractGross;
+    const income = s.basis === "Half-yearly" ? halfYearGross ?? r2(contractGross * 6) : contractGross;
     const inSlab = s.toAmount <= 0 ? income >= s.fromAmount : income >= s.fromAmount && income <= s.toAmount;
     if (inSlab) return month === 2 && s.febAmount > 0 ? s.febAmount : s.amount;
   }
@@ -209,8 +242,23 @@ export function annualTax(taxable: number, regime: "New" | "Old", tax: TaxRule):
 }
 
 export function calculatePayroll(input: PayrollInput): PayrollResult {
-  const { pay, attendance: a, statutory: st, calendarDays } = input;
+  const { pay, statutory: st, calendarDays } = input;
+  let a = input.attendance;
   const warnings: string[] = [];
+  // maternity: when the woman is covered by ESI the benefit comes from ESI and the company pays nothing
+  const matDays = input.maternity?.days ?? 0;
+  let maternityPay = 0;
+  if (matDays > 0) {
+    const fullPay = pay.wageType === "Daily" ? r2(pay.dailyRate * 26) : r2(pay.basic + pay.da + pay.hra + pay.conveyance + pay.special);
+    const byEsi = input.maternity!.paidBy === "ESI" || (input.maternity!.paidBy !== "Company" && fullPay > 0 && fullPay <= (input.isDisabled ? st.esiDisabilityCeiling : st.esiWageCeiling));
+    if (!byEsi) {
+      const div = divisorOf(input.wageBasis, calendarDays), before = paidDaysOf(a, calendarDays);
+      a = { ...a, maternityPaid: matDays };
+      const after = paidDaysOf(a, calendarDays);
+      maternityPay = pay.wageType === "Daily" ? r2(pay.dailyRate * (after - before)) : r2(fullPay * (Math.min(after / div, 1) - Math.min(before / div, 1)));
+    }
+    warnings.push(`Maternity leave: ${matDays} ${matDays === 1 ? "day" : "days"}, ${byEsi ? "benefit paid by ESI, nothing from the company" : "paid by the company"}.`);
+  }
   const paidDays = paidDaysOf(a, calendarDays);
   const divisor = divisorOf(input.wageBasis, calendarDays);
 
@@ -231,7 +279,7 @@ export function calculatePayroll(input: PayrollInput): PayrollResult {
   const otWages = r2(hourly * st.otRateMultiplier * a.otHours);
   const ratioPC = divisor > 0 ? Math.min(paidDays / divisor, 1) : 1;
 
-  let otherEarn = 0, otherDed = 0, pfExtra = 0, esiExcluded = 0, taxExcluded = 0, bonusExtra = 0, bonusExtraContract = 0;
+  let otherEarn = 0, otherDed = 0, pfExtra = 0, pfOthers = 0, esiExcluded = 0, taxExcluded = 0, bonusExtra = 0, bonusExtraContract = 0;
   const breakup: string[] = [];
   const add = (c: ComponentDef, amount: number) => {
     if (c.type === "Deduction") {
@@ -239,6 +287,7 @@ export function calculatePayroll(input: PayrollInput): PayrollResult {
     } else {
       otherEarn += amount;
       if (c.inPf) pfExtra += amount;
+      if (!c.excludePf) pfOthers += amount;
       if (!c.inEsi) esiExcluded += amount;
       if (!c.taxable) taxExcluded += amount;
       if (c.inBonus) bonusExtra += amount;
@@ -259,14 +308,27 @@ export function calculatePayroll(input: PayrollInput): PayrollResult {
     if (amt) add(c, amt);
   }
   for (const mi of input.monthlyInputs) add(mi.component, r2(mi.amount));
+  // Bonus wages: salary = Basic + DA (+ components marked for bonus). Above the ceiling, bonus is worked
+  // out as if the salary were the ceiling, so earned salary is scaled by ceiling / contract salary.
+  let bonusWages = 0, bonusEligible = false;
+  if (input.bonus) {
+    const contractSalary = pay.wageType === "Daily" ? r2(pay.dailyRate * 26) : r2(pay.basic + pay.da + bonusExtraContract);
+    const earnedSalary = r2(basic + da + bonusExtra);
+    const ceiling = bonusCeiling(input.bonus.calcFloor, input.bonus.minimumWage);
+    bonusEligible = contractSalary > 0 && contractSalary <= input.bonus.eligibilityLimit;
+    if (bonusEligible) bonusWages = r2(contractSalary > ceiling ? (earnedSalary * ceiling) / contractSalary : earnedSalary);
+  }
+  // paid with the month's salary when the company chose monthly bonus (unless a bonus was typed for the month)
+  if (input.bonus?.payMonthlyPct && input.bonus.payAs && bonusWages > 0 && !input.monthlyInputs.some((m) => m.component.code === input.bonus!.payAs!.code)) {
+    add(input.bonus.payAs, r0((bonusWages * input.bonus.payMonthlyPct) / 100));
+  }
   otherEarn = r2(otherEarn);
   otherDed = r2(otherDed);
 
   const gross = r2(basic + da + hra + conveyance + special + otWages + otherEarn);
 
-  // EPF on Basic + DA + components marked for PF
-  let pfWages = basic + da + pfExtra;
-  if (st.epfCeilingApplies && pfWages > st.epfWageCeiling) pfWages = st.epfWageCeiling;
+  const contractBasicDa = pay.wageType === "Daily" ? contractGross : pay.basic + pay.da;
+  const pfWages = pfWagesOf(st, { basicDa: basic + da, contractBasicDa, others: conveyance + special + pfOthers, marked: pfExtra });
   const epfEmployee = r0((pfWages * st.epfEmployeePct) / 100);
   const epfEmployer = r0((pfWages * st.epfEmployerPct) / 100);
 
@@ -281,7 +343,7 @@ export function calculatePayroll(input: PayrollInput): PayrollResult {
     if (avgDaily > 0 && avgDaily <= st.esiExemptDailyWage) esiEmployee = 0;
   }
 
-  const pt = input.manualPt != null ? input.manualPt : professionalTax(contractGross, input.month, input.ptSlabs);
+  const pt = input.manualPt != null ? input.manualPt : professionalTax(contractGross, input.month, input.ptSlabs, input.halfYearPrior != null ? r2(input.halfYearPrior + gross) : undefined);
   const inLwfMonth = st.lwfMonths.includes(input.month);
   const lwfEmployee = inLwfMonth ? st.lwfEmployee : 0;
   const lwfEmployer = inLwfMonth ? st.lwfEmployer : 0;
@@ -329,17 +391,6 @@ export function calculatePayroll(input: PayrollInput): PayrollResult {
     warnings.push("Recovery limited by the 50% deduction cap.");
   }
 
-  // Bonus wages: salary = Basic + DA (+ components marked for bonus). Above the ceiling, bonus is worked
-  // out as if the salary were the ceiling, so earned salary is scaled by ceiling / contract salary.
-  let bonusWages = 0, bonusEligible = false;
-  if (input.bonus) {
-    const contractSalary = pay.wageType === "Daily" ? r2(pay.dailyRate * 26) : r2(pay.basic + pay.da + bonusExtraContract);
-    const earnedSalary = r2(basic + da + bonusExtra);
-    const ceiling = bonusCeiling(input.bonus.calcFloor, input.bonus.minimumWage);
-    bonusEligible = contractSalary > 0 && contractSalary <= input.bonus.eligibilityLimit;
-    if (bonusEligible) bonusWages = r2(contractSalary > ceiling ? (earnedSalary * ceiling) / contractSalary : earnedSalary);
-  }
-
   const totalDeductions = r2(statutoryTotal + advanceDeduction + fineDeduction + otherDed);
   const netPay = r2(gross - totalDeductions);
   const ctc = r2(gross + epfEmployer + esiEmployer + lwfEmployer);
@@ -351,6 +402,6 @@ export function calculatePayroll(input: PayrollInput): PayrollResult {
     epfEmployee, esiEmployee, pt, lwfEmployee, tds,
     advanceDeduction: r2(advanceDeduction), fineDeduction: r2(fineDeduction), otherDeductions: otherDed,
     totalDeductions, netPay, epfEmployer, esiEmployer, lwfEmployer, ctc,
-    componentBreakup: breakup.join(", "), bonusWages, bonusEligible, recoveries, warnings,
+    componentBreakup: breakup.join(", "), bonusWages, bonusEligible, maternityDays: matDays, maternityPay, recoveries, warnings,
   };
 }

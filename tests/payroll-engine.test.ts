@@ -27,7 +27,8 @@ const monthlyInputs = readCsv("17_Manual_Monthly_Inputs_Dec2026.csv");
 const advances = readCsv("18_Manual_Advance.csv");
 const expected = readCsv("14_Expected_Payroll_Dec2026.csv");
 
-const statutory = SEED_STATUTORY[1];
+// the v19 pack was made before the new wage definition: PF on Basic + DA
+const statutory = { ...SEED_STATUTORY[1], epfWageBasis: "Basic + DA" };
 const tax = { ...SEED_TAX_CONFIG, slabs: SEED_TAX_SLABS };
 
 function ptSlabs(state: string): PtSlab[] {

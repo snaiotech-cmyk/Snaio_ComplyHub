@@ -136,7 +136,7 @@ export async function monthGrid(db: DB, tenantId: number, siteId: number, y: num
 
 /** Adds up a worker's day codes into month totals. Past days not marked count as absent; days still to come are not counted. */
 export function totalsFromCodes(codes: string[]) {
-  const t = { worked: 0, weeklyOffs: 0, holidays: 0, cl: 0, sl: 0, el: 0, lop: 0, unmarked: 0, future: 0 };
+  const t = { worked: 0, weeklyOffs: 0, holidays: 0, cl: 0, sl: 0, el: 0, ml: 0, lop: 0, unmarked: 0, future: 0 };
   for (const c of codes) {
     if (c === "-") continue;
     if (c === "~") { t.future++; continue; }
@@ -147,8 +147,10 @@ export function totalsFromCodes(codes: string[]) {
     else if (c === "CL") t.cl++;
     else if (c === "SL") t.sl++;
     else if (c === "EL") t.el++;
-    // maternity and paternity leave are paid leave (shown with earned leave in the month totals)
-    else if (c === "ML" || c === "PL") t.el++;
+    // maternity leave is counted on its own: payroll decides whether ESI or the company pays
+    else if (c === "ML") t.ml++;
+    // paternity leave is paid leave (shown with earned leave in the month totals)
+    else if (c === "PL") t.el++;
     else { t.lop++; if (c === "") t.unmarked++; }
   }
   return t;
@@ -173,13 +175,13 @@ export async function rollUpMonth(db: DB, tenantId: number, siteId: number, y: n
     const paidLeave = t.cl + t.sl + t.el;
     const values = {
       tenantId, periodId: per.id, placementId: r.placementId, worked: t.worked, weeklyOffs: t.weeklyOffs, holidays: t.holidays,
-      cl: t.cl, sl: t.sl, el: t.el, paidLeave, lop: t.lop, otHours: r.otHours,
+      cl: t.cl, sl: t.sl, el: t.el, paidLeave, maternity: t.ml, lop: t.lop, otHours: r.otHours,
       paidDays: paidDaysOf({ worked: t.worked, weeklyOffs: t.weeklyOffs, holidays: t.holidays, cl: t.cl, sl: t.sl, el: t.el, paidLeave, lop: t.lop, otHours: r.otHours }, grid.days),
       musterCodes: r.codes.map((c) => (c === "" ? "A" : c === "~" ? "-" : c === "HD" ? "P/2" : c)).join(","), remarks: t.unmarked ? `From daily attendance; ${t.unmarked} unmarked day(s) counted as absent` : "From daily attendance",
     };
     await db.insert(attendance).values(values).onConflictDoUpdate({
       target: [attendance.periodId, attendance.placementId],
-      set: { worked: values.worked, weeklyOffs: values.weeklyOffs, holidays: values.holidays, cl: values.cl, sl: values.sl, el: values.el, paidLeave, lop: values.lop, paidDays: values.paidDays, otHours: values.otHours, musterCodes: values.musterCodes, remarks: values.remarks },
+      set: { worked: values.worked, weeklyOffs: values.weeklyOffs, holidays: values.holidays, cl: values.cl, sl: values.sl, el: values.el, paidLeave, maternity: values.maternity, lop: values.lop, paidDays: values.paidDays, otHours: values.otHours, musterCodes: values.musterCodes, remarks: values.remarks },
     });
   }
   if (withMarks.length) {

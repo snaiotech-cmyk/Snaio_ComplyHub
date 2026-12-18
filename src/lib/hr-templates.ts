@@ -2,8 +2,8 @@
  * HR letter templates: the ready-made texts every company starts with, and filling the {{placeholders}}.
  * Pure (no database), so it is unit tested directly.
  */
-export const TEMPLATE_KINDS = ["offer", "nda", "appointment", "policy", "other"] as const;
-export const KIND_NAMES: Record<string, string> = { offer: "Offer letter", nda: "Non-disclosure agreement", appointment: "Appointment letter", policy: "Policy acknowledgement", other: "Other letter" };
+export const TEMPLATE_KINDS = ["offer", "nda", "appointment", "policy", "experience", "other"] as const;
+export const KIND_NAMES: Record<string, string> = { offer: "Offer letter", nda: "Non-disclosure agreement", appointment: "Appointment letter", policy: "Policy acknowledgement", experience: "Experience letter", other: "Other letter" };
 
 /** What a template can use. */
 export const PLACEHOLDERS: { key: string; label: string }[] = [
@@ -12,6 +12,7 @@ export const PLACEHOLDERS: { key: string; label: string }[] = [
   { key: "joining_date", label: "Date of joining" }, { key: "monthly_pay", label: "Gross pay per month" }, { key: "annual_pay", label: "Gross pay per year" },
   { key: "pay_in_words", label: "Gross pay per month in words" }, { key: "pay_table", label: "Table of pay components" },
   { key: "company_name", label: "Company name" }, { key: "company_address", label: "Company address" }, { key: "signatory", label: "Authorised signatory" },
+  { key: "exit_date", label: "Last working date (after the exit)" }, { key: "service_period", label: "Length of service (after the exit)" },
   { key: "today", label: "Today's date" }, { key: "mobile", label: "Mobile" }, { key: "email", label: "Email" },
 ];
 
@@ -26,7 +27,17 @@ We are pleased to offer you the position of {{position}} in the {{department}} d
 
 Your gross pay is Rs {{monthly_pay}} a month ({{pay_in_words}}). Statutory deductions (PF, ESI, professional tax, LWF and income tax) apply as per law. Your expected date of joining is {{joining_date}}.
 
-Please bring your Aadhaar, PAN (if any), bank passbook or cancelled cheque, photographs and age proof on the day of joining. This offer is subject to satisfactory documents and to the company's policies, which will be shared at onboarding.
+On the day of joining you must bring the originals and one copy of each of these documents:
+
+1. Aadhaar card
+2. PAN card
+3. One more government photo ID with your address (voter ID, driving licence or passport)
+4. Bank passbook or cancelled cheque
+5. Passport-size photographs
+6. If you are a fresher: your education certificates and mark sheets
+7. If you have worked before: your experience or relieving letter and last payslips
+
+All of these documents are mandatory. This offer is subject to their verification and to the company's policies, which will be shared at onboarding.
 
 Kindly sign and return a copy of this letter as your acceptance.`,
   },
@@ -77,6 +88,16 @@ Please sign the duplicate copy as your acceptance.`,
 6. Grievances: how to raise one and to whom
 
 I agree to follow them, and I know that a breach may lead to disciplinary action.`,
+  },
+  {
+    kind: "experience", name: "Experience letter", title: "Experience certificate",
+    body: `To whomsoever it may concern
+
+This is to certify that {{employee_name}} (Employee ID {{employee_id}}) worked with {{company_name}} as {{position}} at {{site}} from {{joining_date}} to {{exit_date}}, a service of {{service_period}}.
+
+The employee has been relieved from duty after completing the exit formalities.
+
+We wish {{employee_name}} success in the future.`,
   },
 ];
 

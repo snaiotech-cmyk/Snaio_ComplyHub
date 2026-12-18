@@ -21,7 +21,7 @@ import { decemberCompany, freshDb, testUrl } from "./helpers/db";
 describe("daily attendance, transfer and portal rules", () => {
   it("adds up day codes into month totals; unmarked days count as absent", () => {
     const t = totalsFromCodes(["P", "P", "HD", "WO", "PH", "CL", "SL", "EL", "A", "", "-", "-", "~", "~"]);
-    expect(t).toEqual({ worked: 2.5, weeklyOffs: 1, holidays: 1, cl: 1, sl: 1, el: 1, lop: 2.5, unmarked: 1, future: 2 });
+    expect(t).toEqual({ worked: 2.5, weeklyOffs: 1, holidays: 1, cl: 1, sl: 1, el: 1, ml: 0, lop: 2.5, unmarked: 1, future: 2 });
   });
 
   it("gives Site HR the new simple screens and keeps them from approving transfers", () => {

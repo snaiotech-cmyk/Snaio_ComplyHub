@@ -3,10 +3,10 @@
  * salary revisions, transfers, exits, leave balances and requests, joining documents, where they came from, and the
  * attendance of one month day by day (daily marks, or the uploaded muster codes when there are no daily marks).
  */
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import type { DB } from "../db";
 import {
-  attendance, dailyAttendance, departments, employees, exits, joinings, leaveBalances, leaveRequests, periods, placements, salaryRevisions, sites, transfers,
+  attendance, dailyAttendance, departments, employees, exits, joinings, leaveBalances, leaveRequests, maternityRecords, payrollRecords, periods, placements, salaryRevisions, sites, transfers,
 } from "../db/schema";
 import { candidateOf } from "./lifecycle";
 import { UserError } from "./monthly";
@@ -30,8 +30,11 @@ export async function employeeRecord(db: DB, tenantId: number, id: number, siteI
     db.select().from(joinings).where(and(eq(joinings.tenantId, tenantId), eq(joinings.employeeId, id))).limit(1),
     candidateOf(db, tenantId, id),
   ]);
+  const maternity = await db.select().from(maternityRecords).where(and(eq(maternityRecords.tenantId, tenantId), inArray(maternityRecords.placementId, plIds.length ? plIds : none))).orderBy(desc(maternityRecords.leaveFrom));
+  const matPay = plIds.length ? await db.select({ y: periods.year, m: periods.month, days: payrollRecords.maternityDays, pay: payrollRecords.maternityPay }).from(payrollRecords).innerJoin(periods, eq(periods.id, payrollRecords.periodId))
+    .where(and(eq(payrollRecords.tenantId, tenantId), inArray(payrollRecords.placementId, plIds), gt(payrollRecords.maternityDays, 0))).orderBy(periods.year, periods.month) : [];
   const current = pls.find((x) => x.p.status === "Active") ?? pls[0] ?? null;
-  return { e: e.e, department: e.dept, placements: pls, current, revisions: revs, transfers: trs, exits: exs, balances: bal, leaveRequests: reqs, joining: join[0] ?? null, candidate: cand };
+  return { e: e.e, department: e.dept, placements: pls, current, revisions: revs, transfers: trs, exits: exs, balances: bal, leaveRequests: reqs, joining: join[0] ?? null, candidate: cand, maternity, matPay };
 }
 
 export type DayMark = { day: string; code: string; ot?: number };
@@ -46,7 +49,7 @@ export async function monthCalendar(db: DB, tenantId: number, employeeId: number
   const daily = await db.select({ day: dailyAttendance.day, code: dailyAttendance.code, ot: dailyAttendance.otHours }).from(dailyAttendance)
     .where(and(eq(dailyAttendance.tenantId, tenantId), inArray(dailyAttendance.placementId, pls), sql`${dailyAttendance.day} between ${from} and ${to}`));
   if (daily.length) return { days: daily.map((d) => ({ day: d.day, code: d.code, ot: Number(d.ot) || 0 })), source: "daily" };
-  const [up] = await db.select({ codes: attendance.musterCodes, worked: attendance.worked, lop: attendance.lop, cl: attendance.cl, sl: attendance.sl, el: attendance.el, paidLeave: attendance.paidLeave, wo: attendance.weeklyOffs, ph: attendance.holidays }).from(attendance).innerJoin(periods, eq(periods.id, attendance.periodId))
+  const [up] = await db.select({ codes: attendance.musterCodes, worked: attendance.worked, lop: attendance.lop, cl: attendance.cl, sl: attendance.sl, el: attendance.el, ml: attendance.maternity, paidLeave: attendance.paidLeave, wo: attendance.weeklyOffs, ph: attendance.holidays }).from(attendance).innerJoin(periods, eq(periods.id, attendance.periodId))
     .where(and(eq(attendance.tenantId, tenantId), inArray(attendance.placementId, pls), eq(periods.year, y), eq(periods.month, m))).limit(1);
   if (up?.codes) {
     const codes = up.codes.split(",").map((c) => c.trim());
@@ -55,7 +58,7 @@ export async function monthCalendar(db: DB, tenantId: number, employeeId: number
   // the month was entered as totals only (no day-by-day codes): show the totals
   if (up) {
     const n = (v: string | number | null) => Number(v) || 0;
-    return { days: [], source: "totals", totals: { present: n(up.worked), lop: n(up.lop), leave: n(up.cl) + n(up.sl) + n(up.el) + n(up.paidLeave), off: n(up.wo) + n(up.ph) } };
+    return { days: [], source: "totals", totals: { present: n(up.worked), lop: n(up.lop), leave: n(up.cl) + n(up.sl) + n(up.el) + n(up.ml) + n(up.paidLeave), off: n(up.wo) + n(up.ph) } };
   }
   return { days: [], source: "none" };
 }

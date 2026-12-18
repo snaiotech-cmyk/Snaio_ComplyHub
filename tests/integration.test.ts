@@ -34,6 +34,8 @@ d("full monthly run on Postgres (Sunrise Facility Services, Dec 2026)", () => {
     await migrate(db, { migrationsFolder: "./drizzle" });
     const { tenant } = await createCompany(db, { companyName: "Sunrise Facility Services Pvt Ltd", ownerName: "Test Owner", ownerEmail: "owner@sunrise.example", passwordHash: "x" });
     tenantId = tenant.id;
+    // the v19 pack's expected sheet has PF on Basic + DA; the new wage definition is tested in expert-payroll.test.ts
+    await db.update(schema.statutoryConfigs).set({ epfWageBasis: "Basic + DA" }).where(eq(schema.statutoryConfigs.tenantId, tenantId));
   });
   afterAll(async () => {
     await client?.end();

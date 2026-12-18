@@ -3,7 +3,7 @@
  *  - Payroll: the Site HR runs the draft and sends it for approval; the Division Manager approves (when the site is in a
  *    division that has a manager); the Super Admin gives the final approval.
  *  - Transfers: the Division Manager who looks after both sites, or the Super Admin.
- *  - Exit and full & final: the Division Manager gives the final approval for their sites; the Super Admin elsewhere.
+ *  - Exit and full & final: shown to the Division Manager (or the Super Admin); the site's HR can also approve and complete it.
  *  - Leave and attendance corrections asked for by employees: the Site HR of the site (or anyone above).
  *  - Sites added by a Division Manager: the Super Admin.
  * On the Professional plan (no employee portal) the Site HR enters leave and corrections directly: no approval needed.
@@ -170,7 +170,7 @@ export async function pendingApprovals(db: DB, a: Approver): Promise<ApprovalIte
     for (const r of trs) if (inSites(a.siteIds, r.t.fromSiteId) && inSites(a.siteIds, r.t.toSiteId)) out.push({ kind: "transfer", id: r.t.id, title: `Transfer · ${r.code} ${r.name}`, detail: `From ${r.t.effectiveDate}: ${r.t.reason}`, href: "/transfers", at: r.t.createdAt });
     const xs = await db.select({ x: exits, name: employees.name, code: employees.employeeCode, siteId: placements.siteId }).from(exits)
       .innerJoin(placements, eq(placements.id, exits.placementId)).innerJoin(employees, eq(employees.id, placements.employeeId))
-      .where(and(eq(exits.tenantId, t), eq(exits.status, "Calculated"), siteFilter(placements.siteId)));
+      .where(and(eq(exits.tenantId, t), eq(exits.status, "Initiated"), siteFilter(placements.siteId)));
     for (const r of xs) {
       // the Division Manager gives the final approval for exits at their sites
       const mine = a.role === "division" || !managed.has(r.siteId);

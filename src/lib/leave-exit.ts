@@ -53,3 +53,17 @@ export function calculateExit(x: ExitInput) {
     bonusMonths, bonusDue: bonus, pendingAdvance: x.pendingAdvance, noticeRecovery, netSettlement,
   };
 }
+
+/** Service certificate and experience letter: only for a completed exit, and not for absconding. */
+export const lettersAllowed = (x: { status: string; exitReason: string }) => ["Exited", "Paid"].includes(x.status) && x.exitReason !== "Absconding";
+
+/** "2 years 3 months" between two ISO dates, both days counted. */
+export function serviceLength(from: string, to: string): string {
+  const a = new Date(from + "T00:00:00Z"), b = new Date(to + "T00:00:00Z");
+  b.setUTCDate(b.getUTCDate() + 1);
+  let months = (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + b.getUTCMonth() - a.getUTCMonth();
+  if (b.getUTCDate() < a.getUTCDate()) months--;
+  const part = (n: number, w: string) => (n ? `${n} ${w}${n === 1 ? "" : "s"}` : "");
+  if (months < 1) return part(Math.max(1, Math.round((b.getTime() - a.getTime()) / 86400000)), "day");
+  return [part(Math.floor(months / 12), "year"), part(months % 12, "month")].filter(Boolean).join(" ");
+}

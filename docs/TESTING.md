@@ -13,6 +13,8 @@
 | `tests/integration-docs.test.ts` (database) | Bonus ceiling on real data, all period documents, half-year / FY / year returns, approved months keep their details, locked-month edit guards, Employee ID lookup, guide, setup and dashboard, Quick batch and CLM file, central masters publish keeps company overrides |
 | `tests/letters-files.test.ts` (part database) | Letters filled from the company's templates, offer email, uploads at onboarding, verify and remove, other sites and companies refused |
 | `tests/statutory-publish.test.ts` (part database) | The statutory master reaching companies: new state and all-India acts on every plan, edits, off and on again, a company's own choices kept, notifications |
+| `tests/expert-payroll.test.ts` (part database) | PF on the new wage definition, PT on the half-year's earnings, salary from the CTC, monthly bonus, minimum wages on one screen, schedules, vendor code, CLRA tick |
+| `tests/expert-hr.test.ts` (part database) | Exit steps and letters, maternity paid by ESI or the company, employment form link |
 | `tests/joining.test.ts` (database) | Next Employee ID, one form for worker + placement, under-18 and rate checks save nothing, document checklist, complete, joining letters, company isolation |
 | `tests/plans.test.ts` | Plan rules: features of each built-in plan, per-company on / off, limits (quantity sets the sites or employees limit, overrides, no limit), price bands monthly and yearly, licence extension by cycle, page and document to feature mapping |
 | `tests/plan-guards.test.ts` | Every page and action under a plan path calls its feature guard, and every API route calls `planDenied` |

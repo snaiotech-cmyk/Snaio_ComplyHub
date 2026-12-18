@@ -8,7 +8,13 @@ import { getDb } from "@/lib/db";
 import { employees, exits, placements, sites } from "@/lib/db/schema";
 import { dmy, inr } from "@/lib/format";
 import { company } from "@/lib/services/outputs";
-import { exitStatusAction } from "../actions";
+import { Icon } from "@/components/icons";
+import { lettersAllowed } from "@/lib/leave-exit";
+import { hasFeature } from "@/lib/auth";
+import { listTemplates } from "@/lib/services/letters";
+import { exitStepAction } from "../actions";
+
+const STEPS = [["Initiated", "Started"], ["Approved", "Approved"], ["Exited", "Marked as exited"], ["Paid", "Settlement paid"]] as const;
 
 export default async function ExitStatement({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SP }) {
   const { id } = await params;
@@ -22,10 +28,14 @@ export default async function ExitStatement({ params, searchParams }: { params: 
   if (!row || (u.siteIds && !u.siteIds.includes(row.p.siteId))) notFound();
   const { x, p, e, s } = row;
   const c = await company(db, u.tenantId);
+  const at = STEPS.findIndex(([k]) => k === x.status);
+  const on = (d: Date | null, by: string | null) => [d ? dmy(d.toISOString().slice(0, 10)) : "", by].filter(Boolean).join(", ");
+  const done = [on(x.createdAt, x.initiatedBy), on(x.approvedAt, x.approvedBy), on(x.exitedAt, x.exitedBy), ""];
+  const letters = lettersAllowed(x) && hasFeature(u, "joining") ? (await listTemplates(db, u.tenantId)).filter((l) => l.kind === "experience") : [];
   const lines: [string, number, string][] = [
     ["Leave encashment", x.leaveEncashment, `${x.elBalance} EL days x Rs ${inr(x.monthlyBasicDa)} / 26`],
     ["Gratuity", x.gratuity, x.gratuity ? `15/26 x Rs ${inr(x.monthlyBasicDa)} x ${x.fullYears} years` : "Less than 5 years of service"],
-    ["Bonus due (pro rata)", x.bonusDue, "8.33% of min(wage, Rs 7,000) per month this financial year, for wages up to Rs 21,000"],
+    ["Bonus due (pro rata)", x.bonusDue, "On min(wage, Rs 7,000) per month this financial year, for wages up to Rs 21,000"],
     ["Less: advance / loan to recover", x.pendingAdvance ? -x.pendingAdvance : 0, ""],
     ["Less: notice pay recovery", x.noticeRecovery ? -x.noticeRecovery : 0, `${x.noticeDaysShort} days`],
   ];
@@ -34,14 +44,30 @@ export default async function ExitStatement({ params, searchParams }: { params: 
       <Flash ok={one(sp.ok)} err={one(sp.err)} />
       <div className="no-print btnrow" style={{ marginBottom: 12 }}>
         <PrintButton />
-        <Link className="btn secondary" href={`/reports/print/service-certificate?exit=${x.id}`}>Service certificate (Form XV)</Link>
         <Link className="btn secondary" href="/exits">All exits</Link>
-        {u.licence.canWrite ? (
-          <form action={exitStatusAction.bind(null, x.id)} className="btnrow" style={{ marginTop: 0 }}>
-            <select name="status" defaultValue={x.status} style={{ width: 150 }}><option>Calculated</option><option>Approved</option><option>Paid</option></select>
-            <button className="btn secondary small">Update status</button>
-          </form>
+      </div>
+      <div className="card no-print">
+        <div className="flow-steps">
+          {STEPS.map(([key, label], i) => (
+            <div key={key} className={`flow-step${i === at + 1 ? " on" : ""}`} style={i <= at ? { opacity: 0.6 } : undefined}>
+              <span className="flow-num">{i <= at ? <Icon name="check" size={15} /> : i + 1}</span><span><b>{label}</b><small>{done[i] || (i === at + 1 ? "next" : "")}</small></span>
+            </div>
+          ))}
+        </div>
+        {u.licence.canWrite && x.status !== "Paid" ? (
+          <div className="btnrow">
+            {x.status === "Initiated" ? <form action={exitStepAction.bind(null, x.id, "approve")}><button className="btn">Approve the exit</button></form> : null}
+            {x.status === "Approved" ? <form action={exitStepAction.bind(null, x.id, "complete")}><button className="btn">Mark as exited</button></form> : null}
+            {x.status === "Exited" ? <form action={exitStepAction.bind(null, x.id, "paid")}><button className="btn">Settlement paid</button></form> : null}
+            {x.status === "Initiated" || x.status === "Approved" ? <form action={exitStepAction.bind(null, x.id, "cancel")}><button className="btn danger small">Cancel this exit</button></form> : null}
+          </div>
         ) : null}
+        {lettersAllowed(x) ? (
+          <div className="btnrow">
+            <Link className="btn secondary" href={`/reports/print/service-certificate?exit=${x.id}`}>Service certificate (Form XV)</Link>
+            {letters.map((l) => <Link key={l.id} className="btn secondary" target="_blank" href={`/hr/letter/${l.id}?employee=${e.id}`}>{l.name}</Link>)}
+          </div>
+        ) : <p className="small muted">{x.exitReason === "Absconding" ? "No service certificate or experience letter is given for absconding." : "The service certificate and the experience letter open after the worker is marked as exited."}</p>}
       </div>
       <h1>Full and Final Settlement</h1>
       <div className="meta">

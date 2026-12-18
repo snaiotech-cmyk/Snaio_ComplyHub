@@ -15,9 +15,11 @@ export const metadata = { title: "Company profile" };
 const FIELDS: [keyof typeof companyProfile.$inferInsert, string, string?][] = [
   ["companyName", "Company name"], ["companyAddress", "Registered address"], ["authorisedSignatory", "Authorised signatory"],
   ["signatoryDesignation", "Signatory designation"], ["contactNo", "Contact number"], ["email", "Email"], ["hrEmail", "HR email"],
-  ["panNo", "PAN"], ["tanNo", "TAN (for TDS)"], ["gstin", "GSTIN"], ["pfCode", "PF establishment code"], ["esiCode", "ESI employer code"],
+  ["panNo", "PAN"], ["gstin", "GSTIN"], ["pfCode", "PF establishment code"], ["esiCode", "ESI employer code"],
   ["contractorLicenceNo", "CLRA contractor licence no"], ["licenceValidTill", "Licence valid till", "date"], ["ptRegistration", "PT registration no(s)"], ["lwfRegistration", "LWF registration no"],
 ];
+
+const BONUS_WHEN = [["Monthly", "Every month, with the salary"], ["Half-yearly", "Every half-year"], ["Yearly", "Once a year"]] as const;
 
 /** Where to go after saving: back to the setup wizard when it sent the user here. */
 const back = (fd: FormData) => (String(fd.get("_return") ?? "") === "/setup" ? "/setup" : "/settings/company");
@@ -33,9 +35,11 @@ async function saveCompany(fd: FormData) {
   if (!v.companyName) redirect(`${back(fd)}?err=` + encodeURIComponent("Company name is required."));
   if (v.panNo && !/^[A-Z]{5}[0-9]{4}[A-Z]$/i.test(v.panNo)) redirect(`${back(fd)}?err=` + encodeURIComponent("PAN should look like ABCDE1234F."));
   if (v.gstin && !/^[0-9]{2}[A-Z0-9]{13}$/i.test(v.gstin)) redirect(`${back(fd)}?err=` + encodeURIComponent("GSTIN should be 15 characters, starting with the 2-digit state code."));
-  for (const k of ["panNo", "gstin", "tanNo"]) if (v[k]) v[k] = v[k]!.toUpperCase();
+  for (const k of ["panNo", "gstin"]) if (v[k]) v[k] = v[k]!.toUpperCase();
+  const freq = String(fd.get("bonusFrequency") ?? ""), pct = Number(fd.get("bonusPct") ?? 8.33);
+  if (!(pct >= 8.33 && pct <= 20)) redirect(`${back(fd)}?err=` + encodeURIComponent("The bonus must be between 8.33% and 20%."));
   const db = getDb();
-  await db.update(companyProfile).set({ ...(v as Record<string, string>), updatedAt: new Date() }).where(eq(companyProfile.tenantId, u.tenantId));
+  await db.update(companyProfile).set({ ...(v as Record<string, string>), bonusFrequency: BONUS_WHEN.some(([k]) => k === freq) ? freq : "Yearly", bonusPct: pct, updatedAt: new Date() }).where(eq(companyProfile.tenantId, u.tenantId));
   if (isCompanyAdmin(u.role)) await db.update(tenants).set({ name: v.companyName! }).where(eq(tenants.id, u.tenantId));
   await audit(u, "company-profile");
   revalidatePath("/", "layout");
@@ -115,6 +119,12 @@ export default async function CompanyPage({ searchParams }: { searchParams: SP }
               <div className="field" key={k}><label htmlFor={k}>{label}</label>
                 <input id={k} name={k} type={t === "date" ? "date" : "text"} defaultValue={(c?.[k as keyof typeof c] as string) ?? ""} readOnly={!canWrite} /></div>
             ))}
+          </div>
+          <div className="fields" style={{ marginTop: 12 }}>
+            <div className="section-title">Statutory bonus</div>
+            <div className="field"><label htmlFor="bonusFrequency">When the bonus is paid</label><select id="bonusFrequency" name="bonusFrequency" defaultValue={c?.bonusFrequency ?? "Yearly"} disabled={!canWrite}>{BONUS_WHEN.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+              <div className="help">Every month: payroll adds it for each worker the Bonus Act covers (salary up to Rs 21,000).</div></div>
+            <div className="field"><label htmlFor="bonusPct">Bonus percentage</label><input id="bonusPct" name="bonusPct" type="number" min={8.33} max={20} step="0.01" defaultValue={c?.bonusPct ?? 8.33} readOnly={!canWrite} /></div>
           </div>
           {canWrite ? <div className="btnrow"><button className="btn">Save</button></div> : null}
         </form>

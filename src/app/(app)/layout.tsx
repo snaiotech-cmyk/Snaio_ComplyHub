@@ -38,7 +38,7 @@ const NAV: NavGroup[] = [
   { title: "Reports", icon: "chart", items: [{ href: "/reports", label: "Registers and files", icon: "chart" }, { href: "/reports/builder", label: "Custom reports", icon: "layers" }, { href: "/data-health", label: "Data health", icon: "heart" }] },
   { title: "Clients and sites", icon: "building", items: [{ href: "/r/clients", label: "Clients", icon: "building" }, { href: "/r/sites", label: "Site list", icon: "pin" }] },
   { title: "Masters", icon: "layers", items: [
-    { href: "/r/minimum-wages", label: "Minimum wages", icon: "tag" }, { href: "/r/pay-components", label: "Pay components", icon: "layers" },
+    { href: "/r/schedules", label: "Schedules of employment", icon: "list" }, { href: "/r/minimum-wages", label: "Minimum wages", icon: "tag" }, { href: "/r/pay-components", label: "Pay components", icon: "layers" },
     { href: "/r/salary-templates", label: "Salary templates", icon: "file" }, { href: "/r/template-components", label: "Template lines", icon: "list" }, { href: "/r/holidays", label: "Holidays", icon: "calendar" },
     { href: "/r/departments", label: "Departments", icon: "building" }, { href: "/r/designations", label: "Designations", icon: "briefcase" },
     { href: "/r/hr-templates", label: "Letter templates (offer, NDA)", icon: "file" }, { href: "/r/leave-types", label: "Leave types", icon: "leaf" },

@@ -44,6 +44,17 @@ export const DATASETS: Dataset[] = [
       c("sl", "SL", sql`a.sl`, true), c("el", "EL", sql`a.el`, true), c("lop", "Loss of pay", sql`a.lop`, true), c("paid", "Paid days", sql`a.paid_days`, true), c("ot", "OT hours", sql`a.ot_hours`, true),
     ],
   },
+  {
+    key: "maternity", label: "Maternity benefit", months: false,
+    from: sql`maternity_records m join placements p on p.id = m.placement_id join employees e on e.id = p.employee_id join sites s on s.id = p.site_id left join (select placement_id, sum(maternity_days) d, sum(maternity_pay) a from payroll_records group by placement_id) pr on pr.placement_id = p.id`,
+    siteCol: sql`s.id`, order: sql`m.leave_from desc, e.employee_code`,
+    columns: [
+      c("code", "Employee ID", sql`e.employee_code`), c("name", "Name", sql`e.name`), c("site", "Site", sql`s.site_name`), c("event", "Event", sql`m.event_type`),
+      c("from", "Leave from", sql`m.leave_from`), c("to", "Leave to", sql`m.leave_to`), c("paidBy", "Benefit paid by", sql`m.paid_by`), c("eventDate", "Date of event", sql`m.event_date`),
+      c("days", "Days in payroll", sql`coalesce(pr.d, 0)`, true), c("pay", "Salary paid by the company", sql`coalesce(pr.a, 0)`, true), c("advance", "Advance benefit", sql`m.advance_amount`, true),
+      c("balance", "Balance benefit", sql`m.balance_amount`, true), c("bonus", "Medical bonus", sql`m.medical_bonus_amount`, true), c("notice", "Notice date", sql`m.notice_date`), c("designation", "Designation", sql`p.designation`),
+    ],
+  },
 ];
 
 export const getDataset = (key: string) => DATASETS.find((d) => d.key === key) ?? DATASETS[0];

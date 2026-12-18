@@ -199,7 +199,7 @@ export async function uploadedMonths(db: DB, tenantId: number, siteIds?: number[
 export const SALARY_COLUMNS = ["Employee ID", "Employee name", "Designation", "Date of joining", "Skill", "Basic", "DA", "HRA", "Conveyance", "Special allowance"] as const;
 const SKILLS = ["Unskilled", "Semi-Skilled", "Skilled", "Highly Skilled"];
 
-export interface SalaryInput { designation: string; doj: string; skill: string; basic: number; da: number; hra: number; conveyance: number; special: number }
+export interface SalaryInput { /** a CTC template and the CTC; the extra components of the template are paid too */ salaryTemplateId?: number | null; ctcMonthly?: number; designation: string; doj: string; skill: string; basic: number; da: number; hra: number; conveyance: number; special: number }
 
 /**
  * Standard: an employee's salary at the company's one site. The placement behind it is kept by ComplyHub
@@ -212,7 +212,18 @@ export async function saveSalary(db: DB, tenantId: number, employeeId: number, s
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v.doj)) throw new UserError("Enter the date of joining.");
   const skill = SKILLS.find((s) => s.toLowerCase() === v.skill.trim().toLowerCase()) ?? "Unskilled";
   for (const k of ["basic", "da", "hra", "conveyance", "special"] as const) if (!Number.isFinite(v[k]) || v[k] < 0) throw new UserError(`${k.toUpperCase()} must be a number.`);
-  const values = { designation: v.designation.trim(), dateOfJoining: v.doj, skill, basic: r2(v.basic), da: r2(v.da), hra: r2(v.hra), conveyance: r2(v.conveyance), special: r2(v.special) };
+  let link = {};
+  if (v.salaryTemplateId !== undefined) {
+    if (v.salaryTemplateId) {
+      const { breakupFor, getTemplate } = await import("./salary");
+      if (!(await getTemplate(db, tenantId, v.salaryTemplateId))) throw new UserError("Salary template not found.");
+      const b = !v.basic && v.ctcMonthly ? await breakupFor(db, tenantId, v.salaryTemplateId, v.ctcMonthly, site.id) : null;
+      if (b?.error) throw new UserError(b.error);
+      if (b) v = { ...v, basic: b.basic, da: b.da, hra: b.hra, conveyance: b.conveyance, special: b.special };
+    }
+    link = { salaryTemplateId: v.salaryTemplateId || null, ctcMonthly: v.salaryTemplateId ? v.ctcMonthly || 0 : 0 };
+  }
+  const values = { ...link, designation: v.designation.trim(), dateOfJoining: v.doj, skill, basic: r2(v.basic), da: r2(v.da), hra: r2(v.hra), conveyance: r2(v.conveyance), special: r2(v.special) };
   const [pl] = await db.select().from(placements).where(and(eq(placements.tenantId, tenantId), eq(placements.employeeId, employeeId), eq(placements.siteId, site.id), eq(placements.status, "Active")));
   if (pl) { await db.update(placements).set(values).where(eq(placements.id, pl.id)); return pl.id; }
   const [row] = await db.insert(placements).values({ tenantId, employeeId, siteId: site.id, wageType: "Monthly", ...values }).returning({ id: placements.id });

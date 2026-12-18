@@ -40,7 +40,7 @@ const FAQ: Faq[] = [
   { q: "How do I transfer an employee to another site?", feature: "exits", words: ["transfer", "move", "shift site"], roles: ["owner", "division", "sitehr"],
     a: "Transfers: pick the employee, the new site and the date. The Division Manager who looks after both sites, or the Super Admin, approves it.", links: [{ label: "Transfers", href: "/transfers" }] },
   { q: "How do I process an exit and full & final?", feature: "exits", words: ["exit", "resign", "full and final", "f&f", "fnf", "gratuity", "settlement"], roles: ["owner", "division", "sitehr"],
-    a: "Exits and F&F: pick the worker and the last day, press Preview to see leave encashment, gratuity, bonus, advances and notice recovery, then record it. The Division Manager (or the Super Admin) approves.", links: [{ label: "Exits and F&F", href: "/exits" }] },
+    a: "Exits and F&F: pick the worker and the last day, press Preview to see leave encashment, gratuity, bonus, advances and notice recovery, then start it. Approve it, mark the worker as exited, and print the service certificate and experience letter; the site HR can do every step.", links: [{ label: "Exits and F&F", href: "/exits" }] },
   { q: "What is waiting for my approval?", feature: "approvals", words: ["approve", "approval", "pending", "waiting"], roles: ["owner", "division", "sitehr"],
     a: "Approvals lists everything waiting for you: payroll, transfers, exits, leave and corrections, and new sites. The bell shows the count.", links: [{ label: "Approvals", href: "/approvals" }] },
   { q: "How do I add a site?", feature: "masters", words: ["site", "new site", "add site", "branch", "location"], roles: ["owner", "division"],

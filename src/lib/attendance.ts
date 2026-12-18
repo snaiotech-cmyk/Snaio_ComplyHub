@@ -1,6 +1,6 @@
 /**
  * Monthly attendance file: one row per worker per site with month totals.
- * Columns are matched by header name, so both the new 15-column file (with CL/SL/EL)
+ * Columns are matched by header name, so both the current 14-column file (with CL/SL/EL)
  * and the old 12-column file (Paid_Leave_Days only) are accepted.
  */
 import Papa from "papaparse";
@@ -8,7 +8,7 @@ import { MONTHS } from "./seeds";
 
 export const ATTENDANCE_HEADERS = [
   "Site_Code", "Wage_Month", "Wage_Year", "Employee_ID", "Days_Worked", "Weekly_Offs", "Paid_Holidays",
-  "CL_Days", "SL_Days", "EL_Days", "Paid_Leave_Days", "LOP_Days", "Overtime_Hours", "Daily_Muster_Codes", "Remarks",
+  "CL_Days", "SL_Days", "EL_Days", "LOP_Days", "Overtime_Hours", "Daily_Muster_Codes", "Remarks",
 ] as const;
 
 export interface AttendanceRow {
@@ -127,7 +127,7 @@ export function parseAttendanceCsv(text: string, ctx: AttendanceContext) {
 
 export function attendanceTemplateCsv(lines: { siteCode: string; month: string; year: number; employeeCode: string }[]): string {
   const out = [ATTENDANCE_HEADERS.join(",")];
-  for (const l of lines) out.push([l.siteCode, l.month, l.year, l.employeeCode, "", "", "", "", "", "", "", "", "", "", ""].join(","));
+  for (const l of lines) out.push([l.siteCode, l.month, l.year, l.employeeCode, ...Array(ATTENDANCE_HEADERS.length - 4).fill("")].join(","));
   return out.join("\n") + "\n";
 }
 

@@ -110,7 +110,7 @@ export async function loadLetterhead(db: DB, tenantId: number, frozen?: Partial<
 export function letterheadFrom(c: Partial<Company>, logo: Letterhead["logo"] = null): Letterhead {
   const ids: [string, string][] = ([
     ["PAN", c.panNo], ["GSTIN", c.gstin], ["EPF code", c.pfCode], ["ESIC code", c.esiCode], ["CLRA licence", c.contractorLicenceNo],
-    ["PT reg.", c.ptRegistration], ["LWF reg.", c.lwfRegistration], ["TAN", c.tanNo],
+    ["PT reg.", c.ptRegistration], ["LWF reg.", c.lwfRegistration],
   ] as [string, string | null | undefined][]).filter((x): x is [string, string] => !!x[1]);
   return {
     name: c.companyName ?? "", address: c.companyAddress ?? "", ids, signatory: c.authorisedSignatory ?? "",

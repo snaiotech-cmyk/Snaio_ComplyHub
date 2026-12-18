@@ -76,7 +76,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: S
             return (
               <tr key={r.placementId}><td className="nowrap"><b>{r.code}</b> {r.name}</td>
                 {r.codes.map((c, i) => <td key={i} className={`code ${c === "~" ? "future" : c || "empty"}`}>{c === "-" || c === "~" ? "" : c}</td>)}
-                <td className="num">{t.worked}</td><td className="num">{t.cl + t.sl + t.el}</td><td className="num">{t.lop}</td><td className="num">{r.otHours}</td></tr>
+                <td className="num">{t.worked}</td><td className="num">{t.cl + t.sl + t.el + t.ml}</td><td className="num">{t.lop}</td><td className="num">{r.otHours}</td></tr>
             );
           })}</tbody>
         </table></div>
