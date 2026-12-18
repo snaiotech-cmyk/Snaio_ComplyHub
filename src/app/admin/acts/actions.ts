@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { audit, requireSuperAdmin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { actDocuments, acts } from "@/lib/db/schema";
-import { assignAct, ensureLibrary, offerAct, publishActs, removeAct, saveAct, saveActDoc } from "@/lib/services/statutory";
+import { assignAct, ensureLibrary, offerAct, publishAndNotify, removeAct, saveAct, saveActDoc } from "@/lib/services/statutory";
 import { readActForm, readDocForm } from "@/lib/statutory-forms";
 
 const enc = encodeURIComponent;
@@ -18,7 +18,7 @@ export async function saveCentralActAction(id: number | null, fd: FormData) {
   try {
     const saved = await saveAct(db, await ensureLibrary(db), id, readActForm(fd));
     await audit(u, id ? "central-act-edit" : "central-act-new", "acts", saved);
-    to = `/admin/acts/${saved}?ok=${enc(id ? "Act saved. Press Publish changes on the master page to update every company that has it." : "Act added. Add its documents, then offer it to companies.")}`;
+    to = `/admin/acts/${saved}?ok=${enc(id ? "Act saved. Press Publish to send the change to every company." : "Act added. Now add its documents, then press Publish to send it to every company.")}`;
   } catch (e) {
     to = `${id ? `/admin/acts/${id}` : "/admin/acts/new"}?err=${enc(msg(e))}`;
   }
@@ -32,7 +32,7 @@ export async function removeCentralActAction(id: number) {
   try {
     const r = await removeAct(db, await ensureLibrary(db), id);
     await audit(u, "central-act-remove", "acts", id);
-    to = `/admin/acts?ok=${enc(r === "deleted" ? "Act deleted." : "Act taken off the library. Companies that added it keep their copy.")}`;
+    to = `/admin/acts?ok=${enc(r === "deleted" ? "Act deleted." : "Act taken off the library. It is switched off for every company when you press Publish.")}`;
   } catch (e) {
     to = `/admin/acts/${id}?err=${enc(msg(e))}`;
   }
@@ -46,7 +46,7 @@ export async function saveCentralDocAction(actId: number, id: number | null, fd:
   try {
     const saved = await saveActDoc(db, await ensureLibrary(db), actId, id, readDocForm(fd));
     await audit(u, id ? "central-doc-edit" : "central-doc-new", "act_documents", saved);
-    to = `/admin/acts/${actId}?ok=${enc("Document saved. Publish changes to update companies that have this act.")}`;
+    to = `/admin/acts/${actId}?ok=${enc("Document saved. Press Publish to send it to every company.")}`;
   } catch (e) {
     to = `${id ? `/admin/acts/${actId}/documents/${id}` : `/admin/acts/${actId}`}?err=${enc(msg(e))}`;
   }
@@ -83,17 +83,35 @@ export async function assignActAction(id: number, fd: FormData) {
   redirect(to);
 }
 
-export async function publishActsAction() {
+type Published = Awaited<ReturnType<typeof publishAndNotify>>;
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+/** What a publish did, in words. */
+function publishedText(r: Published) {
+  const parts = [r.newActs ? `${plural(r.newActs, "new act")} added` : "", r.acts ? `${plural(r.acts, "act")} updated` : "", r.docsAdded ? `${plural(r.docsAdded, "document")} added` : "", r.docsUpdated ? `${plural(r.docsUpdated, "document")} updated` : "",
+    r.actsOn + r.docsOn ? `${r.actsOn + r.docsOn} switched on` : "", r.actsOff + r.docsRetired ? `${r.actsOff + r.docsRetired} switched off` : ""].filter(Boolean);
+  if (!parts.length) return "every company is already up to date.";
+  return `${plural(r.companies, "company").replace("companys", "companies")} changed: ${parts.join(", ")}. ${r.told ? `${r.told} notified in the app (and by email if email is set up).` : "No notification sent."}${r.skipped ? " What a company edited itself was left as it is." : ""}`;
+}
+
+/** Sends the whole master to every company; "notify" tells their Super Admins what changed. */
+export async function publishActsAction(fd: FormData) {
   const u = await requireSuperAdmin();
-  const r = await publishActs(getDb());
-  await audit(u, "central-acts-publish", "acts", undefined, JSON.stringify(r));
-  redirect(`/admin/acts?ok=${enc(`Published: ${r.acts} acts updated, ${r.docsAdded} documents added, ${r.docsUpdated} updated, ${r.docsRetired} documents and ${r.actsOff} acts switched off; ${r.skipped} left alone because the company changed them.`)}`);
+  const to = backTo(fd, "/admin/acts");
+  let dest: string;
+  try {
+    const r = await publishAndNotify(getDb(), fd.get("notify") === "on");
+    await audit(u, "central-acts-publish", "acts", undefined, JSON.stringify(r));
+    dest = withMsg(to, "ok", `Published: ${publishedText(r)}`);
+  } catch (e) {
+    dest = withMsg(to, "err", msg(e));
+  }
+  redirect(dest);
 }
 
 const backTo = (fd: FormData, fallback: string) => { const b = String(fd.get("back") ?? ""); return b.startsWith("/admin/acts") ? b : fallback; };
 const withMsg = (to: string, k: "ok" | "err", m: string) => `${to}${to.includes("?") ? "&" : "?"}${k}=${enc(m)}`;
 
-/** Switches a master act on or off, and publishes it at once: every company's copy follows (switched off, or back in the master). */
+/** Switches a master act on or off, and publishes it at once: every company's copy follows and they are told. */
 export async function setCentralActOnAction(id: number, fd: FormData) {
   const u = await requireSuperAdmin();
   const db = getDb();
@@ -103,9 +121,9 @@ export async function setCentralActOnAction(id: number, fd: FormData) {
   try {
     const platformId = await ensureLibrary(db);
     await db.update(acts).set({ active: on, updatedAt: new Date() }).where(and(eq(acts.tenantId, platformId), eq(acts.id, id)));
-    const r = await publishActs(db);
+    const r = await publishAndNotify(db);
     await audit(u, on ? "central-act-on" : "central-act-off", "acts", id);
-    dest = withMsg(to, "ok", on ? "Act switched on in the master. Companies with sites in its state get it on their next visit." : `Act switched off for every company (${r.actsOff} copies).`);
+    dest = withMsg(to, "ok", `Act switched ${on ? "on" : "off"}: ${publishedText(r)}`);
   } catch (e) {
     dest = withMsg(to, "err", msg(e));
   }
@@ -122,9 +140,9 @@ export async function setCentralDocOnAction(id: number, fd: FormData) {
   try {
     const platformId = await ensureLibrary(db);
     await db.update(actDocuments).set({ active: on }).where(and(eq(actDocuments.tenantId, platformId), eq(actDocuments.id, id)));
-    const r = await publishActs(db);
+    const r = await publishAndNotify(db);
     await audit(u, on ? "central-doc-on" : "central-doc-off", "act_documents", id);
-    dest = withMsg(to, "ok", on ? `Document switched on; added for ${r.docsAdded} companies.` : `Document switched off for every company (${r.docsRetired} copies).`);
+    dest = withMsg(to, "ok", `Document switched ${on ? "on" : "off"}: ${publishedText(r)}`);
   } catch (e) {
     dest = withMsg(to, "err", msg(e));
   }

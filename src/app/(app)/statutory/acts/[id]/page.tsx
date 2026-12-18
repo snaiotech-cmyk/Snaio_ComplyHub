@@ -4,6 +4,7 @@ import { ActForm, DocForm, DocsTable } from "@/components/statutory";
 import { Badge, Flash, one, PageHead, type SP } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import { formState } from "@/lib/statutory-library";
 import { formResolver } from "@/lib/registers/load";
 import { canManageActs } from "@/lib/roles";
 import { getAct } from "@/lib/services/statutory";
@@ -22,7 +23,7 @@ export default async function ActPage({ params, searchParams }: { params: Promis
   const { act, docs } = r;
   const manage = canManageActs(u.role);
   const forms = await formResolver(db, u.tenantId);
-  const state = act.stateName === "Central" ? undefined : act.stateName;
+  const state = formState(act.stateName);
   const shown = manage ? docs : docs.filter((d) => d.active);
   return (
     <>

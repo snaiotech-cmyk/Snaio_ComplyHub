@@ -909,6 +909,8 @@ export const acts = pgTable("acts", {
   verified: boolean("verified").notNull().default(false),
   active: boolean("active").notNull().default(true),
   sortOrder: integer("sort_order").notNull().default(0),
+  /** a company's copy switched off by the Developer Admin (not by the company): it comes back when they switch it on */
+  centralOff: boolean("central_off").notNull().default(false),
   ...centralCols(),
   createdAt: created(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -933,6 +935,8 @@ export const actDocuments = pgTable("act_documents", {
   verified: boolean("verified").notNull().default(false),
   active: boolean("active").notNull().default(true),
   sortOrder: integer("sort_order").notNull().default(0),
+  /** a company's copy switched off by the Developer Admin (not by the company): it comes back when they switch it on */
+  centralOff: boolean("central_off").notNull().default(false),
   ...centralCols(),
   createdAt: created(),
 }, (t) => [uniqueIndex("act_documents_code_uq").on(t.tenantId, t.code), index("act_documents_act_idx").on(t.actId)]);

@@ -5,10 +5,10 @@
  * (Labour Codes switched off); its Super Admin or Division Manager switches acts and documents on or off.
  * Changes to a central act reach the company copies the company has not changed ("Publish changes").
  */
-import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import type { DB } from "../db";
 import { actChoices, actDocuments, acts, generatedDocs, periods, sites, tenants } from "../db/schema";
-import { isLabourCode, LIBRARY, libraryStateFor } from "../statutory-library";
+import { actCovers, ALL_INDIA, isLabourCode, LIBRARY, libraryStateFor } from "../statutory-library";
 import { DOC_KEYS, getDocDef } from "../docs";
 import { monthLabel } from "../format";
 import {
@@ -72,13 +72,13 @@ async function copyAct(db: DB, central: Act, tenantId: number, by?: number) {
     const [row] = await db.insert(acts).values({ ...pick(central, ACT_FIELDS), code: clash ? `${central.code}-central` : central.code, tenantId, centralId: central.id, overridden: false } as typeof acts.$inferInsert).returning({ id: acts.id });
     id = row.id;
   } else if (!exists.active) {
-    await db.update(acts).set({ active: true }).where(eq(acts.id, exists.id));
+    await db.update(acts).set({ active: true, centralOff: false }).where(eq(acts.id, exists.id));
   }
   const mine = await db.select({ centralId: actDocuments.centralId, code: actDocuments.code }).from(actDocuments).where(eq(actDocuments.tenantId, tenantId));
   const linked = new Set(mine.map((d) => d.centralId));
   const codes = new Set(mine.map((d) => d.code));
   const add = docs.filter((d) => !linked.has(d.id)).map((d) => ({
-    ...pick(d, DOC_FIELDS), code: codes.has(d.code) ? `${d.code}-central` : d.code, tenantId, actId: id!, centralId: d.id, overridden: false,
+    ...pick(d, DOC_FIELDS), code: codes.has(d.code) ? `${d.code}-central` : d.code, tenantId, actId: id!, centralId: d.id, overridden: false, centralOff: !d.active,
   }) as typeof actDocuments.$inferInsert);
   if (add.length) await db.insert(actDocuments).values(add);
   await db.insert(actChoices).values({ tenantId, centralActId: central.id, choice: "added", byUser: by ?? null })
@@ -94,37 +94,52 @@ export async function companyStates(db: DB, tenantId: number) {
 }
 
 /**
- * Every visit: each state the company has sites in gets its standard acts from the master, switched on (sites in
- * other states get the central set). An act the company switched off, or one of the Labour Codes, is not added.
+ * The library states a company follows: the states of its sites, the states it picked itself (it uses at least half of
+ * that state's standard acts: how Basic, which keeps no sites, chooses), and the all-India acts.
+ */
+async function followedStates(db: DB, platformId: number, tenantId: number) {
+  const { siteStates } = await companyStates(db, tenantId);
+  const central = (await db.select({ id: acts.id, state: acts.stateName, level: acts.level }).from(acts).where(and(eq(acts.tenantId, platformId), eq(acts.active, true)))).filter((a) => !isLabourCode(a.level));
+  const using = new Set((await db.select({ c: acts.centralId }).from(acts).where(and(eq(acts.tenantId, tenantId), eq(acts.active, true)))).map((r) => r.c));
+  const picked = [...new Set(central.map((a) => a.state))].filter((s) => {
+    const all = central.filter((a) => a.state === s);
+    return all.filter((a) => using.has(a.id)).length * 2 >= all.length;
+  });
+  return [...new Set([...siteStates, ...siteStates.map(libraryStateFor), ...picked, ALL_INDIA])];
+}
+
+/**
+ * On every visit, and for every company when the Developer Admin publishes: the standard acts of the states it follows
+ * are added, switched on. An act the company switched off, one of the Labour Codes, or a new act that has no
+ * documents yet is not added. Returns the acts added.
  */
 export async function ensureCompanyActs(db: DB, tenantId: number) {
   const platformId = await ensureLibrary(db);
-  const { siteStates } = await companyStates(db, tenantId);
-  const want = [...new Set(siteStates.map(libraryStateFor))];
-  if (!want.length) return;
-  await addStandardActs(db, platformId, tenantId, want);
+  return addStandardActs(db, platformId, tenantId, await followedStates(db, platformId, tenantId));
 }
 
 /** Copies the standard (not Labour Code) acts of these library states that the company has not decided on yet. */
 async function addStandardActs(db: DB, platformId: number, tenantId: number, states: string[], by?: number) {
   const central = await db.select().from(acts).where(and(eq(acts.tenantId, platformId), eq(acts.active, true), inArray(acts.stateName, states))).orderBy(asc(acts.sortOrder), asc(acts.id));
-  const todo = central.filter((a) => !isLabourCode(a.level));
-  if (!todo.length) return 0;
+  const withDocs = new Set(central.length ? (await db.selectDistinct({ a: actDocuments.actId }).from(actDocuments).where(and(inArray(actDocuments.actId, central.map((a) => a.id)), eq(actDocuments.active, true)))).map((r) => r.a) : []);
+  const todo = central.filter((a) => !isLabourCode(a.level) && withDocs.has(a.id));
+  const added: Act[] = [];
+  if (!todo.length) return added;
   const decided = new Set((await db.select({ c: actChoices.centralActId }).from(actChoices).where(and(eq(actChoices.tenantId, tenantId), inArray(actChoices.centralActId, todo.map((a) => a.id))))).map((r) => r.c));
-  let n = 0;
-  for (const a of todo) if (!decided.has(a.id)) { await copyAct(db, a, tenantId, by); n++; }
-  return n;
+  for (const a of todo) if (!decided.has(a.id)) { await copyAct(db, a, tenantId, by); added.push(a); }
+  return added;
 }
 
 /** Setup: switch on every standard act of a state (for a company without sites there, e.g. on the Basic plan). */
 export async function addStateActs(db: DB, tenantId: number, state: string, by: number) {
   const platformId = await ensureLibrary(db);
-  const lib = libraryStateFor(state);
-  const n = await addStandardActs(db, platformId, tenantId, [lib], by);
+  // a state outside the full sets has the central acts, plus any act the master keeps for that state itself
+  const lib = [...new Set([libraryStateFor(state), state])];
+  const n = (await addStandardActs(db, platformId, tenantId, lib, by)).length;
   // acts switched off before come back on too
-  const central = await db.select({ id: acts.id, level: acts.level }).from(acts).where(and(eq(acts.tenantId, platformId), eq(acts.stateName, lib), eq(acts.active, true)));
+  const central = await db.select({ id: acts.id, level: acts.level }).from(acts).where(and(eq(acts.tenantId, platformId), inArray(acts.stateName, lib), eq(acts.active, true)));
   const ids = central.filter((a) => !isLabourCode(a.level)).map((a) => a.id);
-  if (ids.length) await db.update(acts).set({ active: true, updatedAt: new Date() }).where(and(eq(acts.tenantId, tenantId), inArray(acts.centralId, ids), eq(acts.active, false)));
+  if (ids.length) await db.update(acts).set({ active: true, centralOff: false, updatedAt: new Date() }).where(and(eq(acts.tenantId, tenantId), inArray(acts.centralId, ids), eq(acts.active, false)));
   return n;
 }
 
@@ -133,8 +148,9 @@ export async function setActOn(db: DB, tenantId: number, centralActId: number, o
   const platformId = await ensureLibrary(db);
   const [central] = await db.select().from(acts).where(and(eq(acts.tenantId, platformId), eq(acts.id, centralActId)));
   if (!central) throw new UserError("Act not found.");
+  if (on && !central.active) throw new UserError("ComplyHub has switched this act off for every company.");
   if (on) return copyAct(db, central, tenantId, by);
-  await db.update(acts).set({ active: false, updatedAt: new Date() }).where(and(eq(acts.tenantId, tenantId), eq(acts.centralId, centralActId)));
+  await db.update(acts).set({ active: false, centralOff: false, updatedAt: new Date() }).where(and(eq(acts.tenantId, tenantId), eq(acts.centralId, centralActId)));
   await db.insert(actChoices).values({ tenantId, centralActId, choice: "declined", byUser: by })
     .onConflictDoUpdate({ target: [actChoices.tenantId, actChoices.centralActId], set: { choice: "declined", byUser: by, at: new Date() } });
   return null;
@@ -142,8 +158,9 @@ export async function setActOn(db: DB, tenantId: number, centralActId: number, o
 
 /** Setup: switch one of the company's documents on or off. */
 export async function setDocOn(db: DB, tenantId: number, docId: number, on: boolean) {
-  const [d] = await db.select({ id: actDocuments.id }).from(actDocuments).where(and(eq(actDocuments.tenantId, tenantId), eq(actDocuments.id, docId)));
+  const [d] = await db.select({ id: actDocuments.id, centralOff: actDocuments.centralOff }).from(actDocuments).where(and(eq(actDocuments.tenantId, tenantId), eq(actDocuments.id, docId)));
   if (!d) throw new UserError("Document not found.");
+  if (on && d.centralOff) throw new UserError("ComplyHub has switched this document off for every company.");
   await db.update(actDocuments).set({ active: on }).where(eq(actDocuments.id, docId));
 }
 
@@ -151,7 +168,7 @@ export async function setDocOn(db: DB, tenantId: number, docId: number, on: bool
 export async function setupView(db: DB, tenantId: number) {
   const platformId = await ensureLibrary(db);
   const { siteStates, all } = await companyStates(db, tenantId);
-  const libStates = [...new Set(all.map(libraryStateFor))];
+  const libStates = [...new Set([ALL_INDIA, ...all.map(libraryStateFor), ...all])];
   const central = await db.select().from(acts).where(and(eq(acts.tenantId, platformId), eq(acts.active, true))).orderBy(asc(acts.sortOrder), asc(acts.id));
   const mine = await db.select().from(acts).where(eq(acts.tenantId, tenantId));
   const myDocs = mine.length ? await db.select().from(actDocuments).where(and(eq(actDocuments.tenantId, tenantId), inArray(actDocuments.actId, mine.map((a) => a.id)))).orderBy(asc(actDocuments.sortOrder), asc(actDocuments.id)) : [];
@@ -161,7 +178,7 @@ export async function setupView(db: DB, tenantId: number) {
     return { central: c, copy, on: !!copy?.active, docs: copy ? myDocs.filter((d) => d.actId === copy.id) : [], docCount: cdocCount.find((x) => x.actId === c.id)?.n ?? 0 };
   };
   const states = libStates.filter((s) => central.some((c) => c.stateName === s && !isLabourCode(c.level))).map((s) => ({
-    state: s, sitesHere: s === "Central" ? siteStates.filter((x) => libraryStateFor(x) === "Central") : siteStates.filter((x) => x === s),
+    state: s, sitesHere: s === ALL_INDIA ? siteStates : s === "Central" ? siteStates.filter((x) => libraryStateFor(x) === "Central") : siteStates.filter((x) => x === s),
     acts: central.filter((c) => c.stateName === s && !isLabourCode(c.level)).map(row),
   }));
   const codes = central.filter((c) => isLabourCode(c.level)).map(row);
@@ -276,7 +293,7 @@ export async function removeAct(db: DB, tenantId: number, id: number) {
   if (!a) throw new UserError("Act not found.");
   const used = await db.select({ n: sql<number>`count(*)::int` }).from(acts).where(eq(acts.centralId, a.id));
   if (a.centralId || used[0].n > 0) {
-    await db.update(acts).set({ active: false, updatedAt: new Date() }).where(eq(acts.id, id));
+    await db.update(acts).set({ active: false, centralOff: false, updatedAt: new Date() }).where(eq(acts.id, id));
     return "off" as const;
   }
   await db.delete(acts).where(eq(acts.id, id));
@@ -286,7 +303,7 @@ export async function removeAct(db: DB, tenantId: number, id: number) {
 // ------------------------------------------------------------------ central acts reaching companies
 
 const companies = (db: DB, ids?: number[]) => db.select({ id: tenants.id, name: tenants.name }).from(tenants)
-  .where(and(ne(tenants.status, PLATFORM_STATUS), ids ? inArray(tenants.id, ids.length ? ids : [-1]) : undefined));
+  .where(and(ne(tenants.status, PLATFORM_STATUS), isNull(tenants.archivedAt), ids ? inArray(tenants.id, ids.length ? ids : [-1]) : undefined));
 
 /** Central acts a company has not decided on (offered) and the ones it said "not now" to. */
 export async function centralOffers(db: DB, tenantId: number) {
@@ -342,54 +359,106 @@ export async function assignAct(db: DB, centralActId: number, tenantIds: number[
   return list.length;
 }
 
+/** What one publish changed for one company (titles, for its notification). */
+export interface CompanyChanges { newActs: string[]; actsOn: string[]; actsOff: string[]; docsNew: string[]; docsOn: string[]; docsOff: string[]; updated: string[] }
+const noChanges = (): CompanyChanges => ({ newActs: [], actsOn: [], actsOff: [], docsNew: [], docsOn: [], docsOff: [], updated: [] });
+
 /**
- * Developer Admin: pushes changes of central acts and documents to company copies the company has not changed,
- * adds new documents of acts the company has, and switches off copies of documents removed centrally.
+ * Developer Admin: makes every company follow the master.
+ *  - a new act goes to every company that follows its state (all-India acts to everyone), on every plan;
+ *  - changed acts and documents update the copies a company has not edited, new documents are added;
+ *  - what the master switched off is switched off everywhere, and comes back when it is switched on again.
+ * What a company switched off or edited itself stays as it is. `changes` says what each company got.
  */
 export async function publishActs(db: DB) {
   const platformId = await ensureLibrary(db);
-  const central = await db.select().from(acts).where(eq(acts.tenantId, platformId));
-  const cdocs = central.length ? await db.select().from(actDocuments).where(eq(actDocuments.tenantId, platformId)) : [];
-  const out = { acts: 0, docsUpdated: 0, docsAdded: 0, docsRetired: 0, actsOff: 0, skipped: 0 };
-  const copies = await db.select().from(acts).where(and(ne(acts.tenantId, platformId), sql`${acts.centralId} is not null`));
-  // "active" is not copied as a field: a company's own switch-off stays; a switch-off by ComplyHub reaches everyone
-  const actKeys = ACT_FIELDS.filter((k) => k !== "code" && k !== "active" && k !== "sortOrder");
-  const docKeys = DOC_FIELDS.filter((k) => k !== "code" && k !== "active");
-  for (const copy of copies) {
-    const c = central.find((x) => x.id === copy.centralId);
-    if (!c) continue;
-    if (!c.active) {
-      if (copy.active) { await db.update(acts).set({ active: false, updatedAt: new Date() }).where(eq(acts.id, copy.id)); out.actsOff++; }
-      continue;
-    }
-    if (copy.overridden) out.skipped++;
-    else if (!same(copy, c, actKeys)) {
-      await db.update(acts).set({ ...pick(c, actKeys), updatedAt: new Date() } as never).where(eq(acts.id, copy.id));
-      out.acts++;
-    }
-    const mine = await db.select().from(actDocuments).where(eq(actDocuments.actId, copy.id));
-    const codes = new Set((await db.select({ code: actDocuments.code }).from(actDocuments).where(eq(actDocuments.tenantId, copy.tenantId))).map((r) => r.code));
-    for (const d of cdocs.filter((x) => x.actId === c.id)) {
-      const m = mine.find((x) => x.centralId === d.id);
-      if (!m) {
-        if (!d.active) continue;
-        await db.insert(actDocuments).values({ ...pick(d, DOC_FIELDS), code: codes.has(d.code) ? `${d.code}-central` : d.code, tenantId: copy.tenantId, actId: copy.id, centralId: d.id, overridden: false } as typeof actDocuments.$inferInsert);
-        out.docsAdded++;
+  return db.transaction(async (tx) => {
+    const t = tx as unknown as DB;
+    // one publish at a time
+    await t.execute(sql`select pg_advisory_xact_lock(424244)`);
+    const central = await t.select().from(acts).where(eq(acts.tenantId, platformId));
+    const cdocs = await t.select().from(actDocuments).where(eq(actDocuments.tenantId, platformId));
+    const out = { newActs: 0, acts: 0, docsUpdated: 0, docsAdded: 0, docsOn: 0, docsRetired: 0, actsOn: 0, actsOff: 0, skipped: 0 };
+    const changes = new Map<number, CompanyChanges>();
+    const ch = (id: number) => { if (!changes.has(id)) changes.set(id, noChanges()); return changes.get(id)!; };
+    const copies = await t.select().from(acts).where(and(ne(acts.tenantId, platformId), sql`${acts.centralId} is not null`));
+    // "active" is not copied as a field: a company's own switch-off stays; a switch-off by the master reaches everyone
+    const actKeys = ACT_FIELDS.filter((k) => k !== "code" && k !== "active" && k !== "sortOrder");
+    const docKeys = DOC_FIELDS.filter((k) => k !== "code" && k !== "active");
+    for (const copy of copies) {
+      const c = central.find((x) => x.id === copy.centralId);
+      if (!c) continue;
+      const label = c.shortName || c.name;
+      if (!c.active) {
+        if (copy.active) { await t.update(acts).set({ active: false, centralOff: true, updatedAt: new Date() }).where(eq(acts.id, copy.id)); out.actsOff++; ch(copy.tenantId).actsOff.push(label); }
         continue;
       }
-      if (!d.active && m.active) { await db.update(actDocuments).set({ active: false }).where(eq(actDocuments.id, m.id)); out.docsRetired++; continue; }
-      if (m.overridden) out.skipped++;
-      else if (!same(m, d, docKeys)) {
-        await db.update(actDocuments).set(pick(d, docKeys) as never).where(eq(actDocuments.id, m.id));
-        out.docsUpdated++;
+      const on = copy.active || copy.centralOff;
+      if (copy.centralOff) { await t.update(acts).set({ active: true, centralOff: false, updatedAt: new Date() }).where(eq(acts.id, copy.id)); out.actsOn++; ch(copy.tenantId).actsOn.push(label); }
+      if (copy.overridden) out.skipped++;
+      else if (!same(copy, c, actKeys)) {
+        await t.update(acts).set({ ...pick(c, actKeys), updatedAt: new Date() } as never).where(eq(acts.id, copy.id));
+        out.acts++;
+        if (on) ch(copy.tenantId).updated.push(label);
+      }
+      const mine = await t.select().from(actDocuments).where(eq(actDocuments.actId, copy.id));
+      const codes = new Set((await t.select({ code: actDocuments.code }).from(actDocuments).where(eq(actDocuments.tenantId, copy.tenantId))).map((r) => r.code));
+      for (const d of cdocs.filter((x) => x.actId === c.id)) {
+        const m = mine.find((x) => x.centralId === d.id);
+        const title = `${d.title} (${label})`;
+        if (!m) {
+          if (!d.active) continue;
+          await t.insert(actDocuments).values({ ...pick(d, DOC_FIELDS), code: codes.has(d.code) ? `${d.code}-central` : d.code, tenantId: copy.tenantId, actId: copy.id, centralId: d.id, overridden: false } as typeof actDocuments.$inferInsert);
+          out.docsAdded++;
+          if (on) ch(copy.tenantId).docsNew.push(title);
+          continue;
+        }
+        if (!d.active) {
+          if (m.active) { await t.update(actDocuments).set({ active: false, centralOff: true }).where(eq(actDocuments.id, m.id)); out.docsRetired++; if (on) ch(copy.tenantId).docsOff.push(title); }
+          continue;
+        }
+        if (m.centralOff) { await t.update(actDocuments).set({ active: true, centralOff: false }).where(eq(actDocuments.id, m.id)); out.docsOn++; if (on) ch(copy.tenantId).docsOn.push(title); }
+        if (m.overridden) out.skipped++;
+        else if (!same(m, d, docKeys)) {
+          await t.update(actDocuments).set(pick(d, docKeys) as never).where(eq(actDocuments.id, m.id));
+          out.docsUpdated++;
+          if (on && (m.active || m.centralOff)) ch(copy.tenantId).updated.push(title);
+        }
       }
     }
-    for (const m of mine.filter((x) => x.centralId && x.active && !cdocs.some((d) => d.id === x.centralId))) {
-      await db.update(actDocuments).set({ active: false }).where(eq(actDocuments.id, m.id));
-      out.docsRetired++;
+    // acts the companies do not have yet
+    for (const c of await companies(t)) {
+      const added = await ensureCompanyActs(t, c.id);
+      out.newActs += added.length;
+      for (const a of added) ch(c.id).newActs.push(a.shortName || a.name);
+    }
+    return { ...out, changes };
+  });
+}
+
+/** The notification for one company, or null when nothing it uses changed. */
+export function changesNote(c: CompanyChanges): { title: string; body: string } | null {
+  const parts: [string, string[]][] = [["New acts", c.newActs], ["New documents", c.docsNew], ["Switched on", [...c.actsOn, ...c.docsOn]], ["Switched off", [...c.actsOff, ...c.docsOff]], ["Updated", c.updated]];
+  const lines = parts.filter(([, l]) => l.length).map(([k, l]) => { const u = [...new Set(l)]; return `${k}: ${u.slice(0, 12).join(", ")}${u.length > 12 ? ` and ${u.length - 12} more` : ""}`; });
+  if (!lines.length) return null;
+  const only = c.newActs.length === 1 && lines.length === 1;
+  return { title: only ? `New act added: ${c.newActs[0]}` : "Your acts and documents were updated", body: `${lines.join("\n")}\nOpen Statutory to see them. What your company changed or switched off itself stays as it is.` };
+}
+
+/** Publishes, then tells the Super Admins of the companies it changed something for (in the app and by email). */
+export async function publishAndNotify(db: DB, notify = true) {
+  const { changes, ...counts } = await publishActs(db);
+  let told = 0;
+  if (notify) {
+    const live = new Set((await companies(db)).map((c) => c.id));
+    const todo = [...changes].flatMap(([id, c]) => { const n = live.has(id) ? changesNote(c) : null; return n ? [{ id, n }] : []; });
+    // a few at a time, so a slow mail server does not hold the screen for long
+    for (let k = 0; k < todo.length; k += 10) {
+      const r = await Promise.all(todo.slice(k, k + 10).map(({ id, n }) => notifyCompany(db, id, { kind: "act", ...n, link: "/statutory?step=setup" })));
+      told += r.filter(Boolean).length;
     }
   }
-  return out;
+  return { ...counts, companies: changes.size, told };
 }
 
 /** Developer Admin: how many companies have each central act, and how many were offered it. */
@@ -491,7 +560,7 @@ export async function monthTracker(db: DB, tenantId: number, year: number, month
   const gen = await listGenerated(db, tenantId, { scopeSites, month: ym, limit: 2000 });
   const rows: TrackRow[] = [];
   for (const { act, docs } of list) {
-    const mine = ps.filter((p) => (act.stateName === "Central" ? libraryStateFor(p.state) === "Central" || isLabourCode(act.level) : p.state === act.stateName));
+    const mine = ps.filter((p) => actCovers(act, p.state));
     for (const d of docs) {
       if (d.kind === "reference") continue;
       const key = docKeyOf(d);

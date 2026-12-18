@@ -12,7 +12,7 @@ import { canManageActs } from "@/lib/roles";
 import { latestPeriods } from "@/lib/services/monthly";
 import { getActDoc, listGenerated } from "@/lib/services/statutory";
 import { FILE_KEYS } from "@/lib/statutory";
-import { isLabourCode, libraryStateFor } from "@/lib/statutory-library";
+import { actCovers, ALL_INDIA, formState, isLabourCode } from "@/lib/statutory-library";
 import { saveDocAction } from "../../actions";
 import { HistoryTable } from "../../history/table";
 
@@ -39,14 +39,14 @@ export default async function DocPage({ params, searchParams }: { params: Promis
   const key = d.kind === "builtin" ? d.builderKey! : d.kind === "template" ? d.code : d.kind === "file" ? `file-${d.fileKey}` : d.code;
   const forms = await formResolver(db, u.tenantId);
   // Labour Code documents print the Code's own form number
-  const formNo = def && !isLabourCode(a.level) ? forms(def.key, a.stateName === "Central" ? undefined : a.stateName).formNo : d.formNo;
+  const formNo = def && !isLabourCode(a.level) ? forms(def.key, formState(a.stateName)).formNo : d.formNo;
   const can = (format: string) => (d.kind === "file" ? hasFeature(u, "statutory-files") : !!scope && featuresForDoc(scope, format).every((f) => hasFeature(u, f)));
 
   const pid = sp.pid ? (Array.isArray(sp.pid) ? sp.pid : [sp.pid]).filter((x) => /^\d+$/.test(x)) : [];
   const periodsQs = pid.join(",");
   // only the sites the act applies to: its state (central acts: sites in other states; Labour Codes: every site)
   const all = scope === "period" ? (await latestPeriods(db, u.tenantId, 200, u.siteIds))
-    .filter((x) => isLabourCode(a.level) || (a.stateName === "Central" ? libraryStateFor(x.state) === "Central" : x.state === a.stateName)).slice(0, 120) : [];
+    .filter((x) => actCovers(a, x.state)).slice(0, 120) : [];
   const years = [...new Set(all.map((x) => x.p.year))];
   if (!years.length) years.push(new Date().getFullYear());
   const history = await listGenerated(db, u.tenantId, { scopeSites: u.siteIds, userId: u.id, docKey: key, limit: 50 });
@@ -83,7 +83,7 @@ export default async function DocPage({ params, searchParams }: { params: Promis
                     </label>
                   ))}
                 </div>
-                {!all.length ? <p className="muted">No months yet for {a.stateName === "Central" ? "sites under the central acts" : `sites in ${a.stateName}`}. Open a month in Monthly run first.</p> : null}
+                {!all.length ? <p className="muted">No months yet for {a.stateName === ALL_INDIA ? "your sites" : a.stateName === "Central" ? "sites under the central acts" : `sites in ${a.stateName}`}. Open a month in Monthly run first.</p> : null}
                 <div className="btnrow"><button className="btn secondary">Use these months</button></div>
               </form>
               {pid.length ? (

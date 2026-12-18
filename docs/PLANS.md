@@ -46,7 +46,13 @@ without changing its plan. Changes apply at the company's next page; no deploy i
 - **Companies**, **Payments** (each company page lists its payments), **Bug reports** (filter, reply, set status; closing tells the company), **Chat** (one conversation per company, with files), **Notices** (to the Super Admins of every company or of the ticked ones, in the app and by email), **Notifications**, **Email outbox** (every mail and whether it was sent), **Activity log**, **My account** (the single Developer Admin login; there is only one).
 - Renewal reminders go to a company's admins 7 days and 1 day before the free month or licence ends, once each. No GST invoices yet.
 
-**Acts library** (`/admin/acts`): the central acts and documents (the statutory master: Tamil Nadu, Karnataka, Kerala, Andhra Pradesh, Telangana and Puducherry in full, the central set for other states, and the four Labour Codes switched off). Add an act and its documents (built-in format, template register, upload file or kept outside), then **Offer** it to every company or chosen ones (their admin chooses Add or Not now) or **Add it for** chosen companies. **Publish changes** updates companies' unchanged copies. The Statutory section is open to every plan; generating a document still needs the plan's document features.
+**Statutory master** (`/admin/acts`): every act and its documents. Tamil Nadu, Karnataka, Kerala, Andhra Pradesh, Telangana and Puducherry in full, the central set for sites in other states, and the four Labour Codes switched off.
+- **Add or edit** an act, and add or edit its documents (built-in format, template register, upload file or kept outside). State: one state, *Other states (central acts)*, or **All India (every company)**.
+- **Publish to every company** sends new acts, new documents and edits to all plans. A new act goes to companies that work in its state (by their sites, or the states a Basic company picked); it needs at least one document. *Notify* tells their Super Admins in the app and by email what changed.
+- The **switch** on an act or a document works at once for every company and tells them. Switching it on again brings it back.
+- What a company edited or switched off itself is kept. A company cannot switch on what you switched off.
+- **Offer** (they choose Add or Not now) and **Add it for** chosen companies are for single requests.
+The Statutory section is open to every plan; generating a document still needs the plan's document features.
 
 **Central masters** (`/admin/masters`, already there before plans)
 - Minimum wages, PT slabs, PF / ESI / LWF / bonus rules, leave policies, TDS, holidays and form numbers are kept once and **published** to every company. A company's own edits are kept.

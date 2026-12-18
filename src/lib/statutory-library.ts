@@ -15,11 +15,20 @@ import { TN_LIBRARY, type DocTemplate, type SeedAct, type SeedDoc } from "./stat
 
 export const FULL_STATES = ["Tamil Nadu", "Karnataka", "Kerala", "Andhra Pradesh", "Telangana", "Puducherry"] as const;
 export const CENTRAL = "Central";
+/** An act for every company, whatever its states (the central set above is only for sites outside the full states). */
+export const ALL_INDIA = "All India";
 /** Acts at this level are loaded switched off until the state notifies its rules under the Codes. */
 export const LABOUR_CODE_LEVEL = "Labour Code";
 export const isLabourCode = (level: string) => level.startsWith(LABOUR_CODE_LEVEL);
 /** The set of acts a site in this state follows. */
-export const libraryStateFor = (state: string) => ((FULL_STATES as readonly string[]).includes(state) ? state : CENTRAL);
+export const libraryStateFor = (state: string) => (state === ALL_INDIA || (FULL_STATES as readonly string[]).includes(state) ? state : CENTRAL);
+/** Whether a site in `siteState` comes under the act. */
+export const actCovers = (act: { stateName: string; level: string }, siteState: string) =>
+  act.stateName === ALL_INDIA || isLabourCode(act.level) || (act.stateName === CENTRAL ? libraryStateFor(siteState) === CENTRAL : siteState === act.stateName);
+/** The state whose form numbers an act's documents print (none for central and all-India acts). */
+export const formState = (stateName: string) => (stateName === CENTRAL || stateName === ALL_INDIA ? undefined : stateName);
+/** How a state group is named on screen. */
+export const stateLabel = (s: string) => (s === CENTRAL ? "Other states (central acts)" : s === ALL_INDIA ? "All India (every company)" : s);
 
 const tpl = (columns: string[], extra: Partial<DocTemplate> = {}): DocTemplate => ({ columns, perSite: true, orientation: "landscape", totals: true, ...extra });
 

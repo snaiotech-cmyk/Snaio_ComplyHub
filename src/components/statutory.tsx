@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { DOC_DEFS } from "@/lib/docs";
 import { STATES } from "@/lib/seeds";
+import { ALL_INDIA, CENTRAL, stateLabel } from "@/lib/statutory-library";
 import { DOC_KINDS, FIELD_GROUPS, FIELDS, FILE_KEYS, FREQUENCIES, KIND_LABELS, type DocTemplate } from "@/lib/statutory";
 import { Badge } from "./ui";
 
@@ -23,7 +24,7 @@ export function ActForm({ act, action, submit, lockCode }: { act?: Partial<Act>;
         <div className="field"><label>Code *</label><input name="code" required defaultValue={a.code} readOnly={lockCode} placeholder="tn-factories" /></div>
         <div className="field"><label>Short name *</label><input name="shortName" required defaultValue={a.shortName} placeholder="Factories" /></div>
         <div className="field" style={{ gridColumn: "1 / -1" }}><label>Full name of the act and rules *</label><input name="name" required defaultValue={a.name} placeholder="Factories Act, 1948 and Tamil Nadu Factories Rules, 1950" /></div>
-        <div className="field"><label>State</label><select name="stateName" defaultValue={a.stateName ?? "Tamil Nadu"}>{["Central", ...STATES].map((s) => <option key={s}>{s}</option>)}</select></div>
+        <div className="field"><label>State</label><select name="stateName" defaultValue={a.stateName ?? "Tamil Nadu"}>{[ALL_INDIA, ...STATES, CENTRAL].map((s) => <option key={s} value={s}>{stateLabel(s)}</option>)}</select></div>
         <div className="field"><label>Level</label><input name="level" defaultValue={a.level} placeholder="Central Act, Tamil Nadu Rules" /></div>
         <div className="field" style={{ gridColumn: "1 / -1" }}><label>What it covers</label><textarea name="covers" defaultValue={a.covers} rows={2} /></div>
         <div className="field" style={{ gridColumn: "1 / -1" }}><label>Who it applies to</label><textarea name="appliesTo" defaultValue={a.appliesTo} rows={2} /></div>

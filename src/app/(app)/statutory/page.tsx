@@ -13,7 +13,7 @@ import { canManageActs } from "@/lib/roles";
 import { listBatches } from "@/lib/services/quick";
 import { ensureCompanyActs, listGenerated, monthTracker, setupView, type TrackRow } from "@/lib/services/statutory";
 import { FILE_KEYS } from "@/lib/statutory";
-import { libraryStateFor } from "@/lib/statutory-library";
+import { ALL_INDIA, formState, stateLabel } from "@/lib/statutory-library";
 import { addStateAction, setActOnAction, setDocOnAction } from "./actions";
 import { HistoryTable } from "./history/table";
 
@@ -114,15 +114,15 @@ function SetupStep({ setup, manage, back }: { setup: Setup; manage: boolean; bac
           Sites in a state outside South India follow the central acts.</p>
         <table className="data"><tbody>{setup.states.map((s) => (
           <tr key={s.state}>
-            <td><b>{s.state === "Central" ? "Other states (central acts)" : s.state}</b></td>
-            <td className="small">{s.sitesHere.length ? `Sites in ${[...new Set(s.sitesHere)].join(", ")}` : "No site here yet"}</td>
+            <td><b>{stateLabel(s.state)}</b></td>
+            <td className="small">{s.state === ALL_INDIA ? "Apply to every company" : s.sitesHere.length ? `Sites in ${[...new Set(s.sitesHere)].join(", ")}` : "No site here yet"}</td>
             <td className="num nowrap">{s.acts.filter((a) => a.on).length} of {s.acts.length} acts on</td>
           </tr>
         ))}</tbody></table>
         {!setup.states.length ? <p className="muted">No states yet. Add your sites under Clients and sites, or pick a state below.</p> : null}
         {manage && setup.available.length ? (
           <form action={addStateAction} className="btnrow" style={{ marginTop: 10 }}>
-            <select name="state" defaultValue="">{[<option key="" value="">Add a state…</option>, ...setup.available.map((s) => <option key={s} value={s}>{s === "Central" ? "Other states (central acts)" : s}</option>)]}</select>
+            <select name="state" defaultValue="">{[<option key="" value="">Add a state…</option>, ...setup.available.map((s) => <option key={s} value={s}>{stateLabel(s)}</option>)]}</select>
             <button className="btn secondary">Switch on its acts</button>
           </form>
         ) : null}
@@ -130,7 +130,7 @@ function SetupStep({ setup, manage, back }: { setup: Setup; manage: boolean; bac
 
       {setup.states.map((s) => (
         <div className="card" key={s.state}>
-          <h3>{s.state === "Central" ? "Central acts (sites in other states)" : s.state}</h3>
+          <h3>{stateLabel(s.state)}</h3>
           <ActRows rows={s.acts} manage={manage} back={back} />
         </div>
       ))}
@@ -194,7 +194,7 @@ function TrackTable({ rows, ym, title, bare }: { rows: TrackRow[]; ym: string; t
       {title ? <h3>{title}</h3> : null}
       {states.map((st) => (
         <div key={st}>
-          <div className="small muted" style={{ marginTop: 8 }}><b>{st === "Central" ? "Central acts" : st}</b></div>
+          <div className="small muted" style={{ marginTop: 8 }}><b>{stateLabel(st)}</b></div>
           <div className="table-wrap"><table className="data">
             <thead><tr><th>Document</th><th>Act</th><th>How often</th><th>Made from</th><th>Status</th><th /></tr></thead>
             <tbody>{rows.filter((r) => r.state === st).map((r) => (
@@ -223,7 +223,8 @@ async function GenerateStep({ rows, ym, stored, quick, u, tenantId }: { rows: Tr
   const forms = await formResolver(db, tenantId);
   const [y, m] = [Number(ym.slice(0, 4)), Number(ym.slice(5))];
   const todo = rows.filter((r) => !r.done);
-  const byState = [...new Set(rows.map((r) => r.state))];
+  // the all-India acts' sites are already in their own state's pack
+  const byState = [...new Set(rows.map((r) => r.state))].filter((s) => s !== ALL_INDIA);
   const can = (scope: string, format: string) => featuresForDoc(scope, format).every((f) => hasFeature(u, f));
   const links = (r: TrackRow) => {
     const q = `periods=${r.periodIds.join(",")}`;
@@ -254,7 +255,7 @@ async function GenerateStep({ rows, ym, stored, quick, u, tenantId }: { rows: Tr
         const pids = [...new Set(rows.filter((r) => r.state === st).flatMap((r) => r.periodIds))];
         return pids.length && can("period", "pdf") ? (
           <div className="card btnrow" key={st} style={{ alignItems: "center" }}>
-            <b>{st === "Central" ? "Central acts" : st}</b><span className="small muted">every register for {monthLabel(y, m)} in one ZIP:</span>
+            <b>{stateLabel(st)}</b><span className="small muted">every register for {monthLabel(y, m)} in one ZIP:</span>
             <a className="btn secondary" href={`/api/docs/pack?periods=${pids.join(",")}&format=pdf`}>PDFs</a>
             {can("period", "xlsx") ? <a className="btn secondary" href={`/api/docs/pack?periods=${pids.join(",")}&format=xlsx`}>Excel</a> : null}
           </div>
@@ -267,7 +268,7 @@ async function GenerateStep({ rows, ym, stored, quick, u, tenantId }: { rows: Tr
             <thead><tr><th>Document</th><th>State</th><th>Sites</th><th /></tr></thead>
             <tbody>{todo.map((r) => (
               <tr key={r.doc.id}>
-                <td>{r.doc.title} <span className="small muted">{r.doc.kind === "builtin" && r.doc.builderKey ? forms(r.doc.builderKey, libraryStateFor(r.state) === "Central" ? undefined : r.state).formNo : r.doc.formNo !== r.doc.title ? r.doc.formNo : ""}</span></td>
+                <td>{r.doc.title} <span className="small muted">{r.doc.kind === "builtin" && r.doc.builderKey ? forms(r.doc.builderKey, formState(r.state)).formNo : r.doc.formNo !== r.doc.title ? r.doc.formNo : ""}</span></td>
                 <td className="small">{r.state}</td>
                 <td className="small">{r.siteCount || "—"}</td>
                 <td className="nowrap small">{stored ? links(r).map(([href, l], i) => <span key={href}>{i ? " · " : ""}<a href={href}>{l}</a></span>) : <Link href="/quick">Quick Generate</Link>}</td>
