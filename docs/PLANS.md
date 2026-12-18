@@ -9,12 +9,12 @@ without changing its plan. Changes apply at the company's next page; no deploy i
 | Plan | Super Admin logins | Site HR logins | Division Managers | Sites | Employees | Features |
 | --- | --- | --- | --- | --- | --- | --- |
 | Basic | 1 | 0 | 0 | no limit | no limit | Upload one sheet, download every document (View, PDF, Excel); statutory setup and archive. Nothing else kept; no approvals, no assistant |
-| Standard | 1 | 0 | 0 | 1 | no limit | One site: the employee master, the month's **payroll figures uploaded** from the company's own payroll (no payroll run in ComplyHub), every register, return and file, statutory flow, assistant. No HR modules, placements, leave, attendance or approvals |
+| Standard | 1 | 0 | 0 | 1 | no limit | One site: the employee master with salaries, and either **payroll run here** (attendance and LOP in, payroll out) or the month's **payroll figures uploaded** from the company's own payroll; every register, return and file, statutory flow, assistant. No Quick Generate, HR modules, placements, leave or approvals |
 | Professional | 1 | 3 | 0 | 3 | no limit | Every HR, payroll and statutory module, run by the Site HRs: bulk imports, attendance uploads by day, week, half-month or month (or daily marking), payroll, approvals, custom reports |
 | Enterprise | 1 | 10 | 3 | 10 | 50 | Professional + divisions with Division Managers, employee portal, mobile check-in / check-out; coming soon: auditor portal, single sign-on, API |
 
 - *Super Admin logins* are the company's Super Admins. Site HR and Division Manager logins have their own limits; employee portal logins count against employees.
-- A company can buy **more than one licence** of a plan: every limit multiplies (2 Standard licences = 2 admin logins, 6 sites).
+- A company can buy **more than one licence** of a plan: every limit multiplies (2 Standard licences = 2 admin logins, 2 sites).
 - **Add-ons** on top of the licences, one at a time: an admin login, a Site HR login, a Division Manager login, a site, or **employees in bands of 10** (10, 20, 30 …). Each plan says which add-ons it sells and their monthly and yearly price (built-in: Standard and Basic none, so they buy another licence or move up; Professional admin logins, Site HR logins and sites; Enterprise all five).
 - **Packages**: ready-made bundles of add-ons at a discount, for example *Growth pack: 5 sites + 50 employees at 10% off* (built-in, Enterprise). The price is the add-ons at the plan's prices less the discount. Name, contents, discount and plans are editable.
 - Every price starts at **0**: set them on *Developer Admin > Plans* and *> Add-on packages*. All prices are before tax; no invoices are made yet.

@@ -1,7 +1,7 @@
 "use server";
 import { and, eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
-import { audit, requireWriter } from "@/lib/auth";
+import { audit, hasFeature, requireOwner } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { sites } from "@/lib/db/schema";
 import { quickDate } from "@/lib/quick";
@@ -14,7 +14,9 @@ export async function saveSalaryAction(employeeId: number, fd: FormData) {
   const back = `/employees/${employeeId}?tab=job`;
   let to: string;
   try {
-    const u = await requireWriter("payroll");
+    const u = await requireOwner("masters");
+    // with HR Management, pay is kept on placements and changed by a salary revision
+    if (!hasFeature(u, "payroll") || hasFeature(u, "hr-modules")) throw new Error("Change the salary on the employee's placement or with a salary revision.");
     const db = getDb();
     const [site] = await db.select({ id: sites.id }).from(sites).where(and(eq(sites.tenantId, u.tenantId), eq(sites.status, "Active"))).limit(1);
     if (!site) throw new Error("Add your site first (Sites › Add a site).");

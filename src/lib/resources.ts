@@ -5,6 +5,7 @@
 import * as s from "./db/schema";
 import { MONTHS, SCHEDULES, SKILLS, STATES, WAGE_BASES, WEEKDAYS, ZONES } from "./seeds";
 import { DOC_KEYS } from "./docs";
+import { PLACEHOLDERS } from "./hr-templates";
 import { SITE_COLOR_NAMES } from "./site-colors";
 
 export type FieldType = "text" | "textarea" | "number" | "money" | "date" | "select" | "checkbox" | "email" | "ref";
@@ -36,6 +37,8 @@ export interface FieldDef {
   /** extra CSV header names accepted on import (v19 Creator export names) */
   aliases?: string[];
   section?: string;
+  /** height of a textarea, in lines */
+  rows?: number;
 }
 
 export interface ResourceDef {
@@ -291,7 +294,7 @@ export const RESOURCES: ResourceDef[] = [
       { name: "name", label: "Template name", type: "text", required: yes, list: yes },
       { name: "kind", label: "Kind", type: "select", options: ["offer", "nda", "appointment", "policy", "other"], required: yes, list: yes },
       { name: "title", label: "Heading printed on the letter", type: "text" },
-      { name: "body", label: "Text (use {{placeholders}})", type: "textarea", required: yes },
+      { name: "body", label: "Text (use {{placeholders}})", type: "textarea", required: yes, rows: 18, help: `You can use: ${PLACEHOLDERS.map((p) => `{{${p.key}}}`).join(", ")}.` },
       { name: "active", label: "In use", type: "checkbox", default: true, list: yes },
     ],
   },

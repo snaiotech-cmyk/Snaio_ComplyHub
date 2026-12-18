@@ -8,8 +8,9 @@
  */
 import { and, desc, eq, inArray } from "drizzle-orm";
 import type { DB } from "../db";
-import { candidates, employees, joinings, sites } from "../db/schema";
+import { candidates, employeeFiles, employees, joinings, sites } from "../db/schema";
 import { PRODUCT } from "../format";
+import { uploadedKeys } from "./employee-files";
 import { createJoining } from "./joining";
 import { sendMail } from "./mail";
 import { UserError } from "./monthly";
@@ -74,16 +75,18 @@ export async function updateRecruitment(db: DB, tenantId: number, id: number, i:
 }
 
 /** Releases the offer letter: marks it released and emails it when the candidate has an email. */
-export async function releaseOffer(db: DB, tenantId: number, id: number, siteIds: number[] | null, company: string, link: string) {
+export async function releaseOffer(db: DB, tenantId: number, id: number, siteIds: number[] | null, company: string) {
   const c = await getCandidate(db, tenantId, id, siteIds);
   if (c.stage !== "Recruitment") throw new UserError("The candidate has moved on from recruitment.");
   if (!c.position) throw new UserError("Enter the position before releasing the offer.");
   if (!offerTotal(c.offer)) throw new UserError("Enter the offered monthly pay before releasing the offer.");
   await db.update(candidates).set({ offerStatus: "Released", offerReleasedAt: new Date(), updatedAt: new Date() }).where(eq(candidates.id, id));
   if (c.email) {
-    const lines = OFFER_PARTS.filter((p) => c.offer[p.key]).map((p) => `  ${p.label}: Rs ${c.offer[p.key].toLocaleString("en-IN")}`).join("\n");
-    await sendMail(db, { tenantId, to: c.email, subject: `Offer of employment: ${c.position} at ${company}`,
-      text: `Dear ${c.name},\n\nWe are pleased to offer you the position of ${c.position} at ${company}.\n\nMonthly pay:\n${lines}\n  Total: Rs ${offerTotal(c.offer).toLocaleString("en-IN")} per month\n\n${c.expectedJoining ? `Expected date of joining: ${c.expectedJoining}\n\n` : ""}Please reply to confirm that you accept. Your offer letter: ${link}\n\n${company}\n(sent with ${PRODUCT})\n` });
+    // the whole letter goes in the mail: a candidate has no login to open a link with
+    const { buildLetter, letterText } = await import("./letters");
+    const letter = await buildLetter(db, tenantId, "offer", { kind: "candidate", id }, siteIds);
+    await sendMail(db, { tenantId, to: c.email, subject: `${letter.title}: ${c.position} at ${company}`,
+      text: `${letterText(letter)}\n\nPlease reply to confirm that you accept.\n\n${company}\n(sent with ${PRODUCT})\n` });
   }
   return !!c.email;
 }
@@ -114,7 +117,8 @@ export async function saveOnboarding(db: DB, tenantId: number, id: number, raw: 
   for (const [k, v] of Object.entries(raw)) if (typeof v === "string" && !k.startsWith("$") && !k.startsWith("chk_") && v.length < 2000) data[k] = v;
   await db.update(candidates).set({
     data, siteId: siteId ?? c.siteId, departmentId: Number(raw.departmentId) || c.departmentId, name: raw.name?.trim() || c.name,
-    checklist: Object.fromEntries(checklist.map((k) => [k, true])),
+    // a document with an uploaded file stays ticked
+    checklist: Object.fromEntries([...checklist, ...(await uploadedKeys(db, tenantId, { kind: "candidate", id }))].map((k) => [k, true])),
     policiesAcceptedAt: accept.policies ? c.policiesAcceptedAt ?? new Date() : null, ndaAcceptedAt: accept.nda ? c.ndaAcceptedAt ?? new Date() : null, updatedAt: new Date(),
   }).where(eq(candidates.id, id));
 }
@@ -127,6 +131,8 @@ export async function convertToEmployee(db: DB, tenantId: number, id: number, si
   const { employee, joining } = await createJoining(db, tenantId, c.data, siteIds);
   await db.update(joinings).set({ checklist: c.checklist ?? {} }).where(eq(joinings.id, joining.id));
   if (c.departmentId) await db.update(employees).set({ departmentId: c.departmentId }).where(eq(employees.id, employee.id as number));
+  // the uploaded documents move to the employee record
+  await db.update(employeeFiles).set({ employeeId: employee.id as number }).where(and(eq(employeeFiles.tenantId, tenantId), eq(employeeFiles.candidateId, id)));
   await db.update(candidates).set({ stage: "Converted", employeeId: employee.id as number, updatedAt: new Date() }).where(eq(candidates.id, id));
   return { employeeId: employee.id as number, joiningId: joining.id };
 }

@@ -1,10 +1,14 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Badge, Flash, one, PageHead, type SP } from "@/components/ui";
+import { EmployeeFiles } from "@/components/employee-files";
+import { LetterLinks } from "@/components/letter-links";
 import { requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { dmy } from "@/lib/format";
 import { checklistLeft, getJoining, JOINING_CHECKLIST, JOINING_FIELDS } from "@/lib/services/joining";
+import { listFiles } from "@/lib/services/employee-files";
+import { listTemplates } from "@/lib/services/letters";
 import { checklistAction, completeAction } from "../actions";
 
 export const metadata = { title: "Joining" };
@@ -16,6 +20,7 @@ export default async function JoiningFile({ params, searchParams }: { params: Pr
   const row = await getJoining(getDb(), u.tenantId, Number(id) || -1, u.siteIds);
   if (!row || !row.e) notFound();
   const { j, e, p, s } = row;
+  const [files, templates] = await Promise.all([listFiles(getDb(), u.tenantId, { kind: "employee", id: e.id }, u.siteIds), listTemplates(getDb(), u.tenantId)]);
   const c = j.checklist ?? {};
   const left = checklistLeft(c);
   const done = j.status === "Completed";
@@ -51,6 +56,8 @@ export default async function JoiningFile({ params, searchParams }: { params: Pr
             <li><Link href={`/reports/print/epf-form-11?joining=${j.id}`}>EPF Form 11 (declaration)</Link></li>
             <li><Link href={`/reports/print/employment-card?employee=${e.id}`}>Employment card</Link></li>
           </ul>
+          <h3>Letters from your templates</h3>
+          <LetterLinks templates={templates} who={`employee=${e.id}`} />
           <h3>Nominee and previous PF</h3>
           <table className="tbl"><tbody>
             {JOINING_FIELDS.map((f) => <tr key={f.name}><th>{f.label}</th><td>{j.details?.[f.name] ?? ""}</td></tr>)}
@@ -58,6 +65,7 @@ export default async function JoiningFile({ params, searchParams }: { params: Pr
           <p className="small"><Link href={`/r/employees/${e.id}`}>Edit worker</Link>{p ? <> · <Link href={`/r/placements/${p.id}`}>Edit placement</Link></> : null}</p>
         </div>
       </div>
+      <EmployeeFiles owner={{ kind: "employee", id: e.id }} files={files} canWrite={canWrite} joiningId={j.id} />
     </>
   );
 }

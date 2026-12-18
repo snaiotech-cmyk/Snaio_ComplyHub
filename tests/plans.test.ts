@@ -9,18 +9,18 @@ const plan = (code: string) => SYSTEM_PLANS.find((p) => p.code === code)!;
 const none = { featuresOn: [], featuresOff: [] };
 
 describe("plan catalogue", () => {
-  it("has the four built-in plans, each valid, each containing the one below (Standard's figures upload aside)", () => {
+  it("has the four built-in plans, each valid, each containing the one below (Quick Generate and the figures upload aside)", () => {
     expect(SYSTEM_PLANS.map((p) => p.code)).toEqual(["basic", "standard", "professional", "enterprise"]);
     for (const p of SYSTEM_PLANS) expect(validatePlan(p)).toEqual([]);
-    // Professional runs the payroll itself, so it does not need Standard's upload of payroll figures
-    for (let i = 1; i < SYSTEM_PLANS.length; i++) for (const f of SYSTEM_PLANS[i - 1].features) if (f !== "payroll-import") expect(SYSTEM_PLANS[i].features).toContain(f);
+    // Quick Generate is Basic's way to make documents; the upload of payroll figures is Standard's
+    for (let i = 1; i < SYSTEM_PLANS.length; i++) for (const f of SYSTEM_PLANS[i - 1].features) if (f !== "payroll-import" && f !== "quick") expect(SYSTEM_PLANS[i].features).toContain(f);
     expect(new Set(FEATURES.map((f) => f.key)).size).toBe(FEATURES.length);
   });
 
-  it("Basic is documents from Quick Generate; Standard keeps the employee master and uploads payroll figures", () => {
+  it("Basic is documents from Quick Generate; Standard keeps the employee master and runs payroll or uploads its figures", () => {
     expect([...plan("basic").features].sort()).toEqual(["excel", "pdf", "quick"]);
-    for (const f of ["excel", "masters", "payroll-import", "registers", "returns", "clm", "statutory-files"]) expect(plan("standard").features).toContain(f);
-    for (const f of ["payroll", "joining", "exits"]) expect(plan("standard").features).not.toContain(f);
+    for (const f of ["excel", "masters", "payroll", "payroll-import", "registers", "returns", "clm", "statutory-files"]) expect(plan("standard").features).toContain(f);
+    for (const f of ["quick", "hr-modules", "approvals", "joining", "exits"]) expect(plan("standard").features).not.toContain(f);
     expect(plan("professional").features).toContain("site-access");
     expect(plan("enterprise").features).toContain("employee-portal");
     for (const p of SYSTEM_PLANS) expect(p.priceUnit).toBe("licence");

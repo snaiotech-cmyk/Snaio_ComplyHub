@@ -101,8 +101,12 @@ export async function listJoinings(db: DB, tenantId: number, siteIds?: number[] 
 export const checklistLeft = (c: Record<string, boolean>) => JOINING_CHECKLIST.filter((x) => x.required && !c[x.key]);
 
 export async function updateChecklist(db: DB, tenantId: number, id: number, checked: string[], siteIds?: number[] | null) {
-  if (!(await getJoining(db, tenantId, id, siteIds))) throw new UserError("Joining not found.");
-  const c = Object.fromEntries(JOINING_CHECKLIST.map((x) => [x.key, checked.includes(x.key)]));
+  const row = await getJoining(db, tenantId, id, siteIds);
+  if (!row) throw new UserError("Joining not found.");
+  // a document with an uploaded file stays ticked
+  const { uploadedKeys } = await import("./employee-files");
+  const files = row.j.employeeId ? await uploadedKeys(db, tenantId, { kind: "employee", id: row.j.employeeId }) : [];
+  const c = Object.fromEntries(JOINING_CHECKLIST.map((x) => [x.key, checked.includes(x.key) || files.includes(x.key)]));
   await db.update(joinings).set({ checklist: c }).where(and(eq(joinings.tenantId, tenantId), eq(joinings.id, id)));
   return c;
 }

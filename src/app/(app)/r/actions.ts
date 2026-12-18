@@ -5,6 +5,7 @@ import { audit, requireWriter } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { divisionSites } from "@/lib/db/schema";
 import { tellApprovers } from "@/lib/services/approvals";
+import { unknownPlaceholders } from "@/lib/hr-templates";
 import { featureForResource } from "@/lib/plans";
 import { getResource } from "@/lib/resources";
 import { roleAllowsResource } from "@/lib/roles";
@@ -30,6 +31,7 @@ export async function saveRecordAction(key: string, id: number | null, _: SaveSt
   const db = getDb();
   const refs = await refsForSubmit(db, u.tenantId, res, raw, u.siteIds);
   const { values, errors } = parseValues(res, raw, refs);
+  if (key === "hr-templates") for (const p of unknownPlaceholders(String(values.body ?? ""))) errors.push(`{{${p}}} is not a detail the app can fill in. Check the spelling against the list under the text.`);
   if (errors.length) return { errors, values: raw };
   let saved;
   // a Division Manager's new site joins their division and waits for the Super Admin's approval

@@ -24,15 +24,15 @@ describe("plan models", () => {
   it("Basic: sheet to documents in PDF and Excel, nothing else", () => {
     expect(plan("basic").features).toEqual(["quick", "pdf", "excel"]);
   });
-  it("Standard: one site, the employee master and the payroll figures upload; no payroll run or HR modules", () => {
+  it("Standard: one site, the employee master, payroll run here or its figures uploaded; no HR modules, approvals or Quick Generate", () => {
     const f = plan("standard").features;
     expect(plan("standard").limits.sites).toBe(1);
-    for (const k of ["masters", "payroll-import", "registers", "returns", "excel", "assistant"]) expect(f).toContain(k);
-    for (const k of ["payroll", "joining", "exits", "daily-attendance", "approvals", "employee-portal"]) expect(f).not.toContain(k);
-    for (const p of ["/r/placements", "/r/leave-types", "/r/departments", "/r/minimum-wages", "/leave", "/hr", "/exits", "/transfers", "/monthly", "/setup"]) {
+    for (const k of ["masters", "payroll", "payroll-import", "registers", "returns", "excel", "assistant"]) expect(f).toContain(k);
+    for (const k of ["quick", "hr-modules", "joining", "exits", "daily-attendance", "approvals", "employee-portal"]) expect(f).not.toContain(k);
+    for (const p of ["/r/placements", "/r/leave-types", "/r/departments", "/r/designations", "/r/hr-templates", "/leave", "/hr", "/exits", "/transfers", "/approvals", "/quick"]) {
       expect(f.includes(featureForPath(p)!), p).toBe(false);
     }
-    for (const p of ["/r/employees", "/r/sites", "/r/clients", "/payroll-upload", "/statutory", "/reports"]) {
+    for (const p of ["/r/employees", "/r/sites", "/r/clients", "/payroll-upload", "/monthly", "/r/minimum-wages", "/statutory", "/reports"]) {
       const need = featureForPath(p);
       expect(!need || f.includes(need), p).toBe(true);
     }
@@ -41,6 +41,7 @@ describe("plan models", () => {
     const p = plan("professional").features;
     for (const k of ["payroll", "joining", "exits", "daily-attendance", "approvals", "site-access", "report-builder"]) expect(p).toContain(k);
     expect(p).not.toContain("employee-portal");
+    expect(p).not.toContain("quick");
     expect(plan("enterprise").features).toEqual(expect.arrayContaining([...p, "employee-portal", "mobile-checkin", "divisions"]));
   });
   it("cuts the attendance period: day, week, half-month, month, never past today", () => {

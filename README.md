@@ -11,15 +11,16 @@ tested against the v19 test pack: the expected payroll for 24 workers in 6 state
 | Area | Features |
 | --- | --- |
 | Masters | Clients (principal employers), sites, minimum wages (state, zone, schedule, skill), pay components, salary templates, holidays, bank file layouts |
-| Statutory rules | PF / ESI / LWF per state with effective dates, professional tax slabs (monthly and half-yearly states), leave policies, TDS settings and slabs (new and old regime). Seeded for Tamil Nadu, Andhra Pradesh, Karnataka, Kerala, Telangana, Maharashtra; marked "not verified" until an expert checks them |
+| Statutory rules | PF / ESI / LWF per state with effective dates, professional tax slabs (monthly and half-yearly states), leave policies, TDS settings and slabs (new and old regime). Seeded for Tamil Nadu, Andhra Pradesh, Karnataka, Kerala, Telangana, Puducherry and Maharashtra |
 | People | Employees with KYC, UAN, ESI, bank, TDS regime; placements with automatic minimum wage check; salary revision with history; exit with full and final (gratuity, leave encashment, pro-rata bonus, recoveries); leave balances; accident reports |
 | Monthly run | Open month for all sites, one attendance CSV for all sites (15-column and old 12-column formats, validated row by row), monthly inputs (arrears, bonus, deductions), advances / loans / fines with instalments, payroll, approve, lock, reopen with reason |
 | Payroll | Pro-rata on calendar / 26 / 30 day basis, daily-wage workers, overtime at 2x, PF with ceiling, ESI with ceiling, disability ceiling and low-wage exemption, PT, LWF, TDS projection, 50% deduction cap, 3% fine cap |
 | Registers | Form XXVII/XVII wage register, XXVIII/XIX wage slips, XVI muster roll (day-wise, built from totals), XXVI/XIII employment register, XXIX deductions/fines/advances, XXIII overtime, XIV employment card, XV service certificate, statutory dues summary, client audit (CLM) pack. Print or save as PDF |
-| Returns | Form XXIV half-yearly return, ESI Form 11 accident register, Equal Remuneration Form D, Bonus Forms C and D, Maternity Benefit Form A, LWF Form D. Every register and return downloads as PDF and Excel, one by one or as a ZIP pack; form numbers per state come from the form-number master (marked "not verified" until checked) |
+| Returns | Form XXIV half-yearly return, ESI Form 11 accident register, Equal Remuneration Form D, Bonus Forms C and D, Maternity Benefit Form A, LWF Form D. Every register and return downloads as PDF and Excel, one by one or as a ZIP pack; form numbers per state come from the form-number master |
 | Locked months | An approved or locked month refuses attendance uploads, payroll runs (single and bulk), monthly inputs, advance changes and accident / maternity entries dated in it. Its registers keep that month's worker, site and letterhead details (snapshot), so later master edits do not change them |
-| Quick Generate | Registers, returns and the CLM file straight from one 24-column sheet, without masters or a monthly run |
+| Quick Generate (Basic plan) | Registers, returns and the CLM file straight from one 24-column sheet, without masters or a monthly run |
 | CLM export | One Excel workbook in a fixed layout for client CLM / audit tools ([docs/CLM_EXPORT.md](docs/CLM_EXPORT.md)) |
+| HR letters and documents | Offer letter, NDA, appointment letter and any other letter from templates the company edits, printed on its letterhead; Aadhaar, bank and other papers uploaded at onboarding, checked by HR and kept on the employee record |
 | Guidance | Setup wizard, monthly guide map (next task, overdue and missed steps, owner sign-off, sent to auditor), joining workflow with document checklist, Employee ID search-and-fill in every form |
 | Files | Bank salary file (generic or per-bank layout), PF ECR 2.0 text file, ESI monthly contribution file (Excel or CSV), payroll export, PT summary |
 | Dashboard | Today's tasks, site-wise headcount with red badges for problems, payroll trend, dues, workers by state/skill/gender, data health, months not locked, contracts ending |
@@ -73,4 +74,4 @@ backups, updates, restore.
 ## Open decisions (placeholders in `.env`)
 
 Product name / domain (`PRODUCT_NAME`, `APP_DOMAIN`), the selling GST entity (`SELLER_GST_ENTITY`, `SELLER_GSTIN`) and the
-yearly price (`YEARLY_PRICE_INR`). All statutory rates must be verified by a compliance expert before go-live.
+yearly price (`YEARLY_PRICE_INR`). A compliance expert tests the whole application, rates and form numbers included, before go-live (docs/TESTING.md, gate 3).

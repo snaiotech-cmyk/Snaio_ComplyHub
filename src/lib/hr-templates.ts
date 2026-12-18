@@ -88,7 +88,7 @@ export function fillTemplate(body: string, values: Record<string, string>) {
 /** Placeholders in a body that the app does not know (to warn when saving). */
 export function unknownPlaceholders(body: string) {
   const known = new Set(PLACEHOLDERS.map((p) => p.key));
-  return [...new Set([...body.matchAll(/\{\{\s*([a-z_]+)\s*\}\}/g)].map((m) => m[1]).filter((k) => !known.has(k)))];
+  return [...new Set([...body.matchAll(/\{\{\s*([^{}]*?)\s*\}\}/g)].map((m) => m[1]).filter((k) => !known.has(k)))];
 }
 
 export const DEFAULT_DESIGNATIONS = ["Security guard", "Security supervisor", "Head guard", "Housekeeper", "Housekeeping supervisor", "Office assistant", "Driver", "Electrician", "Plumber", "Helper"];

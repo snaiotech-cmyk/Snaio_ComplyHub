@@ -50,7 +50,7 @@ d("HR management on Postgres", () => {
   it("takes a candidate from recruitment to employee", async () => {
     const c = await createCandidate(db, t, { name: "Meena R", email: "", position: "Housekeeper", siteId: tn, expectedJoining: "2026-12-01", offer: { basic: 12000, da: 1500, hra: 1000 } }, ownerId, null);
     await expect(toOnboarding(db, t, c.id, null)).rejects.toThrow(/accept the offer/);
-    expect(await releaseOffer(db, t, c.id, null, "Sunrise", "/x")).toBe(false);
+    expect(await releaseOffer(db, t, c.id, null, "Sunrise")).toBe(false);
     await setOfferAnswer(db, t, c.id, true, null);
     await toOnboarding(db, t, c.id, null);
     const [on] = await db.select().from(schema.candidates).where(eq(schema.candidates.id, c.id));

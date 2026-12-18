@@ -1158,3 +1158,25 @@ export const hrTemplates = pgTable("hr_templates", {
   active: boolean("active").notNull().default(true),
   createdAt: created(),
 }, (t) => [uniqueIndex("hr_templates_uq").on(t.tenantId, t.name)]);
+
+/**
+ * Files collected from a candidate or employee (Aadhaar copy, bank passbook, signed NDA...), kept in the database.
+ * Uploaded at onboarding they belong to the candidate; converting to an employee links them to the employee too.
+ */
+export const employeeFiles = pgTable("employee_files", {
+  id: serial("id").primaryKey(),
+  tenantId: tenant(),
+  candidateId: integer("candidate_id").references(() => candidates.id, { onDelete: "set null" }),
+  employeeId: integer("employee_id").references(() => employees.id, { onDelete: "cascade" }),
+  /** A key of the joining checklist (aadhaar, bank...), "nda", "policies" or "other". */
+  docKey: varchar("doc_key", { length: 30 }).notNull(),
+  label: text("label").notNull(),
+  name: text("name").notNull(),
+  mime: text("mime").notNull(),
+  size: integer("size").notNull(),
+  data: text("data").notNull(),
+  uploadedBy: integer("uploaded_by"),
+  verifiedAt: timestamp("verified_at", { withTimezone: true }),
+  verifiedBy: text("verified_by"),
+  createdAt: created(),
+}, (t) => [index("employee_files_owner_idx").on(t.tenantId, t.employeeId), index("employee_files_candidate_idx").on(t.tenantId, t.candidateId)]);

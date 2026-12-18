@@ -61,7 +61,7 @@ On **Registers and files**, the *Returns* card makes these returns:
 
 Bonus is 8.33% of the higher of Rs 7,000 or the minimum wage. Enter accidents under *Accident reports* and maternity cases under *Maternity benefit* first.
 
-## Quick Generate
+## Quick Generate (Basic plan)
 
 Use this for a client where you only need the registers:
 1. Open **Quick Generate** and download the template: 24 columns, one row per worker per site per month.
@@ -123,9 +123,9 @@ Your logo (Settings > Company profile) prints on every register, return, wage sl
 What each plan does:
 
 - **Basic**: upload one sheet (Quick Generate) and view or download every document as PDF or Excel.
-- **Standard** (one site): keep your employee master; each month download the *Payroll upload* sheet (your employees
-  are filled in), enter the figures from your own payroll (paid days, earnings, deductions, net pay) and upload it.
-  ComplyHub calculates nothing; it makes every register, return and file from your figures under Statutory.
+- **Standard** (one site): keep the employee master with salaries, then under **Payroll (run or upload)** choose either way:
+  run the payroll here (attendance and LOP days in, approve the attendance register, run), or download the sheet, enter the
+  figures from your own payroll and upload it. Either way every register, return and file is made under Statutory.
 - **Professional**: every HR, payroll and statutory module, run by your Site HRs. Attendance: mark each day, or on
   *Attendance › Upload attendance for a period* pick one day, a week, half a month or the whole month, download the
   sheet (one column per day), fill the codes and upload it.
@@ -208,7 +208,8 @@ button between each:
 
 1. **Recruitment**: add the candidate (name, email, mobile, source, position, department, site, expected joining and the
    offered monthly pay). **Release offer** marks the offer letter released and emails it when there is an email; **View /
-   print offer letter** gives the letter on your letterhead. Mark **Candidate accepted** (or Declined).
+   print offer letter** gives the letter on your letterhead. The wording comes from **Masters > Letter templates**, and the
+   email carries the whole letter. Mark **Candidate accepted** (or Declined).
 2. **Onboarding** (only after the offer is accepted): every joining detail (personal, KYC, bank, placement, pay), the
    documents collected, and the declarations: **company policies accepted** and **NDA signed**.
 3. **Convert to employee**: makes the employee record and the placement at the site (minimum wage and age checked) and
@@ -246,3 +247,14 @@ can **raise a bug** for you. The Super Admin can also reach the ComplyHub team f
 
 **Reports › Custom reports**: pick employees, payroll or attendance, tick the columns, filter by site and months, run,
 download CSV, or **save** the report. Saved reports also show to the Super Admin.
+
+## Letters and employee documents (Professional and Enterprise)
+
+- **Masters > Letter templates** holds the offer letter, NDA, appointment letter and policies acknowledgement. Edit the text or
+  add your own letter; words in double braces such as `{{employee_name}}` are filled in when it is printed. A misspelt one is
+  refused when you save.
+- Print a letter from the candidate's onboarding page, the joining file or the employee record (**Documents** tab). A detail not
+  entered yet prints as a blank line. Use **Print / save as PDF**.
+- **Uploaded documents**, on the same three screens: choose the document, pick a PDF, JPG or PNG (up to 5 MB) and upload. It ticks
+  the checklist. Open it, compare it with the original and click **Mark verified**. Converting a candidate moves the files to the
+  employee record. A Site HR sees only people at their own sites, and each opening is written to the activity log.

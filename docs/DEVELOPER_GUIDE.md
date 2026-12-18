@@ -95,6 +95,13 @@ same whether or not the email exists.
   `homeFor(role)` picks the landing page. Employee logins are not counted in `usage().users`.
 - Site HR menu: `SITE_HR_NAV` in `src/app/(app)/layout.tsx`. Tests: `tests/daily-transfers-portal.test.ts`.
 
+### HR letters and uploaded documents
+
+- `lib/hr-templates.ts` (pure): ready-made texts, `PLACEHOLDERS`, `fillTemplate`. `services/letters.ts`: `buildLetter` fills a template
+  for a candidate or employee, `letterText` is the email version. Pages: `/hr/[id]/offer`, `/hr/letter/[template]?candidate=|employee=`.
+- `employee_files` (migration 0019) and `services/employee-files.ts`: every function checks the company and the user's sites.
+  `/api/employee-file/[id]` serves a file and logs the opening. Tests: `tests/letters-files.test.ts`.
+
 ### Dashboards
 
 `src/lib/insights.ts` (pure: wage months, age bands, attrition, `buildAlerts`) and `services/insights.ts`

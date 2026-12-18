@@ -46,7 +46,7 @@ export async function offerAction(id: number, what: "release" | "accept" | "decl
   try {
     if (what === "release") {
       const c = await company(db, u.tenantId);
-      const sent = await releaseOffer(db, u.tenantId, id, u.siteIds, c?.companyName ?? u.tenantName ?? "", `${process.env.APP_URL ?? ""}/hr/${id}/offer`);
+      const sent = await releaseOffer(db, u.tenantId, id, u.siteIds, c?.companyName ?? u.tenantName ?? "");
       text = sent ? "Offer letter released and emailed to the candidate." : "Offer letter released. The candidate has no email: print it and hand it over.";
     } else if (what === "accept" || what === "decline") {
       await setOfferAnswer(db, u.tenantId, id, what === "accept", u.siteIds);

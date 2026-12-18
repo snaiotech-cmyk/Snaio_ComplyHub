@@ -4,6 +4,8 @@ import { notFound } from "next/navigation";
 import { RecordForm } from "@/components/record-form";
 import { Badge, Flash, one, PageHead, type SP } from "@/components/ui";
 import { Icon } from "@/components/icons";
+import { EmployeeFiles } from "@/components/employee-files";
+import { LetterLinks } from "@/components/letter-links";
 import { requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { departments, sites } from "@/lib/db/schema";
@@ -11,6 +13,8 @@ import { dmy, inr } from "@/lib/format";
 import type { FieldDef } from "@/lib/resources";
 import { getResource } from "@/lib/resources";
 import { JOINING_CHECKLIST, joiningFields } from "@/lib/services/joining";
+import { listFiles } from "@/lib/services/employee-files";
+import { listTemplates } from "@/lib/services/letters";
 import { getCandidate, OFFER_PARTS, offerTotal } from "@/lib/services/lifecycle";
 import { loadRefsFor } from "@/lib/services/records";
 import { convertAction, offerAction, onboardingAction, saveRecruitmentAction } from "../actions";
@@ -118,6 +122,7 @@ export default async function CandidatePage({ params, searchParams }: { params: 
     values.chk_policies = !!c.policiesAcceptedAt;
     values.chk_nda = !!c.ndaAcceptedAt;
     if (!values.employeeCode) values.employeeCode = await (await import("@/lib/services/joining")).nextEmployeeCode(db, u.tenantId);
+    const [files, templates] = await Promise.all([listFiles(db, u.tenantId, { kind: "candidate", id: c.id }, u.siteIds), listTemplates(db, u.tenantId)]);
     const ready = !!c.policiesAcceptedAt && !!c.ndaAcceptedAt;
     return (
       <>
@@ -129,6 +134,12 @@ export default async function CandidatePage({ params, searchParams }: { params: 
             {canWrite ? <form action={convertAction.bind(null, c.id)}><button className="btn ok" disabled={!ready}><Icon name="check" size={16} />Convert to employee</button></form> : null}
           </div>
         </div>
+        <div className="card">
+          <h3>Letters to print and sign</h3>
+          <p className="small muted">Filled in from the saved details below. Anything missing prints as a blank line.</p>
+          <LetterLinks templates={templates} who={`candidate=${c.id}`} />
+        </div>
+        <EmployeeFiles owner={{ kind: "candidate", id: c.id }} files={files} canWrite={canWrite} />
         <div className="card">
           <h3>Onboarding details</h3>
           <p className="small muted">Filled in from recruitment. Complete the personal, KYC, bank and pay details, tick the documents collected and the declarations, then save.</p>

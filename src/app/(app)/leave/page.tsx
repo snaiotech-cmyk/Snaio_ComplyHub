@@ -13,7 +13,7 @@ export const metadata = { title: "Leave and attendance corrections" };
 /** HR enters leave and corrected days for employees; employees with the portal ask for them there. */
 export default async function Leave({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
-  const u = await requireUser("payroll");
+  const u = await requireUser("hr-modules");
   const db = getDb();
   const sf = u.siteIds ? inArray(placements.siteId, u.siteIds.length ? u.siteIds : [-1]) : undefined;
   const [types, lv, at] = await Promise.all([

@@ -2,12 +2,16 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Badge, Flash, Kpi, one, PageHead, type SP } from "@/components/ui";
 import { Icon } from "@/components/icons";
+import { EmployeeFiles } from "@/components/employee-files";
+import { LetterLinks } from "@/components/letter-links";
 import { swatch } from "@/components/brand";
 import { initials } from "@/components/user-foot";
 import { hasFeature, requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { dmy, inr, monthLabel } from "@/lib/format";
 import { employeeRecord, monthCalendar } from "@/lib/services/employee-record";
+import { listFiles } from "@/lib/services/employee-files";
+import { listTemplates } from "@/lib/services/letters";
 import { saveSalaryAction } from "./actions";
 import { JOINING_CHECKLIST } from "@/lib/services/joining";
 import { OFFER_PARTS, offerTotal } from "@/lib/services/lifecycle";
@@ -40,6 +44,9 @@ export default async function EmployeeRecord({ params, searchParams }: { params:
   const ym = /^\d{4}-\d{2}$/.test(one(sp.m)) ? one(sp.m) : `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   const [y, m] = ym.split("-").map(Number);
   const cal = tab === "attendance" ? await monthCalendar(db, u.tenantId, e.id, y, m) : null;
+  // uploads and letters come with the joining workflow (Professional and up)
+  const hrDocs = tab === "documents" && hasFeature(u, "joining")
+    ? await Promise.all([listFiles(db, u.tenantId, { kind: "employee", id: e.id }, u.siteIds), listTemplates(db, u.tenantId)]) : null;
   const prev = m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
   const next = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
 
@@ -184,6 +191,9 @@ export default async function EmployeeRecord({ params, searchParams }: { params:
       ) : null}
 
       {tab === "documents" ? (
+        <>
+        {hrDocs ? <EmployeeFiles owner={{ kind: "employee", id: e.id }} files={hrDocs[0]} canWrite={u.licence.canWrite} /> : null}
+        {hrDocs ? <div className="card"><h3>Letters</h3><LetterLinks templates={hrDocs[1]} who={`employee=${e.id}`} /></div> : null}
         <div className="card"><h3>Joining documents</h3>
           {r.joining ? (
             <>
@@ -197,6 +207,7 @@ export default async function EmployeeRecord({ params, searchParams }: { params:
               <td className="nowrap small"><Link href={`/reports/print/employment-card?employee=${e.id}`}>View</Link> · <a href={`/api/docs/employment-card?employee=${e.id}&format=pdf`}>PDF</a> · <a href={`/api/docs/employment-card?employee=${e.id}&format=xlsx`}>Excel</a></td></tr>
           </tbody></table>
         </div>
+        </>
       ) : null}
     </>
   );

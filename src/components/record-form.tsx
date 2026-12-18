@@ -60,7 +60,7 @@ export function RecordForm({ fields, values, refs, action, readOnly, submitLabel
               </select>
             );
           } else if (f.type === "textarea") {
-            input = <textarea id={id} name={f.name} defaultValue={(v as string) ?? ""} readOnly={readOnly || f.readOnly} required={f.required} />;
+            input = <textarea id={id} name={f.name} rows={f.rows} defaultValue={(v as string) ?? ""} readOnly={readOnly || f.readOnly} required={f.required} />;
           } else {
             const type = f.type === "money" || f.type === "number" ? "number" : f.type === "date" ? "date" : f.type === "email" ? "email" : "text";
             input = (
@@ -72,9 +72,9 @@ export function RecordForm({ fields, values, refs, action, readOnly, submitLabel
             );
           }
           return (
-            <div key={f.name} className="field" style={f.section ? { gridColumn: "1 / -1", display: "contents" } : undefined}>
+            <div key={f.name} className="field" style={f.section ? { gridColumn: "1 / -1", display: "contents" } : f.rows ? { gridColumn: "1 / -1" } : undefined}>
               {f.section ? <div className="section-title">{f.section}</div> : null}
-              <div className="field">
+              <div className="field" style={f.rows ? { gridColumn: "1 / -1" } : undefined}>
                 {label}
                 {input}
                 {f.help ? <div className="help">{f.help}</div> : null}

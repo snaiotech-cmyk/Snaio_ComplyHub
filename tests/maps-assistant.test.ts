@@ -48,14 +48,15 @@ describe("assistant", () => {
 });
 
 describe("assistant and approvals follow the plan", () => {
-  it("is not on Basic; approvals need stored data", async () => {
+  it("is not on Basic; approvals start at Professional", async () => {
     const { SYSTEM_PLANS, featureForPath } = await import("@/lib/plans");
     const plan = (c: string) => SYSTEM_PLANS.find((p) => p.code === c)!.features;
     expect(plan("basic")).not.toContain("assistant");
     for (const c of ["standard", "professional", "enterprise"]) expect(plan(c), c).toContain("assistant");
-    expect(featureForPath("/approvals")).toBe("payroll");
+    expect(featureForPath("/approvals")).toBe("approvals");
     expect(plan("basic")).not.toContain("payroll");
-    expect(plan("standard")).not.toContain("payroll");
+    expect(plan("standard")).not.toContain("approvals");
+    expect(plan("professional")).toContain("approvals");
     expect(featureForPath("/statutory")).toBeNull(); // statutory on every plan
   });
 
