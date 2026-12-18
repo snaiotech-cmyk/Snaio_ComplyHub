@@ -13,8 +13,8 @@ import { open, seal } from "../secret-box";
 
 export interface Mail { to: string; subject: string; text: string; tenantId?: number | null; /** a sign-in code: not kept in the outbox once real email is set up */ secret?: boolean }
 
-/** How the connection is protected: "ssl" = TLS from the start (port 465), "starttls" = upgrade after connecting (587). */
-export type MailSecurity = "ssl" | "starttls";
+/** How the connection is protected: "ssl" = TLS (465), "starttls" = STARTTLS (587), "https" = HTTPS API (443). */
+export type MailSecurity = "ssl" | "starttls" | "https";
 
 export interface MailConfig { host: string; port: number; security: MailSecurity; user: string; pass: string; from: string; developerEmail: string }
 
@@ -45,7 +45,8 @@ function fromEnv(): MailConfig | null {
   const host = process.env.SMTP_HOST?.trim();
   if (!host) return null;
   const port = Number(process.env.SMTP_PORT || 587);
-  return { host, port, security: port === 465 ? "ssl" : "starttls", user: process.env.SMTP_USER ?? "", pass: process.env.SMTP_PASS ?? "",
+  const security: MailSecurity = port === 443 || host in HTTPS_APIS ? "https" : port === 465 ? "ssl" : "starttls";
+  return { host, port, security, user: process.env.SMTP_USER ?? "", pass: process.env.SMTP_PASS ?? "",
     from: process.env.MAIL_FROM ?? "", developerEmail: process.env.DEVELOPER_EMAIL ?? "" };
 }
 
@@ -110,7 +111,7 @@ export interface MailInput { host: string; port: string | number; security: stri
 export async function saveMailSettings(db: DB, input: MailInput, userId: number | null) {
   const host = input.host.trim().toLowerCase();
   const port = Number(input.port);
-  const security = input.security === "ssl" ? "ssl" : input.security === "starttls" ? "starttls" : null;
+  const security = input.security === "ssl" ? "ssl" : input.security === "starttls" ? "starttls" : input.security === "https" ? "https" : null;
   const user = input.user.trim();
   const from = input.from.trim();
   const developerEmail = input.developerEmail.split(",").map((e) => e.trim()).filter(Boolean).join(", ");
@@ -120,6 +121,7 @@ export async function saveMailSettings(db: DB, input: MailInput, userId: number 
   if (p) throw new Error(p);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Port must be a number such as 465 or 587.");
   if (!security) throw new Error("Choose how the connection is protected.");
+  if (security === "https" && !(host in HTTPS_APIS)) throw new Error("HTTPS API only supports Resend (api.resend.com) or Brevo (api.brevo.com).");
   if (!from) throw new Error("Enter the From address, for example ComplyHub <no-reply@yourdomain.com>.");
   if (!validFrom(from)) throw new Error("The From address is not valid. Use name@domain.com or Name <name@domain.com>.");
   if (developerEmail && developerEmail.split(", ").some((e) => !EMAIL.test(e))) throw new Error("A developer email address is not valid.");
@@ -127,11 +129,11 @@ export async function saveMailSettings(db: DB, input: MailInput, userId: number 
   const oldSealed = old ? (old.value as StoredMail).passSealed : null;
   let passSealed: string | null;
   // Google shows an App password in four groups ("abcd efgh ijkl mnop"); the spaces are not part of it
-  const pass = /(^|\.)(gmail|googlemail)\.com$|smtp\.gmail\.com$/.test(host) ? input.pass.replace(/\s+/g, "") : input.pass;
+  const pass = /(^|\.)(gmail|googlemail)\.com$|smtp\.gmail\.com$/.test(host) ? input.pass.replace(/\s+/g, "") : input.pass.trim();
   if (pass) passSealed = seal(pass);
-  else if (!user) passSealed = null;
   else if (oldSealed && open(oldSealed) !== null) passSealed = oldSealed;
-  else throw new Error("Enter the password for the mail account.");
+  else if (security !== "https" && !user) passSealed = null;
+  else throw new Error(security === "https" ? "Enter the API key for the email provider." : "Enter the password for the mail account.");
   const value: StoredMail = { host, port, security, user, passSealed, from, developerEmail };
   await db.insert(platformSettings).values({ key: MAIL_KEY, value, updatedBy: userId })
     .onConflictDoUpdate({ target: platformSettings.key, set: { value, updatedBy: userId, updatedAt: new Date() } });
@@ -140,6 +142,8 @@ export async function saveMailSettings(db: DB, input: MailInput, userId: number 
 
 /** Mail providers the form offers; picking one fills in the server, port and security. */
 export const MAIL_PROVIDERS = [
+  { key: "resend", name: "Resend (HTTPS API — works on Railway)", host: "api.resend.com", port: 443, security: "https" as MailSecurity, note: "Uses HTTPS port 443 instead of SMTP (works on Railway Free/Trial). Create a free API key at resend.com/api-keys and paste it as the API key. For quick testing without a domain, set From to ComplyHub <onboarding@resend.dev> (sends to your Resend signup email)." },
+  { key: "brevo", name: "Brevo (HTTPS API — works on Railway)", host: "api.brevo.com", port: 443, security: "https" as MailSecurity, note: "Uses HTTPS port 443 instead of SMTP (works on Railway Free/Trial). Create a free Brevo account, verify your Gmail/sender under Senders, and paste your v3 API key as the API key." },
   { key: "gmail", name: "Gmail / Google Workspace", host: "smtp.gmail.com", port: 465, security: "ssl" as MailSecurity, note: "User = your Gmail address. Password = a 16-letter App password (Google Account > Security > 2-Step Verification > App passwords). From = the same Gmail address." },
   { key: "hostinger", name: "Hostinger mail", host: "smtp.hostinger.com", port: 465, security: "ssl" as MailSecurity, note: "User and From = the full mailbox address, password = the mailbox password." },
   { key: "zoho-in", name: "Zoho Mail (India)", host: "smtp.zoho.in", port: 465, security: "ssl" as MailSecurity, note: "User and From = the Zoho address. With 2-factor sign-in, use an app-specific password." },
@@ -157,8 +161,76 @@ export function mailProblem(c: { host: string; user: string; fromAddr: string })
   if (WEBSITES[h]) return `${c.host} is a website, not a mail server. Use ${WEBSITES[h]}.`;
   if (/yourdomain\.com$/.test(c.fromAddr)) return "The From address is still the example. Enter the address the emails come from.";
   const gmailUser = /@(gmail|googlemail)\.com$/i.test(c.user);
-  if (gmailUser && h !== "smtp.gmail.com") return "For a Gmail address the mail server is smtp.gmail.com (port 465, SSL / TLS).";
+  if (gmailUser && h !== "smtp.gmail.com" && !(h in HTTPS_APIS)) return "For a Gmail address the mail server is smtp.gmail.com (port 465, SSL / TLS).";
   return null;
+}
+
+/** Splits "Name <a@b.c>" or "a@b.c" into sender name + email. */
+export function splitFrom(from: string): { name?: string; email: string } {
+  const m = from.match(/^([^<>]+)<([^<>]+)>$/);
+  if (m) return { name: m[1].trim(), email: m[2].trim() };
+  return { email: from.trim() };
+}
+
+interface HttpsApiSpec {
+  verifyUrl: string;
+  sendUrl: string;
+  headers: (apiKey: string) => Record<string, string>;
+  allowRestrictedKey?: boolean;
+  body: (from: string, m: Mail) => Record<string, unknown>;
+}
+
+const HTTPS_APIS: Record<string, HttpsApiSpec> = {
+  "api.resend.com": {
+    verifyUrl: "https://api.resend.com/domains",
+    sendUrl: "https://api.resend.com/emails",
+    headers: (k) => ({ Authorization: `Bearer ${k}`, "Content-Type": "application/json" }),
+    allowRestrictedKey: true,
+    body: (from, m) => ({ from, to: [m.to], subject: m.subject, text: m.text }),
+  },
+  "api.brevo.com": {
+    verifyUrl: "https://api.brevo.com/v3/account",
+    sendUrl: "https://api.brevo.com/v3/smtp/email",
+    headers: (k) => ({ "api-key": k, "Content-Type": "application/json" }),
+    body: (from, m) => {
+      const s = splitFrom(from);
+      return { sender: s.name ? { name: s.name, email: s.email } : { email: s.email }, to: [{ email: m.to }], subject: m.subject, textContent: m.text };
+    },
+  },
+};
+
+function apiErrorMessage(status: number, raw: string): string {
+  try {
+    const j = JSON.parse(raw) as { message?: string; error?: string };
+    if (j.message) return `HTTP ${status}: ${j.message}`;
+    if (j.error) return `HTTP ${status}: ${j.error}`;
+  } catch { /* non-JSON */ }
+  return `HTTP ${status}${raw ? `: ${raw.slice(0, 200)}` : ""}`;
+}
+
+/** Verifies an HTTPS email API key without sending a message. */
+export async function verifyHttpsMail(c: MailConfig): Promise<void> {
+  const spec = HTTPS_APIS[c.host];
+  if (!spec) throw new Error(`Unsupported HTTPS email host: ${c.host}`);
+  const res = await fetch(spec.verifyUrl, { headers: spec.headers(c.pass), signal: AbortSignal.timeout(10_000) });
+  if (res.ok) return;
+  const raw = await res.text();
+  if (spec.allowRestrictedKey && (res.status === 401 || res.status === 403) && raw.includes("restricted_api_key")) return;
+  throw new Error(apiErrorMessage(res.status, raw));
+}
+
+/** Sends one email via an HTTPS email API (port 443). */
+export async function sendHttpsMail(c: MailConfig, from: string, m: Mail): Promise<void> {
+  const spec = HTTPS_APIS[c.host];
+  if (!spec) throw new Error(`Unsupported HTTPS email host: ${c.host}`);
+  const res = await fetch(spec.sendUrl, {
+    method: "POST",
+    headers: spec.headers(c.pass),
+    body: JSON.stringify(spec.body(from, m)),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (res.ok) return;
+  throw new Error(apiErrorMessage(res.status, await res.text()));
 }
 
 /** Signs in to the mail server with the saved settings without sending anything. */
@@ -167,7 +239,8 @@ export async function checkMailServer(db: DB): Promise<{ ok: true } | { ok: fals
   const c = (await load(db)).config;
   if (!c) return { ok: false, error: "Email is not set up." };
   try {
-    await makeTransport(c).verify();
+    if (c.security === "https") await verifyHttpsMail(c);
+    else await makeTransport(c).verify();
     return { ok: true };
   } catch (e) {
     return { ok: false, error: (e as Error).message.slice(0, 300) };
@@ -186,10 +259,19 @@ export async function sendMail(db: DB, m: Mail): Promise<"sent" | "failed" | "no
 }
 
 async function deliver(db: DB, m: Mail) {
-  const tr = await getTransport(db);
+  const c = override === undefined ? (await load(db)).config : null;
+  const tr = c?.security === "https" ? null : await getTransport(db);
   let status: "sent" | "failed" | "not-configured" = "not-configured";
   let error: string | null = null;
-  if (tr) {
+  if (c?.security === "https") {
+    try {
+      await sendHttpsMail(c, c.from || `${PRODUCT} <no-reply@localhost>`, m);
+      status = "sent";
+    } catch (e) {
+      status = "failed";
+      error = (e as Error).message.slice(0, 500);
+    }
+  } else if (tr) {
     try {
       await tr.t.sendMail({ from: tr.from || `${PRODUCT} <no-reply@localhost>`, to: m.to, subject: m.subject, text: m.text });
       status = "sent";

@@ -16,7 +16,7 @@ export async function saveMailAction(fd: FormData) {
   } catch (e) {
     go("err", (e as Error).message);
   }
-  await audit({ id: u.id, tenantId: null }, "mail-settings", "platform_settings", undefined, `SMTP server ${f(fd, "host").trim()}:${f(fd, "port")}`);
+  await audit({ id: u.id, tenantId: null }, "mail-settings", "platform_settings", undefined, `${f(fd, "security") === "https" ? "HTTPS API" : "SMTP server"} ${f(fd, "host").trim()}:${f(fd, "port")}`);
   // sign in to the mail server now, so a wrong server or password shows at once
   const c = await checkMailServer(getDb());
   if (!c.ok) go("err", `Saved, but the mail server did not accept the settings. ${hint(c.error)}(${c.error})`);
@@ -43,11 +43,12 @@ export async function testMailAction(fd: FormData) {
   go("err", `The test email failed. ${hint(r.error ?? "")}(${r.error ?? "unknown error"})`);
 }
 
-/** A plain-language reading of the usual SMTP errors. */
+/** A plain-language reading of the usual SMTP and HTTPS API errors. */
 function hint(e: string) {
+  if (/HTTP 401|HTTP 403|unauthorized|invalid.*api.?key|authentication/i.test(e)) return "The API key was refused. Check that you copied the full API key. ";
   if (/ECONNREFUSED|ENOTFOUND|EAI_AGAIN/i.test(e)) return "The mail server could not be reached: check the server name and port. ";
-  if (/ETIMEDOUT|timeout|ESOCKET|wrong version number/i.test(e)) return "No answer from the mail server: check the server name, the port and the Security choice (465 = SSL / TLS, 587 = STARTTLS). ";
+  if (/ETIMEDOUT|timeout|ESOCKET|wrong version number/i.test(e)) return "No answer from the mail server: check the server name, the port and the Security choice (465 = SSL / TLS, 587 = STARTTLS). Note: Railway Free/Trial blocks SMTP ports 465/587 — choose Resend or Brevo (HTTPS API) instead. ";
   if (/EAUTH|535|534|Invalid login|Username and Password|Application-specific/i.test(e)) return "The user name or password was refused. For Gmail, turn on 2-Step Verification and use a 16-letter App password, not your normal password. ";
-  if (/550|553|sender|From/i.test(e)) return "The mail server refused the From address: use an address of that mailbox or domain. ";
+  if (/550|553|sender|From|domain.*verified|not verified/i.test(e)) return "The mail server refused the From address: use an address of that mailbox or verified sender/domain. ";
   return "";
 }

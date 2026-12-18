@@ -27,7 +27,7 @@ export default async function EmailSettings({ searchParams }: { searchParams: SP
         : <div className="alert info">Email is set up: {c?.host}, port {c?.port}. Send a test email to check it.</div>}
 
       <div className="card">
-        <h3>Mail server (SMTP)</h3>
+        <h3>Mail server (SMTP or HTTPS API)</h3>
         <MailForm providers={MAIL_PROVIDERS} product={PRODUCT} action={saveMailAction} passSaved={st.source === "screen" && st.passSaved && !st.passUnreadable}
           values={{ host: c?.host ?? "", port: c?.port ?? 465, security: c?.security ?? "ssl", user: c?.user ?? "", from: c?.from ?? "", developerEmail: c?.developerEmail ?? "" }} />
       </div>

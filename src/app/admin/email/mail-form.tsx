@@ -17,12 +17,12 @@ export function MailForm({ providers, values, passSaved, product, action }: {
   const pick = (key: string) => {
     setProv(key);
     const x = providers.find((y) => y.key === key);
-    if (x) setV({ ...v, host: x.host, port: x.port, security: x.security });
+    if (x) setV({ ...v, host: x.host, port: x.port, security: x.security, ...(key === "resend" && !v.from ? { from: `${product} <onboarding@resend.dev>` } : {}) });
   };
-  // Gmail sends only from the signed-in address: keep From in step with the user name
+  // Gmail sends only from the signed-in address: keep From in step with the user name (SMTP only)
   const onUser = (e: React.ChangeEvent<HTMLInputElement>) => {
     const user = e.target.value;
-    const gmail = prov === "gmail" || /@(gmail|googlemail)\.com$/i.test(user);
+    const gmail = prov === "gmail" || (v.security !== "https" && /@(gmail|googlemail)\.com$/i.test(user));
     setV({ ...v, user, ...(gmail && /@/.test(user) ? { from: `${product} <${user.trim()}>` } : {}), ...(gmail && prov !== "gmail" ? { host: "smtp.gmail.com", port: 465, security: "ssl" } : {}) });
     if (gmail && prov !== "gmail") setProv("gmail");
   };
@@ -42,12 +42,13 @@ export function MailForm({ providers, values, passSaved, product, action }: {
           <select name="security" value={v.security} onChange={set("security")}>
             <option value="ssl">SSL / TLS (port 465)</option>
             <option value="starttls">STARTTLS (port 587)</option>
+            <option value="https">HTTPS API (port 443)</option>
           </select>
         </div>
         {p ? <div className="alert info small" style={{ gridColumn: "1 / -1", marginBottom: 0 }}>{p.note}</div> : null}
-        <div className="field"><label>User name (email address)</label><input type="text" name="user" value={v.user} onChange={onUser} placeholder="you@yourdomain.com" autoComplete="off" /></div>
-        <div className="field"><label>{prov === "gmail" ? "App password (16 letters)" : "Password"}</label>
-          <input type="password" name="pass" autoComplete="new-password" placeholder={passSaved ? "Saved. Leave blank to keep it" : prov === "gmail" ? "abcd efgh ijkl mnop" : "Mailbox password"} />
+        <div className="field"><label>User name (email address)</label><input type="text" name="user" value={v.user} onChange={onUser} placeholder={v.security === "https" ? "Optional for HTTPS API" : "you@yourdomain.com"} autoComplete="off" /></div>
+        <div className="field"><label>{v.security === "https" ? "API key" : prov === "gmail" ? "App password (16 letters)" : "Password"}</label>
+          <input type="password" name="pass" autoComplete="new-password" placeholder={passSaved ? "Saved. Leave blank to keep it" : v.security === "https" ? "Paste API key" : prov === "gmail" ? "abcd efgh ijkl mnop" : "Mailbox password"} />
           {prov === "gmail" ? <div className="help">Not your Gmail password. Create one at <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">myaccount.google.com/apppasswords</a> (needs 2-Step Verification).</div> : null}
         </div>
         <div className="field"><label>From address</label><input type="text" name="from" required value={v.from} onChange={set("from")} placeholder={`${product} <you@yourdomain.com>`} />

@@ -9,7 +9,7 @@ import type postgres from "postgres";
 import * as schema from "@/lib/db/schema";
 import type { DB } from "@/lib/db";
 import { open, seal } from "@/lib/secret-box";
-import { clearMailCache, clearMailSettings, developerAddresses, mailConfigured, mailProblem, mailStatus, saveMailSettings, sendMail, sendTestMail, setMailTransport } from "@/lib/services/mail";
+import { clearMailCache, clearMailSettings, developerAddresses, mailConfigured, mailProblem, mailStatus, saveMailSettings, sendHttpsMail, sendMail, sendTestMail, setMailTransport, splitFrom, verifyHttpsMail, type MailConfig } from "@/lib/services/mail";
 import { developerEmails } from "@/lib/services/notify";
 import { freshDb, testUrl } from "./helpers/db";
 
@@ -45,6 +45,67 @@ describe("mail set-up mistakes", () => {
     expect(mailProblem({ host: "smtp.gmail.com", user: "a@gmail.com", fromAddr: "no-reply@x.in" })).toBeNull();
     expect(mailProblem({ host: "smtp.hostinger.com", user: "a@b.in", fromAddr: "no-reply@yourdomain.com" })).toMatch(/still the example/);
     expect(mailProblem({ host: "smtp.gmail.com", user: "a@gmail.com", fromAddr: "a@gmail.com" })).toBeNull();
+  });
+  it("allows HTTPS API providers even when user is a Gmail address", () => {
+    expect(mailProblem({ host: "api.brevo.com", user: "a@gmail.com", fromAddr: "a@gmail.com" })).toBeNull();
+    expect(mailProblem({ host: "api.resend.com", user: "", fromAddr: "onboarding@resend.dev" })).toBeNull();
+  });
+});
+
+describe("HTTPS email APIs", () => {
+  const realFetch = globalThis.fetch;
+  const cfg = (host: string): MailConfig => ({ host, port: 443, security: "https", user: "", pass: "api-key-123", from: "ComplyHub <sender@example.com>", developerEmail: "" });
+
+  it("splits From addresses cleanly", () => {
+    expect(splitFrom("ComplyHub <a@b.com>")).toEqual({ name: "ComplyHub", email: "a@b.com" });
+    expect(splitFrom("a@b.com")).toEqual({ email: "a@b.com" });
+  });
+
+  it("verifies and sends through Resend (including restricted sending keys)", async () => {
+    const calls: { url: string; init?: RequestInit }[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      calls.push({ url, init });
+      if (url.endsWith("/domains")) return new Response(JSON.stringify({ name: "restricted_api_key", message: "Sending only" }), { status: 401 });
+      return new Response(JSON.stringify({ id: "msg_1" }), { status: 200 });
+    }) as typeof fetch;
+    try {
+      await expect(verifyHttpsMail(cfg("api.resend.com"))).resolves.toBeUndefined();
+      await sendHttpsMail(cfg("api.resend.com"), "ComplyHub <onboarding@resend.dev>", { to: "u@example.com", subject: "Hi", text: "Code 123456" });
+      expect(calls[0].url).toBe("https://api.resend.com/domains");
+      expect(calls[1].url).toBe("https://api.resend.com/emails");
+      expect(JSON.parse(String(calls[1].init?.body))).toEqual({
+        from: "ComplyHub <onboarding@resend.dev>",
+        to: ["u@example.com"],
+        subject: "Hi",
+        text: "Code 123456",
+      });
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+
+  it("verifies and sends through Brevo", async () => {
+    const calls: { url: string; init?: RequestInit }[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      calls.push({ url, init });
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    }) as typeof fetch;
+    try {
+      await expect(verifyHttpsMail(cfg("api.brevo.com"))).resolves.toBeUndefined();
+      await sendHttpsMail(cfg("api.brevo.com"), "ComplyHub <snaiotech@gmail.com>", { to: "u@example.com", subject: "OTP", text: "654321" });
+      expect(calls[0].url).toBe("https://api.brevo.com/v3/account");
+      expect(calls[1].url).toBe("https://api.brevo.com/v3/smtp/email");
+      expect(JSON.parse(String(calls[1].init?.body))).toEqual({
+        sender: { name: "ComplyHub", email: "snaiotech@gmail.com" },
+        to: [{ email: "u@example.com" }],
+        subject: "OTP",
+        textContent: "654321",
+      });
+    } finally {
+      globalThis.fetch = realFetch;
+    }
   });
 });
 
