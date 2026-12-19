@@ -291,6 +291,7 @@ ul.errors { margin: 6px 0 0 18px; padding: 0; }
 .doc .lh .lh-name { font-size: 16px; font-weight: 700; }
 .doc .lh .lh-ids { font-size: 10px; color: #333; }
 .doc .subtitle { text-align: center; font-size: 11px; margin-bottom: 6px; }
+.doc table.kv { display: table; width: 100%; font-size: 12px; }
 .doc table.kv td:first-child { width: 45%; }
 .doc tfoot td { font-weight: 700; background: #fafafa; }
 .doc .unverified { color: #b45309; font-size: 10px; text-align: center; }
