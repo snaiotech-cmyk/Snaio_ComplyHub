@@ -4,7 +4,7 @@ import { getCurrentUser, planDenied, roleDenied } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import type { Cell, DocColumn, DocModel } from "@/lib/registers/model";
 import { plainXlsx, renderXlsx } from "@/lib/registers/render-xlsx";
-import { bankFile, ecrFile, ESI_HEADERS, esiFile, payrollRows, periodLabel } from "@/lib/services/outputs";
+import { bankFile, ecrFile, ESI_HEADERS, ESI_REASONS, esiFile, payrollRows, periodLabel } from "@/lib/services/outputs";
 import { fillBankTemplate } from "@/lib/services/bank-templates";
 import { UserError } from "@/lib/services/monthly";
 import { loadLetterhead, type Letterhead } from "@/lib/services/snapshot";
@@ -59,7 +59,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ kind: st
     if (problemsOnly) return file(`${kind}-left-out-${tag}.csv`, toCsv(["Employee ID", "Name", "Reason"], r.missing.map((m) => [m.code, m.name, m.reason])));
     await markTaskForPeriods(db, u.tenantId, ids, kind === "bank" ? "bank-file" : kind === "ecr" ? "pf-ecr" : "esi-file", u.name);
     if (kind === "esi" && url.searchParams.get("format") !== "csv" && "rows" in r) {
-      const body = await plainXlsx([{ name: "ESI contribution", headers: ESI_HEADERS, rows: r.rows as (string | number)[][], textCols: [0, 5] }]);
+      // every column is text, as the portal asks; the second sheet explains the codes
+      const body = await plainXlsx([{ name: "Sheet1", headers: ESI_HEADERS, rows: r.rows as (string | number)[][], textCols: [0, 1, 2, 3, 4, 5] },
+        { name: "Instructions & Reason Codes", headers: ["Reason", "Code", "Note"], rows: ESI_REASONS.map(([c, t]) => [t, c, [2, 3, 4, 5, 6, 10].includes(c) ? "Give the last working day (DD/MM/YYYY)" : "Leave the last working day blank"]) }]);
       return new Response(new Uint8Array(body), { headers: { "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Content-Disposition": `attachment; filename="esi-${tag}.xlsx"`, "Cache-Control": "no-store" } });
     }
     const ext = kind === "ecr" ? "txt" : "csv";

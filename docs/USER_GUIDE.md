@@ -285,4 +285,15 @@ download CSV, or **save** the report. Saved reports also show to the Super Admin
 
 These print exactly as the compliance expert's formats, without the letterhead, one page per site and month: bonus Form C (year, and *Bonus paid with the month's salary*), accident book Form 11, maternity Form A, equal remuneration Form D, Form XXIX (advances, damage or loss, fines), employment card Form XIV and service certificate Form XV.
 
+The other registers and returns follow the layout printed in the rules themselves:
+
+- **Tamil Nadu**: register of employment Form XXVI (each day's hours; set for A3 paper), register of wages Form XXVII and wage slip Form XXVIII, as in the Government Gazette of 3 August 2011.
+- **Other states**: Forms XIII, XVI, XVII, XIX, XXIII and XXIV of the Central Rules, with the state's own form number.
+- **Half-yearly profession tax return (Tamil Nadu)**: Form 14, Form 15 and, for Chennai, the Corporation's employee list. Pick April-September or October-March under *Half-yearly and yearly returns*. Fill in the PTNAN under Settings > Company profile (*PT registration*).
+- **Labour welfare fund**: Tamil Nadu Form A, Karnataka Form D and the list of employees. **Bonus Form D**: the annual return.
+- **ESI file**: the ESIC portal's columns. A worker with 0 days gets a reason code, and one who left last month appears once more with the last working day.
+- **Employment form**: on the joining page, *Employment form (to sign)*, on your letterhead.
+
+Boxes the app cannot know (canteen, rest rooms, challan number) stay empty for you to fill in.
+
 New entry fields that fill them: identification marks (employee), date of show cause notice (advances and fines), notice details (accident report), and the leave wages, illness proof and payee entries (maternity benefit).

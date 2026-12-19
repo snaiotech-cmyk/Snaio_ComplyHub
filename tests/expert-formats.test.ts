@@ -9,6 +9,7 @@ import { buildDocument, PACK_DOCS } from "@/lib/registers/load";
 import { headRows, type DocModel } from "@/lib/registers/model";
 import { renderPdf } from "@/lib/registers/render-pdf";
 import { renderXlsx } from "@/lib/registers/render-xlsx";
+import { esiFile } from "@/lib/services/outputs";
 import { decemberCompany, freshDb, periodFor, testUrl } from "./helpers/db";
 
 it("grouped headings: a column outside a group spans both rows", () => {
@@ -80,6 +81,39 @@ d("expert formats on Postgres", () => {
     expect((await make("maternity-form-a")).sections[0].paragraphs).toEqual(["Note: Not Applicable (All are Male Employees)"]);
     await db.update(schema.employees).set({ gender: null }).where(eq(schema.employees.id, people[0]));
     expect((await make("maternity-form-a")).sections[0].paragraphs![0]).toMatch(/gender is missing for 1 worker /);
+  });
+
+  it("ESI file: one line per IP, whole days, and the reason and last working day for a worker who left", async () => {
+    const all = await db.select({ id: schema.periods.id, siteId: schema.periods.siteId, year: schema.periods.year, month: schema.periods.month }).from(schema.periods).where(eq(schema.periods.tenantId, t));
+    const dec = (await esiFile(db, t, [tn.p.id])).rows;
+    expect(dec.length).toBeGreaterThan(0);
+    for (const r of dec) expect([Number.isInteger(r[2]), r[4], r[5]]).toEqual([true, 0, ""]);
+    // paid for part of a day, then out the month before
+    const [rec] = await db.select({ r: schema.payrollRecords, no: schema.employees.esiNo }).from(schema.payrollRecords).innerJoin(schema.employees, eq(schema.employees.id, schema.payrollRecords.employeeId))
+      .where(and(eq(schema.payrollRecords.periodId, tn.p.id), eq(schema.employees.esiNo, String(dec[0][0]))));
+    await db.update(schema.payrollRecords).set({ paidDays: 20.5 }).where(eq(schema.payrollRecords.id, rec.r.id));
+    expect((await esiFile(db, t, [tn.p.id])).rows[0][2]).toBe(21);
+    const [jan] = await db.insert(schema.periods).values({ tenantId: t, siteId: tn.s.id, year: 2027, month: 1 }).returning();
+    const others = await db.select().from(schema.payrollRecords).where(eq(schema.payrollRecords.periodId, tn.p.id));
+    for (const o of others.filter((x) => x.id !== rec.r.id)) { const { id, ...v } = o; void id; await db.insert(schema.payrollRecords).values({ ...v, periodId: jan.id }); }
+    await db.update(schema.placements).set({ dateOfExit: "2026-12-28" }).where(eq(schema.placements.id, rec.r.placementId));
+    await db.insert(schema.exits).values({ tenantId: t, placementId: rec.r.placementId, exitDate: "2026-12-28", exitReason: "Retired", status: "Exited" });
+    const line = (await esiFile(db, t, [jan.id])).rows.find((r) => r[0] === rec.no);
+    expect(line?.slice(2)).toEqual([0, 0, 3, "28/12/2026"]);
+    expect(all.length).toBeGreaterThan(0);
+    await db.update(schema.placements).set({ dateOfExit: null }).where(eq(schema.placements.id, rec.r.placementId));
+    await db.delete(schema.exits).where(eq(schema.exits.placementId, rec.r.placementId));
+    await db.delete(schema.payrollRecords).where(eq(schema.payrollRecords.periodId, jan.id)); await db.delete(schema.periods).where(eq(schema.periods.id, jan.id));
+  });
+
+  it("the profession tax return and the employment form open from real data", async () => {
+    const pt = await make("pt-return", { half: "2026-2" });
+    expect(pt.sections[0]).toMatchObject({ formNo: "FORM 14" });
+    expect(pt.sections[0].table!.rows.length).toBeGreaterThan(3);
+    const [p] = await db.select().from(schema.placements).where(eq(schema.placements.siteId, tn.s.id)).limit(1);
+    const form = await make("employment-form", { employee: String(p.employeeId) });
+    expect((await renderPdf(form)).length).toBeGreaterThan(1500);
+    expect(form.sections.flatMap((s) => s.table?.rows ?? []).find((r) => r[0] === "Aadhaar")![1]).toMatch(/^$|^XXXX/);
   });
 
   it("Forms XIV and XV carry the seven and the prescribed particulars", async () => {

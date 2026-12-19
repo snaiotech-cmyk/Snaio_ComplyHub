@@ -12,6 +12,8 @@ export interface DocColumn {
   num?: boolean;
   /** decimals for money columns (default 2 when num) */
   dp?: number;
+  /** fixed share of the table width (give it to every column of the table) */
+  share?: number;
 }
 
 export interface DocTable {
@@ -47,6 +49,8 @@ export interface DocSection {
   /** small block (wage slip) that should not be split across pages */
   compact?: boolean;
   signature?: boolean;
+  /** who signs, as the form words it: right is the employer, left (with it) the worker */
+  sign?: { left?: string; right?: string };
 }
 
 export interface DocModel {
@@ -54,6 +58,8 @@ export interface DocModel {
   /** used for the file name and the Excel sheet */
   title: string;
   orientation: "landscape" | "portrait";
+  /** paper for a very wide form (default A4) */
+  paper?: "A3";
   letterhead: Letterhead;
   sections: DocSection[];
   notes?: string[];

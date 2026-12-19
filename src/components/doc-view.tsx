@@ -36,7 +36,7 @@ function Section({ s, lh, first, official }: { s: DocSection; lh: Letterhead; fi
         <table className={official ? (s.table.columns.length > 22 ? "form-xwide" : s.table.columns.length > 14 ? "form-wide" : undefined) : undefined}>
           <thead>
             {heads ? <><tr>{heads.top.map((h) => <th key={h.at} colSpan={h.span} rowSpan={h.down ? 2 : 1}>{h.label}</th>)}</tr><tr>{heads.sub.map((h) => <th key={h.at}>{h.label}</th>)}</tr></>
-              : <tr>{s.table.columns.map((c, i) => <th key={i}>{c.label}</th>)}</tr>}
+              : <tr>{s.table.columns.map((c, i) => <th key={i} style={c.share ? { width: `${c.share * 100}%` } : undefined}>{c.label}</th>)}</tr>}
             {s.table.numbers ? <tr className="nums">{s.table.numbers.map((n, i) => <th key={i}>{n}</th>)}</tr> : null}
           </thead>
           <tbody>
@@ -52,12 +52,12 @@ function Section({ s, lh, first, official }: { s: DocSection; lh: Letterhead; fi
       ) : null}
       {s.paragraphs?.map((p, i) => <p key={i} className={s.table ? "small" : undefined}>{p}</p>)}
       {s.signature ? (
-        <div className="sign"><span>Date: ____________   Place: ____________</span>
-          <span>Signature of contractor / authorised signatory<br />{lh.signatory} {lh.signatoryDesignation ? `(${lh.signatoryDesignation})` : ""}</span></div>
+        <div className="sign"><span>{s.sign?.left ?? "Date: ____________   Place: ____________"}</span>
+          <span>{s.sign?.right ?? "Signature of contractor / authorised signatory"}<br />{lh.signatory} {lh.signatoryDesignation ? `(${lh.signatoryDesignation})` : ""}</span></div>
       ) : null}
     </>
   );
-  if (s.compact) return <div className="slip">{body}</div>;
+  if (s.compact) return <div className={official ? "slip slip-form" : "slip"}>{body}</div>;
   return <div className={s.newPage ? "page-break" : undefined} style={{ marginBottom: 18 }}>{body}</div>;
 }
 

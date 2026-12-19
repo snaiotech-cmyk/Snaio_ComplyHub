@@ -2,9 +2,9 @@ import ExcelJS from "exceljs";
 import { PDFDocument } from "pdf-lib";
 import { describe, expect, it } from "vitest";
 import { DOC_DEFS } from "@/lib/docs";
-import {
-  bonusFormD, bonusLines, formXxiv, lwfFormD, PERIOD_BUILDERS, wageRegister, wageSlips, type BuildCtx,
-} from "@/lib/registers/builders";
+import { bonusLines, PERIOD_BUILDERS, type BuildCtx } from "@/lib/registers/builders";
+import { employmentRegister, formXxiv, overtimeRegister, wageRegister, wageSlips } from "@/lib/registers/clra";
+import { bonusFormD, lwfFormD, ptReturn } from "@/lib/registers/returns";
 import { staticResolver, rangeFor } from "@/lib/registers/load";
 import { fmtCell } from "@/lib/registers/model";
 import { accidentBook, bonusYear, equalRemuneration, maternityMuster } from "@/lib/registers/official";
@@ -47,31 +47,72 @@ describe("document builders", () => {
 
   it("prints the state's own form number per site (Form XXVII in Tamil Nadu, XVII elsewhere)", () => {
     const doc = wageRegister(ctx([row({ code: "E1", name: "A" }), row({ code: "E2", name: "B", state: "Karnataka", site: "S2" })]));
-    expect(doc.sections.map((s) => s.formNo)).toEqual(["Form XXVII", "Form XVII"]);
-    expect(doc.sections[0].table!.footer![11]).toBe(15000);
+    expect(doc.sections.map((s) => s.formNo)).toEqual(["FORM No. XXVII", "FORM XVII"]);
+    const [tn, ka] = doc.sections.map((x) => x.table!);
+    expect([tn.columns.length, tn.numbers!.length, tn.rows[0].length, tn.footer!.length]).toEqual([24, 24, 24, 24]);
+    expect([tn.footer![15], tn.footer![21]]).toEqual([15000, 13087]);
+    expect([ka.columns.length, ka.numbers!.length, ka.rows[0].length, ka.footer!.length]).toEqual([16, 16, 16, 16]);
+    expect(ka.rows[0][12]).toBe("1,913 (PF 1,800, ESI 113)");
   });
 
-  it("wage slips show total deductions and net pay", () => {
-    const s = wageSlips(ctx([row({ code: "E1", name: "A" })])).sections[0];
-    expect(s.table!.footer).toEqual(["Gross", 15000, "Total deductions", 1913]);
-    expect(s.paragraphs![0]).toContain("13,087.00");
+  it("wage slips: Form XXVIII in Tamil Nadu, Form XIX elsewhere, with deductions and net pay", () => {
+    const [a, b] = wageSlips(ctx([row({ code: "E1", name: "A" }), row({ code: "E2", name: "B", state: "Karnataka", site: "S2" })])).sections;
+    expect(a.formNo).toBe("FORM No. XXVIII");
+    expect(a.table!.footer).toEqual(["(g) Gross wages", 15000, "Net amount paid", 13087]);
+    expect(a.table!.rows[5][3]).toBe(1913);
+    expect(b.formNo).toBe("FORM XIX");
+    expect(b.kv!.map(([k]) => k[0])).toEqual(["1", "2", "3", "4", "5", "6", "7"]);
+    expect(b.kv![6][1]).toBe("13,087.00");
   });
 
-  it("Form XXIV: particulars, men and women, man-days and wages per month for the half-year", () => {
+  it("register of employment: Form XXVI per month with daily hours, Form XIII per site", () => {
+    const r = row({ code: "E1", name: "A" }), k = row({ code: "E2", name: "B", state: "Karnataka", site: "S2" });
+    r.muster[1] = "HD"; r.muster[2] = "WO"; k.pl.doe = "2026-11-30";
+    const doc = employmentRegister(ctx([r, row({ code: "E1", name: "A", m: 10 }), k], { otDays: [{ empCode: "E1", siteCode: "S1", day: "2026-11-01", hours: 2 }], exitReasons: { "E2|S2": "Resigned" } }));
+    expect(doc.sections.map((x) => x.formNo)).toEqual(["FORM No. XXVI", "FORM No. XXVI", "FORM XIII"]);
+    const t = doc.sections[0].table!;
+    expect(t.columns).toHaveLength(13 + 30);
+    expect(t.numbers).toHaveLength(43);
+    expect(t.rows[0]).toHaveLength(43);
+    expect(t.rows[0].slice(9, 13)).toEqual(["10", "4", "WO", "8"]);
+    expect(doc.sections[2].table!.columns).toHaveLength(12);
+    expect(doc.sections[2].table!.rows[0][10]).toBe("Resigned");
+  });
+
+  it("Form XXIII lists overtime with its dates, or says there was none", () => {
+    const r = row({ code: "E1", name: "A" }); r.pay.otHours = 8; r.pay.otWages = 1000;
+    const t = overtimeRegister(ctx([r], { otDays: [{ empCode: "E1", siteCode: "S1", day: "2026-11-05", hours: 8 }] })).sections[0].table!;
+    expect(t.rows[0].slice(5, 10)).toEqual(["5 (8 h)", 8, 62.5, 125, 1000]);
+    expect(overtimeRegister(ctx([row({ code: "E1", name: "A" })])).sections[0].table).toMatchObject({ rows: [], empty: "No overtime worked in the month of November 2026" });
+  });
+
+  it("Form XXIV: men and women, man-days and wages for the half-year", () => {
     const rows = [
       row({ code: "E1", name: "A", m: 7 }), row({ code: "E2", name: "B", gender: "Female", m: 7 }),
       row({ code: "E1", name: "A", m: 8 }), row({ code: "E2", name: "B", gender: "Female", m: 8 }), row({ code: "E3", name: "C", m: 8 }),
     ];
-    const doc = formXxiv(ctx(rows, { half: { year: 2026, half: 2 } }));
-    const s = doc.sections[0];
-    expect(s.formNo).toBe("Form XXIV");
-    expect(s.meta![0][1]).toBe("July to December 2026");
-    const kv = Object.fromEntries(s.kv!);
-    expect(kv["7. Maximum number of contract labour employed on any day: men / women / total"]).toContain("2 / 1 / 3");
-    expect(kv["10. Number of man-days worked"]).toBe(130);
-    expect(kv["11. Amount of wages paid (gross)"]).toBe(75000);
-    expect(s.table!.rows).toHaveLength(2);
-    expect(s.table!.rows[1].slice(0, 4)).toEqual(["August 2026", 3, 2, 1]);
+    const s = formXxiv(ctx(rows, { half: { year: 2026, half: 2 } })).sections[0];
+    expect(s.formNo).toBe("FORM XXIV");
+    expect(s.boxes![0][1]).toBe("31-Dec-2026");
+    const at = (n: string) => String(s.kv!.find(([k]) => k.startsWith(n))![1]);
+    expect(at("6.")).toMatch(/Men: 2 .*Women: 1 .*Total: 3/);
+    expect(at("8.")).toMatch(/Men: 78 .*Women: 52 .*Total: 130/);
+    expect(at("9.")).toContain("Total: Rs 75,000");
+    expect(at("(b) the contractor")).toBe("52");
+  });
+
+  it("Tamil Nadu profession tax: Form 14 per slab, Form 15 and Chennai's employee list", () => {
+    const a = row({ code: "E1", name: "A", m: 9, gross: 25000 }), b = row({ code: "E2", name: "B", m: 9, gross: 15000 }), other = row({ code: "E3", name: "C", m: 9, state: "Karnataka", site: "S2" });
+    for (const r of [a, b]) r.site.ptLocalBody = "Greater Chennai Corporation";
+    a.pay.pt = 180; other.pay.pt = 200; Object.assign(a.emp, { mobile: "9000000001", departmentId: 4 });
+    const doc = ptReturn(ctx([a, b, other], { half: { year: 2026, half: 1 }, ptSlabs: [{ from: 0, to: 21000, tax: 0 }, { from: 21001, to: 30000, tax: 180 }, { from: 30001, to: 0, tax: 425 }], departments: { 4: "Operations" } }));
+    expect(doc.sections.map((x) => x.formNo)).toEqual(["FORM 14", "FORM 15", "FORM 15"]);
+    const [f14, f15, list] = doc.sections.map((x) => x.table!);
+    expect(f14.rows.map((r) => [r[5], r[6]])).toEqual([[1, 0], [1, 180], [0, 0]]);
+    expect(f14.footer!.slice(5)).toEqual([2, 180]);
+    expect(f15.rows).toEqual([[1, "A (E1), Housekeeper", 25000, 180, ""]]);
+    expect(list.rows[0].slice(6, 11)).toEqual(["9000000001", a.emp.pan, "Operations", "Housekeeper", 25000]);
+    expect(ptReturn(ctx([b], { half: { year: 2026, half: 1 } })).sections).toHaveLength(3);
   });
 
   it("ER Form D groups by category and counts men and women", () => {
@@ -108,8 +149,10 @@ describe("document builders", () => {
 
   it("LWF statement uses the state's form (Form A in Tamil Nadu) and adds a per-worker annexure", () => {
     const doc = lwfFormD(ctx([row({ code: "E1", name: "A", lwf: 20, m: 12 }), row({ code: "E2", name: "B", lwf: 0, m: 12 })], { year: 2026 }));
-    expect(doc.sections[0].formNo).toBe("Form A");
-    expect(doc.sections[0].table!.footer).toEqual(["Total", 1, 20, 40, 60]);
+    expect(doc.sections[0]).toMatchObject({ formNo: "FORM A", rule: "[See rule 12(4)]" });
+    expect(doc.sections[0].table!.rows[0].slice(1, 5)).toEqual([1, 20, 40, 60]);
+    const ka = lwfFormD(ctx([row({ code: "E1", name: "A", lwf: 50, m: 12, state: "Karnataka" })], { year: 2026 })).sections[0];
+    expect(ka.kv!.map(([, v]) => v).slice(2, 6)).toEqual([1, "Rs 50", "Rs 100", "Rs 150"]);
     expect(doc.sections[1].table!.rows).toHaveLength(1);
   });
 });
@@ -153,7 +196,8 @@ describe("Payment of Bonus forms", () => {
     const kv = Object.fromEntries(d.sections[0].kv!);
     expect(kv["4. Total number of employees"]).toBe(4);
     expect(kv["5. Number of employees benefited by bonus payments"]).toBe(2);
-    expect(d.sections[0].table!.rows[0][2]).toBe(6997 + 1499);
+    expect(d.sections[0].table!.columns).toHaveLength(7);
+    expect(d.sections[0].table!.rows[0][0]).toBe(6997 + 1499);
   });
 });
 
@@ -217,6 +261,8 @@ describe("renderers", () => {
     expect(fmtCell(7)).toBe("7");
     expect(winAnsi("Rs ₹ 100 – ok")).not.toContain("₹");
     expect(rangeFor("half", "2026-2")).toMatchObject({ from: "2026-07", to: "2026-12" });
+    expect(rangeFor("half", "2026-1", true)).toMatchObject({ from: "2026-04", to: "2026-09" });
+    expect(rangeFor("half", "2026-2", true)).toMatchObject({ from: "2026-10", to: "2027-03" });
     expect(rangeFor("fy", "2026")).toMatchObject({ from: "2026-04", to: "2027-03" });
     expect(rangeFor("year", "x")).toBeNull();
   });

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Badge, one, PageHead, type SP } from "@/components/ui";
 import { hasFeature, requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { DOC_DEFS, FILES, YEAR_DOCS } from "@/lib/docs";
+import { DOC_DEFS, FILES, halfOptions, YEAR_DOCS } from "@/lib/docs";
 import { monthLabel } from "@/lib/format";
 import { formResolver } from "@/lib/registers/load";
 import { bankTemplateList } from "@/lib/services/bank-templates";
@@ -103,7 +103,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: SP }
           {YEAR_DOCS.map((d) => {
             const field = d.scope === "half" ? "half" : d.scope === "fy" ? "fy" : "year";
             const options = d.scope === "half"
-              ? years.flatMap((y) => [{ v: `${y}-2`, l: `Jul-Dec ${y}` }, { v: `${y}-1`, l: `Jan-Jun ${y}` }])
+              ? halfOptions(d.key, years)
               : d.scope === "fy" ? [...new Set([fyNow, ...years, ...years.map((y) => y - 1)])].sort((a, b) => b - a).map((y) => ({ v: String(y), l: `FY ${y}-${String((y + 1) % 100).padStart(2, "0")}` }))
                 : years.map((y) => ({ v: String(y), l: String(y) }));
             return (

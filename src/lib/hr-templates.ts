@@ -93,9 +93,11 @@ I agree to follow them, and I know that a breach may lead to disciplinary action
     kind: "experience", name: "Experience letter", title: "Experience certificate",
     body: `To whomsoever it may concern
 
-This is to certify that {{employee_name}} (Employee ID {{employee_id}}) worked with {{company_name}} as {{position}} at {{site}} from {{joining_date}} to {{exit_date}}, a service of {{service_period}}.
+This is to certify that {{employee_name}}, son / daughter / spouse of {{father_name}} (Employee ID {{employee_id}}), was employed with {{company_name}} from {{joining_date}} to {{exit_date}}, a service of {{service_period}}.
 
-The employee has been relieved from duty after completing the exit formalities.
+At the time of leaving, the employee was working as {{position}} and was posted at {{site}}.
+
+The employee has been relieved from duty after completing the exit formalities. This certificate is issued for the employee's record and for future employment.
 
 We wish {{employee_name}} success in the future.`,
   },

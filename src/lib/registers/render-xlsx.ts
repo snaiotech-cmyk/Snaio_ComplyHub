@@ -42,7 +42,7 @@ export async function renderXlsx(doc: DocModel): Promise<Buffer> {
   wb.creator = "ComplyHub";
   wb.created = new Date();
   const ws = wb.addWorksheet(doc.title.replace(/[\\/?*[\]:]/g, " ").slice(0, 31), {
-    pageSetup: { paperSize: 9, orientation: doc.orientation, fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
+    pageSetup: { paperSize: (doc.paper === "A3" ? 8 : 9) as ExcelJS.PaperSize, orientation: doc.orientation, fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
   });
   const widths: number[] = [];
   const track = (i: number, v: string) => { widths[i] = Math.min(Math.max(widths[i] ?? 8, v.length + 2), 45); };
@@ -156,7 +156,7 @@ export async function renderXlsx(doc: DocModel): Promise<Buffer> {
     for (const p of s.paragraphs ?? []) put([p]);
     if (s.signature) {
       put([]);
-      put(["Date:", "", "Signature of contractor / authorised signatory"]);
+      put([s.sign?.left ?? "Date:", "", s.sign?.right ?? "Signature of contractor / authorised signatory"]);
       put(["", "", [lh.signatory, lh.signatoryDesignation ? `(${lh.signatoryDesignation})` : ""].filter(Boolean).join(" ")]);
       r++;
     }

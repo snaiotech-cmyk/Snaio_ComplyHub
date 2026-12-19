@@ -1,7 +1,7 @@
 /** Data for registers, wage slips and statutory files (PF ECR, ESI, bank). */
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, gt, gte, inArray, lt, sql } from "drizzle-orm";
 import type { DB } from "../db";
-import { attendance, bankLayouts, clients, companyProfile, employees, payrollRecords, periods, placements, sites } from "../db/schema";
+import { attendance, bankLayouts, clients, companyProfile, employees, exits, payrollRecords, periods, placements, sites } from "../db/schema";
 import { r0, r2 } from "../payroll/round";
 import { MONTHS } from "../seeds";
 import type { PeriodSnapshot, RecordSnapshot } from "./snapshot";
@@ -108,24 +108,58 @@ export async function ecrFile(db: DB, tenantId: number, periodIds: number[]) {
 
 export const ESI_HEADERS = ["IP Number", "IP Name", "No of Days for which wages paid/payable during the month", "Total Monthly Wages", "Reason Code for Zero workings days", "Last Working Day"];
 
-/** ESIC monthly contribution upload (same columns as the portal's Excel template; Excel by default, CSV on request). */
+/** The ESIC template's reason codes for a month with 0 days. */
+export const ESI_REASONS: [number, string][] = [[0, "Without Reason"], [1, "On Leave"], [2, "Left Service"], [3, "Retired"], [4, "Out of Coverage"], [5, "Expired"], [6, "Non Implemented area"], [7, "Compliance by Immediate Employer"],
+  [8, "Suspension of work"], [9, "Strike/Lockout"], [10, "Retrenchment"], [11, "No Work"], [12, "Doesn't Belong To This Employer"], [13, "Duplicate IP"]];
+const exitCode = (reason?: string) => (reason === "Retired" ? 3 : reason === "Death" ? 5 : 2);
+const ddmmyyyy = (d: string) => d.split("-").reverse().join("/");
+
+/**
+ * ESIC monthly contribution upload (the columns and rules of the portal's MC template; Excel by default, CSV on request).
+ * One line per IP and month: days as whole numbers (a part day counts as one), reason 0 when paid. A covered worker with 0 days
+ * gets a reason code; one who left last month appears once more with 0 days, the reason and the last working day.
+ */
 export async function esiFile(db: DB, tenantId: number, periodIds: number[]) {
   const rows = await payrollRows(db, tenantId, periodIds);
-  const out = [ESI_HEADERS.join(",")];
-  const table: (string | number)[][] = [];
   const missing: { code: string; name: string; reason: string }[] = [];
-  for (const { r, e, p } of rows) {
-    if (r.esiWages <= 0) continue;
-    if (!e.esiNo) {
-      missing.push({ code: e.employeeCode, name: e.name, reason: "No ESI IP number" });
-      continue;
-    }
-    const reason = r.paidDays === 0 ? (p.dateOfExit ? "2" : "1") : "";
-    const lwd = p.dateOfExit ? p.dateOfExit.split("-").reverse().join("/") : "";
-    out.push([e.esiNo, cell(e.name, ","), r0(r.paidDays), r0(r.esiWages), reason, lwd].join(","));
-    table.push([e.esiNo, e.name, r0(r.paidDays), r0(r.esiWages), reason, lwd]);
+  const lines = new Map<string, { no: string; name: string; days: number; wages: number; reason: number; lwd: string }>();
+  const months = new Map<string, { y: number; m: number; sites: Set<number> }>();
+  for (const { per } of rows) {
+    const k = `${per.year}-${String(per.month).padStart(2, "0")}`;
+    if (!months.has(k)) months.set(k, { y: per.year, m: per.month, sites: new Set() });
+    months.get(k)!.sites.add(per.siteId);
   }
-  return { text: out.join("\n") + "\n", rows: table, missing, count: out.length - 1 };
+  const reasons = new Map((await db.select({ id: exits.placementId, reason: exits.exitReason }).from(exits).where(eq(exits.tenantId, tenantId))).map((x) => [x.id, x.reason]));
+  for (const [k, { y, m, sites: at }] of months) {
+    const ym = y * 12 + m - 1, inMonth = sql<number>`(${periods.year} * 12 + ${periods.month} - 1)`;
+    // who ESI covered in the six months before, and where they worked last month
+    const before = await db.select({ emp: payrollRecords.employeeId, siteId: periods.siteId, ym: inMonth }).from(payrollRecords).innerJoin(periods, eq(periods.id, payrollRecords.periodId))
+      .where(and(eq(payrollRecords.tenantId, tenantId), gt(payrollRecords.esiWages, 0), gte(inMonth, ym - 6), lt(inMonth, ym)));
+    const covered = new Set(before.map((x) => x.emp));
+    for (const { r, e, p } of rows.filter((x) => x.per.year === y && x.per.month === m)) {
+      const none = r.paidDays === 0 && r.esiWages <= 0;
+      if (none ? !covered.has(e.id) || !e.esiNo : r.esiWages <= 0) continue;
+      if (!e.esiNo) { missing.push({ code: e.employeeCode, name: e.name, reason: "No ESI IP number" }); continue; }
+      const left = none && p.dateOfExit && reasons.get(p.id) !== "Transferred" ? p.dateOfExit : "";
+      const l = lines.get(`${k}|${e.esiNo}`), next = { no: e.esiNo, name: e.name, days: Math.ceil(r.paidDays), wages: r.esiWages, reason: none ? (left ? exitCode(reasons.get(p.id)) : 1) : 0, lwd: left ? ddmmyyyy(left) : "" };
+      // a worker at two sites in the month is one line
+      if (!l) lines.set(`${k}|${e.esiNo}`, next);
+      else if (!none) lines.set(`${k}|${e.esiNo}`, { ...next, days: Math.min(l.days + next.days, 31), wages: l.wages + next.wages });
+    }
+    const gone = [...new Set(before.filter((x) => x.ym === ym - 1 && at.has(x.siteId)).map((x) => x.emp))];
+    if (!gone.length) continue;
+    const start = `${k}-01`;
+    const pls = await db.select({ id: placements.id, emp: placements.employeeId, exit: placements.dateOfExit, no: employees.esiNo, name: employees.name }).from(placements).innerJoin(employees, eq(employees.id, placements.employeeId))
+      .where(and(eq(placements.tenantId, tenantId), inArray(placements.employeeId, gone))).orderBy(asc(placements.dateOfExit));
+    for (const emp of gone) {
+      const mine = pls.filter((x) => x.emp === emp), lastPl = mine[mine.length - 1];
+      if (!lastPl?.no || mine.some((x) => !x.exit || x.exit >= start) || lines.has(`${k}|${lastPl.no}`)) continue;
+      lines.set(`${k}|${lastPl.no}`, { no: lastPl.no, name: lastPl.name, days: 0, wages: 0, reason: exitCode(reasons.get(lastPl.id)), lwd: ddmmyyyy(lastPl.exit!) });
+    }
+  }
+  const table = [...lines.values()].map((l): (string | number)[] => [l.no, l.name, l.days, r0(l.wages), l.reason, l.lwd]);
+  const out = [ESI_HEADERS.join(","), ...table.map((l) => l.map((v) => cell(v, ",")).join(","))];
+  return { text: out.join("\n") + "\n", rows: table, missing, count: table.length };
 }
 
 /** Statutory dues for the selected months: what to pay and by when. */

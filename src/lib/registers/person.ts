@@ -73,6 +73,21 @@ export function epfForm11(ctx: PersonCtx): DocModel {
   }]);
 }
 
+/** The employment form on the company letterhead, filled from what the person sent or HR entered, for signature and the personal file. */
+export function employmentForm(ctx: PersonCtx): DocModel {
+  const { pl, site } = ctx.placements[0], e = ctx.emp, d = ctx.details ?? {}, doc = model("employment-form", "Employment form", ctx, []);
+  return { ...doc, sections: [
+    { title: "EMPLOYMENT FORM", meta: [["Employee ID", e.code], ["Date of joining", dmy(pl.doj)], ["Position", pl.designation], ["Place of work", [site.name, site.location].filter(Boolean).join(", ")]],
+      table: { columns: [{ label: "1. Personal details", share: 0.36 }, { label: "", share: 0.64 }], rows: [["Full name", e.name], ["Father's / spouse's name", e.father], ["Date of birth", dmy(e.dob)], ["Gender", e.gender], ["Marital status", e.maritalStatus || d.maritalStatus || ""], ["Mobile number", e.contactNo ?? ""], ["Email", e.email ?? ""], ["Identification marks", e.identificationMarks ?? ""]] } },
+    { table: { columns: [{ label: "2. Address", share: 0.36 }, { label: "", share: 0.64 }], rows: [["Permanent address", e.permanentAddress], ["Present address", e.localAddress || e.permanentAddress]] } },
+    { table: { columns: [{ label: "3. Identity, PF and ESI", share: 0.36 }, { label: "", share: 0.64 }], rows: [["Aadhaar", mask(e.aadhaar)], ["PAN", e.pan], ["PF UAN", e.uan], ["ESI number", e.esiNo], ["Previous PF number", d.previousPf ?? ""], ["Exit date from previous employer", dmy(d.previousExit)]] } },
+    { table: { columns: [{ label: "4. Bank account for salary", share: 0.36 }, { label: "", share: 0.64 }], rows: [["Bank", e.bankName], ["Account number", mask(e.account)], ["IFSC", e.ifsc]] } },
+    { table: { columns: [{ label: "5. Nominee", share: 0.36 }, { label: "", share: 0.64 }], rows: [["Name of nominee", d.nominee ?? ""], ["Relation", d.nomineeRelation ?? ""]] } },
+    { paragraphs: ["DECLARATION: The details above are true and complete to the best of my knowledge. I will inform the company in writing of any change. I understand that a false statement may lead to the end of my employment, as per law."],
+      signature: true, sign: { left: "Signature of the employee: ____________________   Date: ____________", right: "Verified by: authorised signatory" } },
+  ] };
+}
+
 export const PERSON_BUILDERS: Record<string, (ctx: PersonCtx) => DocModel> = {
-  "employment-card": employmentCard, "service-certificate": serviceCertificate, "appointment-letter": appointmentLetter, "epf-form-11": epfForm11,
+  "employment-form": employmentForm, "employment-card": employmentCard, "service-certificate": serviceCertificate, "appointment-letter": appointmentLetter, "epf-form-11": epfForm11,
 };

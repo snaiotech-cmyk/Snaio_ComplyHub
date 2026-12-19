@@ -1,5 +1,6 @@
 /** Quick Generate batches: upload a sheet, calculate with the company's rules, build documents from it. */
 import ExcelJS from "exceljs";
+import { getDocDef } from "../docs";
 import Papa from "papaparse";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { DB } from "../db";
@@ -171,7 +172,7 @@ export async function buildQuickDocument(db: DB, tenantId: number, batchId: numb
   const first = rows[0];
   const fy = first.month >= 4 ? first.year : first.year - 1;
   const model = build({
-    rows, lh, forms, label: b.name, fy, year: first.year, half: { year: first.year, half: first.month <= 6 ? 1 : 2 },
+    rows, lh, forms, label: b.name, fy, year: first.year, half: getDocDef(doc)?.fyHalf ? { year: first.month <= 3 ? first.year - 1 : first.year, half: first.month >= 4 && first.month <= 9 ? 1 : 2 } : { year: first.year, half: first.month <= 6 ? 1 : 2 },
     bonusPct: 8.33, recoveries: [], accidents: [], maternity: [],
   });
   model.fileName = `${model.fileName}`;

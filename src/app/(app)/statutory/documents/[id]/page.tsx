@@ -4,7 +4,7 @@ import { DocForm, kindTone, KIND_SHORT } from "@/components/statutory";
 import { Badge, Flash, one, PageHead, type SP } from "@/components/ui";
 import { hasFeature, requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { getDocDef } from "@/lib/docs";
+import { getDocDef, halfOptions } from "@/lib/docs";
 import { monthLabel } from "@/lib/format";
 import { featuresForDoc } from "@/lib/plans";
 import { formResolver } from "@/lib/registers/load";
@@ -101,7 +101,7 @@ export default async function DocPage({ params, searchParams }: { params: Promis
             can("pdf") ? (
               <form action={`/reports/print/${key}`} method="get" className="btnrow">
                 <select name={scope} defaultValue={scope === "half" ? `${years[0]}-2` : String(years[0])}>
-                  {scope === "half" ? years.flatMap((y) => [<option key={`${y}-2`} value={`${y}-2`}>Jul-Dec {y}</option>, <option key={`${y}-1`} value={`${y}-1`}>Jan-Jun {y}</option>])
+                  {scope === "half" ? halfOptions(key, years).map((o) => <option key={o.v} value={o.v}>{o.l}</option>)
                     : scope === "fy" ? [...new Set([...years, ...years.map((y) => y - 1)])].sort((x, y) => y - x).map((y) => <option key={y} value={y}>FY {y}-{String((y + 1) % 100).padStart(2, "0")}</option>)
                       : years.map((y) => <option key={y} value={y}>{y}</option>)}
                 </select>

@@ -2,11 +2,11 @@
  * Turns database rows into document models. Approved and locked months use the details frozen at approval
  * (see services/snapshot.ts), so their registers do not change when a master is edited later.
  */
-import { and, asc, eq, gte, inArray, isNull, lte, or } from "drizzle-orm";
+import { and, asc, eq, gt, gte, inArray, isNull, lte, or } from "drizzle-orm";
 import type { DB } from "../db";
 import {
-  accidentReports, advanceRecoveries, advances, bankLayouts, bankTemplates, clients, employees, exits, formNumbers, holidays, joinings, maternityRecords,
-  periods, placements, sites, statutoryConfigs,
+  accidentReports, advanceRecoveries, advances, bankLayouts, bankTemplates, clients, dailyAttendance, departments, employees, exits, formNumbers, holidays, joinings, maternityRecords,
+  periods, placements, ptSlabs, sites, statutoryConfigs,
   companyProfile,
 } from "../db/schema";
 import { DOC_DEFS, getDocDef } from "../docs";
@@ -38,7 +38,7 @@ export const toRegClient = (c: Partial<Client>): RegClient => ({
 export const toRegEmp = (e: Partial<Emp>): RegEmp => ({
   code: e.employeeCode ?? "", name: e.name ?? "", father: e.fatherSpouseName ?? "", gender: e.gender ?? "", dob: e.dateOfBirth ?? "",
   permanentAddress: e.permanentAddress ?? "", localAddress: e.localAddress ?? "", uan: e.uan ?? "", esiNo: e.esiNo ?? "",
-  bankName: e.bankName ?? "", account: e.accountNumber ?? "", ifsc: e.ifsc ?? "", pan: e.pan ?? "",
+  bankName: e.bankName ?? "", account: e.accountNumber ?? "", ifsc: e.ifsc ?? "", pan: e.pan ?? "", email: e.email ?? "", mobile: e.contactNo ?? "", departmentId: e.departmentId ?? null,
 });
 export const toRegPl = (p: Partial<Pl>): RegPlacement => ({
   designation: p.designation ?? "", skill: p.skill ?? "", doj: p.dateOfJoining ?? "", doe: p.dateOfExit ?? "", wageType: p.wageType ?? "Monthly",
@@ -86,11 +86,12 @@ export async function formResolver(db: DB, tenantId: number): Promise<FormResolv
 }
 
 /** Months of a half-year, financial year or calendar year as [from, to] (inclusive, yyyy-mm). */
-export function rangeFor(scope: string, value: string): { from: string; to: string; label: string } | null {
+export function rangeFor(scope: string, value: string, fyHalf = false): { from: string; to: string; label: string } | null {
   if (scope === "half") {
     const m = /^(\d{4})-([12])$/.exec(value);
     if (!m) return null;
     const y = Number(m[1]);
+    if (fyHalf) return m[2] === "1" ? { from: `${y}-04`, to: `${y}-09`, label: `Apr-Sep ${y}` } : { from: `${y}-10`, to: `${y + 1}-03`, label: `Oct ${y} - Mar ${y + 1}` };
     return m[2] === "1" ? { from: `${y}-01`, to: `${y}-06`, label: `Jan-Jun ${y}` } : { from: `${y}-07`, to: `${y}-12`, label: `Jul-Dec ${y}` };
   }
   if (!/^\d{4}$/.test(value)) return null;
@@ -148,6 +149,25 @@ async function advanceLines(db: DB, tenantId: number, ids: number[]): Promise<Ad
   return out;
 }
 
+/** Overtime hours marked day by day in these site-months. */
+async function otDays(db: DB, tenantId: number, ids: number[]) {
+  if (!ids.length) return [];
+  const ps = await db.select({ y: periods.year, m: periods.month, siteId: periods.siteId }).from(periods).where(and(eq(periods.tenantId, tenantId), inArray(periods.id, ids)));
+  const on = new Set(ps.map((p) => `${p.siteId}|${p.y}-${String(p.m).padStart(2, "0")}`)), starts = ps.map((p) => monthStart(p.y, p.m)).sort(), ends = ps.map((p) => monthEnd(p.y, p.m)).sort();
+  if (!ps.length) return [];
+  const rows = await db.select({ empCode: employees.employeeCode, siteCode: sites.siteCode, siteId: placements.siteId, day: dailyAttendance.day, hours: dailyAttendance.otHours }).from(dailyAttendance)
+    .innerJoin(placements, eq(placements.id, dailyAttendance.placementId)).innerJoin(employees, eq(employees.id, placements.employeeId)).innerJoin(sites, eq(sites.id, placements.siteId))
+    .where(and(eq(dailyAttendance.tenantId, tenantId), gt(dailyAttendance.otHours, 0), gte(dailyAttendance.day, starts[0]), lte(dailyAttendance.day, ends[ends.length - 1]), inArray(placements.siteId, [...new Set(ps.map((p) => p.siteId))])))
+    .orderBy(asc(dailyAttendance.day));
+  return rows.filter((r) => on.has(`${r.siteId}|${r.day.slice(0, 7)}`)).map(({ empCode, siteCode, day, hours }) => ({ empCode, siteCode, day, hours }));
+}
+
+async function exitReasons(db: DB, tenantId: number): Promise<Record<string, string>> {
+  const rows = await db.select({ emp: employees.employeeCode, site: sites.siteCode, reason: exits.exitReason, status: exits.status }).from(exits)
+    .innerJoin(placements, eq(placements.id, exits.placementId)).innerJoin(employees, eq(employees.id, placements.employeeId)).innerJoin(sites, eq(sites.id, placements.siteId)).where(eq(exits.tenantId, tenantId)).orderBy(asc(exits.id));
+  return Object.fromEntries(rows.filter((r) => ["Exited", "Paid"].includes(r.status)).map((r) => [`${r.emp}|${r.site}`, r.reason]));
+}
+
 async function periodExtras(db: DB, tenantId: number, ids: number[], rows: RegRow[]) {
   const recRows = ids.length ? await db.select({ r: advanceRecoveries, a: advances, e: employees, s: sites, per: periods }).from(advanceRecoveries)
     .innerJoin(advances, eq(advances.id, advanceRecoveries.advanceId)).innerJoin(placements, eq(placements.id, advances.placementId))
@@ -200,14 +220,14 @@ async function employmentRowsWithoutPayroll(db: DB, tenantId: number, ids: numbe
   const maxEnd = pers.reduce((m, x) => (monthEnd(x.p.year, x.p.month) > m ? monthEnd(x.p.year, x.p.month) : m), "0000");
   const pls = await db.select({ p: placements, e: employees }).from(placements).innerJoin(employees, eq(employees.id, placements.employeeId))
     .where(and(eq(placements.tenantId, tenantId), inArray(placements.siteId, siteIds), lte(placements.dateOfJoining, maxEnd), or(isNull(placements.dateOfExit), gte(placements.dateOfExit, minStart))));
-  const have = new Set(rows.map((r) => `${r.emp.code}|${r.site.code}`));
+  const have = new Set(rows.map((r) => `${r.emp.code}|${r.periodKey}`));
   const zero = Object.fromEntries(Object.keys(rows[0]?.pay ?? { paidDays: 0 }).map((k) => [k, 0])) as unknown as RegRow["pay"];
   const out: RegRow[] = [];
-  for (const { p, e } of pls) {
-    const per = pers.find((x) => x.s.id === p.siteId)!;
+  for (const { p, e } of pls) for (const per of pers) {
+    if (per.s.id !== p.siteId || p.dateOfJoining > monthEnd(per.p.year, per.p.month) || (p.dateOfExit && p.dateOfExit < monthStart(per.p.year, per.p.month))) continue;
     const ps = per.p.snapshot as PeriodSnapshot | null;
     const site = toRegSite(ps?.site ?? per.s);
-    if (have.has(`${e.employeeCode}|${site.code}`)) continue;
+    if (have.has(`${e.employeeCode}|${per.p.id}`)) continue;
     out.push({
       periodKey: String(per.p.id), year: per.p.year, month: per.p.month, status: per.p.status, site, client: toRegClient(ps?.client ?? per.c),
       emp: toRegEmp(e), pl: toRegPl(p), att: null, pay: { ...zero, componentBreakup: "", paymentDate: "", paymentRef: "", bonusEligible: false }, muster: [],
@@ -253,7 +273,7 @@ async function buildInner(db: DB, tenantId: number, req: DocRequest, scope: stri
     if (!ids.length) return { error: "Choose months on the Registers and files page first." };
   } else {
     const value = def.scope === "half" ? req.half : def.scope === "fy" ? req.fy : req.year;
-    const range = rangeFor(def.scope, value ?? "");
+    const range = rangeFor(def.scope, value ?? "", !!getDocDef(req.doc)?.fyHalf);
     if (!range) return { error: def.scope === "half" ? "Choose a half-year." : def.scope === "fy" ? "Choose a financial year." : "Choose a year." };
     const siteIds = (req.sites ?? "").split(",").map(Number).filter((n) => n > 0);
     ids = await periodIdsInRange(db, tenantId, range.from, range.to, siteIds);
@@ -275,6 +295,15 @@ async function buildInner(db: DB, tenantId: number, req: DocRequest, scope: stri
     const ls = await db.select({ d: bankLayouts.debitAccount, on: bankLayouts.isDefault }).from(bankLayouts).where(eq(bankLayouts.tenantId, tenantId));
     const ts = await db.select({ d: bankTemplates.debitAccount }).from(bankTemplates).where(eq(bankTemplates.tenantId, tenantId)).orderBy(bankTemplates.id);
     extra.debitAccount = (ls.find((l) => l.on) ?? ls[0])?.d || ts.findLast((x) => x.d)?.d || "";
+  }
+  if (req.doc === "overtime-register" || req.doc === "employment-register") extra.otDays = await otDays(db, tenantId, ids);
+  if (req.doc === "employment-register") extra.exitReasons = await exitReasons(db, tenantId);
+  if (req.doc === "pt-return") {
+    const end = monthEnd(Number(req.half!.slice(0, 4)) + (req.half!.endsWith("2") ? 1 : 0), req.half!.endsWith("2") ? 3 : 9);
+    const all = (await db.select().from(ptSlabs).where(and(eq(ptSlabs.tenantId, tenantId), eq(ptSlabs.stateName, "Tamil Nadu"), eq(ptSlabs.active, true)))).filter((s) => s.basis === "Half-yearly" && s.effectiveFrom <= end);
+    const newest = all.reduce((m, s) => (s.effectiveFrom > m ? s.effectiveFrom : m), "");
+    extra.ptSlabs = all.filter((s) => s.effectiveFrom === newest).map((s) => ({ from: s.fromAmount, to: s.toAmount, tax: s.amount }));
+    extra.departments = Object.fromEntries((await db.select({ id: departments.id, name: departments.name }).from(departments).where(eq(departments.tenantId, tenantId))).map((d) => [d.id, d.name]));
   }
   let rows = await loadRegRows(db, tenantId, ids);
   if (req.doc === "employment-register") rows = [...rows, ...(await employmentRowsWithoutPayroll(db, tenantId, ids, rows))];

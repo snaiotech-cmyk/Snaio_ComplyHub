@@ -52,6 +52,7 @@ export default async function JoiningFile({ params, searchParams }: { params: Pr
         <div className="card">
           <h3>Print</h3>
           <ul>
+            <li><Link href={`/reports/print/employment-form?joining=${j.id}`}>Employment form (to sign)</Link></li>
             <li><Link href={`/reports/print/appointment-letter?joining=${j.id}`}>Appointment letter</Link></li>
             <li><Link href={`/reports/print/epf-form-11?joining=${j.id}`}>EPF Form 11 (declaration)</Link></li>
             <li><Link href={`/reports/print/employment-card?employee=${e.id}`}>Employment card</Link></li>

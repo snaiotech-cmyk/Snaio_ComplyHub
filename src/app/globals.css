@@ -683,6 +683,13 @@ ul.errors { margin: 6px 0 0 18px; padding: 0; }
 .doc .slip th { background: #eef2ff; }
 .doc .slip tfoot td { background: #f1f5f9; }
 .doc .slip p { margin: 0 14px 12px; padding: 10px 12px; border-radius: 8px; background: #ecfdf5; border: 1px solid #bbf0d4; font-size: 13px; font-weight: 700; color: #065f46; }
+/* a slip in an official form: centred headings, plain notes */
+.doc .slip-form > div:first-child { border: 0; }
+.doc .slip-form .formno, .doc .slip-form > div.formno:first-child { background: none; color: inherit; text-align: center; font-size: 14px; letter-spacing: 0; padding: 12px 14px 0; }
+.doc .slip-form .subtitle { text-align: center; }
+.doc .slip-form p { background: none; border: 0; padding: 0; font-size: 11px; font-weight: 400; color: inherit; }
+.doc .slip-form .sign { margin: 34px 14px 12px; }
+.doc .slip-form table.boxes { margin: 10px 14px; }
 @media print { .doc .slip { border-radius: 0; } }
 
 /* maps: progress */

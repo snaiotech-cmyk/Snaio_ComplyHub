@@ -78,7 +78,7 @@ d("documents, frozen months and central masters on Postgres", () => {
     }
     const reg = await buildDocument(db, tenantId, { doc: "wage-register", periods });
     if ("error" in reg) throw new Error(reg.error);
-    expect(reg.model.sections.map((s) => s.formNo).sort()).toEqual(["Form XVII", "Form XXVII"]);
+    expect(reg.model.sections.map((s) => s.formNo).sort()).toEqual(["FORM No. XXVII", "FORM XVII"]);
     expect(reg.unverified).toBe(true);
   });
 
@@ -99,8 +99,8 @@ d("documents, frozen months and central masters on Postgres", () => {
     const tn = await periodFor(db, tenantId, "FT-TN-01");
     const before = await buildDocument(db, tenantId, { doc: "wage-register", periods: String(kl.p.id) });
     if ("error" in before) throw new Error(before.error);
-    const firstName = before.model.sections[0].table!.rows[0][2] as string;
-    const code = before.model.sections[0].table!.rows[0][1] as string;
+    const firstName = before.model.sections[0].table!.rows[0][1] as string;
+    const code = before.model.sections[0].table!.rows[0][2] as string;
     await setPeriodStatus(db, tenantId, kl.p.id, "approve", "test");
 
     // change the worker, the site and the company after approval
@@ -111,12 +111,12 @@ d("documents, frozen months and central masters on Postgres", () => {
 
     const after = await buildDocument(db, tenantId, { doc: "wage-register", periods: String(kl.p.id) });
     if ("error" in after) throw new Error(after.error);
-    expect(after.model.sections[0].table!.rows[0][2]).toBe(firstName);
-    expect(after.model.sections[0].meta!.find(([k]) => k.startsWith("Nature"))![1]).toContain("Coastline Kochi Store");
+    expect(after.model.sections[0].table!.rows[0][1]).toBe(firstName);
+    expect(after.model.sections[0].boxes!.flat().join(" ")).toContain("Coastline Kochi Store");
     expect(after.model.letterhead.name).toBe("Sunrise Facility Services Pvt Ltd");
     const slips = await buildDocument(db, tenantId, { doc: "muster-roll", periods: String(kl.p.id) });
     if ("error" in slips) throw new Error(slips.error);
-    expect(slips.model.sections[0].table!.rows[0][1]).toBe(firstName);
+    expect(slips.model.sections[0].table!.rows[0][1]).toBe(`${firstName} (${code})`);
 
     // an open month follows the masters
     const open = await buildDocument(db, tenantId, { doc: "wage-register", periods: String(tn.p.id) });
@@ -127,7 +127,7 @@ d("documents, frozen months and central masters on Postgres", () => {
     await setPeriodStatus(db, tenantId, kl.p.id, "reopen", "test", "Correction from client");
     const reopened = await buildDocument(db, tenantId, { doc: "wage-register", periods: String(kl.p.id) });
     if ("error" in reopened) throw new Error(reopened.error);
-    expect(reopened.model.sections[0].table!.rows.some((r) => r[2] === "Renamed Worker")).toBe(true);
+    expect(reopened.model.sections[0].table!.rows.some((r) => r[1] === "Renamed Worker")).toBe(true);
     await saveRecord(db, tenantId, getResource("employees")!, e.id, { name: firstName });
   });
 

@@ -43,7 +43,7 @@ export const SEED_LWF: Record<string, { employee: number; employer: number; mont
 
 type Slab = [from: number, to: number, amount: number, feb: number];
 export const SEED_PT: Record<string, { basis: "Monthly" | "Half-yearly"; months: number[]; localBody: string; slabs: Slab[] }> = {
-  "Tamil Nadu": { basis: "Half-yearly", months: [9, 3], localBody: "Greater Chennai Corporation", slabs: [[0, 21000, 0, 0], [21001, 30000, 180, 0], [30001, 45000, 425, 0], [45001, 60000, 930, 0], [60001, 75000, 1250, 0], [75001, 0, 1500, 0]] },
+  "Tamil Nadu": { basis: "Half-yearly", months: [8, 1], localBody: "Greater Chennai Corporation", slabs: [[0, 21000, 0, 0], [21001, 30000, 180, 0], [30001, 45000, 425, 0], [45001, 60000, 930, 0], [60001, 75000, 1025, 0], [75001, 0, 1250, 0]] },
   Karnataka: { basis: "Monthly", months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], localBody: "", slabs: [[0, 24999.99, 0, 0], [25000, 0, 200, 300]] },
   "Andhra Pradesh": { basis: "Monthly", months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], localBody: "", slabs: [[0, 15000, 0, 0], [15001, 20000, 150, 0], [20001, 0, 200, 0]] },
   Telangana: { basis: "Monthly", months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], localBody: "", slabs: [[0, 15000, 0, 0], [15001, 20000, 150, 0], [20001, 0, 200, 0]] },

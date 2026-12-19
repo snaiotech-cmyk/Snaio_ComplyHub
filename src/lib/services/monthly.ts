@@ -217,7 +217,16 @@ async function halfYearGross(db: DB, tenantId: number, year: number, month: numb
   return out;
 }
 
-/** One worker's earlier gross of the half-year; months worked but not in ComplyHub count at the monthly salary. */
+/** The months of the PT half-year still to come after this one (tax deducted in August or January is for the whole half-year). */
+export function halfYearRest(year: number, month: number): { y: number; m: number }[] {
+  const n = month >= 4 && month <= 9 ? 9 - month : (15 - month) % 12;
+  return Array.from({ length: n }, (_, i) => (month + i + 1 > 12 ? { y: year + 1, m: month + i - 11 } : { y: year, m: month + i + 1 }));
+}
+
+/**
+ * One worker's gross of the half-year outside this month: earlier months from payroll (months worked but not in ComplyHub
+ * count at the monthly salary), and the months still to come at the monthly salary until the last working day.
+ */
 function halfYearPrior(got: Map<string, number>, employeeId: number, p: typeof placements.$inferSelect, year: number, month: number) {
   const salary = p.wageType === "Daily" ? r2(p.dailyRate * 26) : r2(p.basic + p.da + p.hra + p.conveyance + p.special);
   let gross = 0, estimated = 0;
@@ -226,6 +235,7 @@ function halfYearPrior(got: Map<string, number>, employeeId: number, p: typeof p
     if (g != null) gross += g;
     else if (p.dateOfJoining <= monthEnd(y, m)) { gross += salary; estimated++; }
   }
+  for (const { y, m } of halfYearRest(year, month)) if (!p.dateOfExit || p.dateOfExit >= monthEnd(y, m)) gross += salary;
   return { gross: r2(gross), estimated };
 }
 

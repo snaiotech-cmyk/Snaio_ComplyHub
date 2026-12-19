@@ -49,7 +49,7 @@ export async function renderPdf(doc: DocModel): Promise<Uint8Array> {
   pdf.setCreator("ComplyHub");
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
-  const [W, H] = doc.orientation === "landscape" ? [841.89, 595.28] : [595.28, 841.89];
+  const [W, H] = doc.paper === "A3" ? [1190.55, 841.89] : doc.orientation === "landscape" ? [841.89, 595.28] : [595.28, 841.89];
   let logo: PDFImage | null = null;
   if (doc.letterhead.logo) {
     try {
@@ -136,16 +136,17 @@ export async function renderPdf(doc: DocModel): Promise<Uint8Array> {
         widths = min.map((w, i) => w + (more[i] / m) * (avail - used));
       }
     }
+    if (t.columns.every((c) => c.share)) widths = t.columns.map((c) => avail * c.share!);
     const cellLines = (vals: string[], f: PDFFont) => vals.map((v, i) => wrap(v, f, size, widths[i] - 4));
     const rowH = (lines: string[][]) => Math.max(...lines.map((l) => l.length)) * (size + 2) + 4;
-    const drawRow = (lines: string[][], h: number, head: boolean, nums: boolean[]) => {
+    const drawRow = (lines: string[][], h: number, head: boolean, nums: boolean[], foot = false) => {
       let x = M;
       lines.forEach((ls, i) => {
         if (head) page.drawRectangle({ x, y: y - h, width: widths[i], height: h, color: GREY });
         page.drawRectangle({ x, y: y - h, width: widths[i], height: h, borderColor: LINE, borderWidth: 0.4 });
         ls.forEach((ln, k) => {
           const f = head ? bold : font;
-          const tx = nums[i] && !head ? x + widths[i] - 2 - f.widthOfTextAtSize(ln, size) : x + 2;
+          const tx = nums[i] && (!head || foot) ? x + widths[i] - 2 - f.widthOfTextAtSize(ln, size) : x + 2;
           page.drawText(ln, { x: tx, y: y - 2 - size - k * (size + 2), size, font: f, color: INK });
         });
         x += widths[i];
@@ -195,7 +196,7 @@ export async function renderPdf(doc: DocModel): Promise<Uint8Array> {
       const ls = cellLines(t.columns.map((c, i) => fmtCell(t.footer![i], c)), bold);
       const h = rowH(ls);
       ensure(h);
-      drawRow(ls, h, true, nums);
+      drawRow(ls, h, true, nums, true);
     }
     y -= 6;
   };
@@ -222,11 +223,11 @@ export async function renderPdf(doc: DocModel): Promise<Uint8Array> {
 
   const kv = (pairs: [string, Cell][]) => doc.official ? boxes(pairs.map(([k, v]) => [k, v])) : drawTable({ columns: [{ label: "Particulars" }, { label: "Details" }], rows: pairs.map(([k, v]) => [k, fmtCell(v)]) });
 
-  const signature = () => {
+  const signature = (who?: DocSection["sign"]) => {
     ensure(48);
     y -= 26;
-    text("Date: ____________", M, y, 8);
-    const s1 = "Signature of contractor / authorised signatory";
+    text(who?.left ?? "Date: ____________", M, y, 8);
+    const s1 = who?.right ?? "Signature of contractor / authorised signatory";
     const s2 = [doc.letterhead.signatory, doc.letterhead.signatoryDesignation ? `(${doc.letterhead.signatoryDesignation})` : ""].filter(Boolean).join(" ");
     text(s1, W - M - font.widthOfTextAtSize(s1, 8), y, 8);
     if (s2) text(s2, W - M - font.widthOfTextAtSize(winAnsi(s2), 8), y - 11, 8);
@@ -236,7 +237,7 @@ export async function renderPdf(doc: DocModel): Promise<Uint8Array> {
 
   const section = (s: DocSection, first: boolean) => {
     if (s.newPage && !first) newPage();
-    if (doc.official) { /* the form's own boxes name the establishment */ }
+    if (doc.official) { if (s.compact) ensure(330); /* the form's own boxes name the establishment */ }
     else if (first || s.newPage) letterhead(false);
     else if (s.compact) { ensure(160); letterhead(true); }
     if (s.formNo) center(s.formNo, 10, bold);
@@ -253,7 +254,7 @@ export async function renderPdf(doc: DocModel): Promise<Uint8Array> {
       y -= 4;
     }
     if (s.table && !doc.official) drawTable(s.table);
-    if (s.signature) signature();
+    if (s.signature) signature(s.sign);
     if (s.compact) {
       page.drawLine({ start: { x: M, y: y + 2 }, end: { x: W - M, y: y + 2 }, thickness: 0.3, color: LINE, dashArray: [3, 3] });
       y -= 8;

@@ -209,9 +209,12 @@ const professionTax = (p: string, st: string, name: string, covers: string, form
 // ------------------------------------------------------------------ the states
 
 const TN = "Tamil Nadu";
-const TN_PT = professionTax("tn", TN, "Tamil Nadu Urban Local Bodies Act, 1998 and Tamil Nadu Urban Local Bodies Rules, 2023 (profession tax)",
-  "Half-yearly profession tax on salaries, deducted by the employer and paid to the corporation or municipality where the establishment is.",
-  "Half-yearly return", "Half-yearly", "Within 30 days of the start of each half-year (April-September, October-March)", "Tamil Nadu Urban Local Bodies Rules, 2023");
+const TN_PT: SeedAct = {
+  ...professionTax("tn", TN, "Tamil Nadu Urban Local Bodies Act, 1998 and Tamil Nadu Urban Local Bodies Rules, 2023 (profession tax)",
+    "Half-yearly profession tax on salaries, deducted by the employer and paid to the corporation or municipality where the establishment is.",
+    "Forms 14 and 15", "Half-yearly", "By 30 September and 31 March", "Tamil Nadu Urban Local Bodies Rules, 2023 (rules 277 and 278)"),
+  docs: [builtin("tn", TN, "pt-return", "Half-yearly", "By 30 September and 31 March")],
+};
 
 const KA = "Karnataka";
 const KARNATAKA: SeedAct[] = [

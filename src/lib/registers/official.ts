@@ -10,23 +10,23 @@ import { safeFile, type Cell, type DocColumn, type DocModel, type DocSection } f
 import type { PersonCtx } from "./person";
 import type { FormResolver, RegClient, RegRow, RegSite } from "./types";
 
-const cols = (...labels: (string | [string, Partial<DocColumn>])[]): DocColumn[] => labels.map((l) => (typeof l === "string" ? { label: l } : { label: l[0], ...l[1] }));
-const N0 = { num: true, dp: 0 };
-const N2 = { num: true };
-const ms = (n: string) => (n ? (/^m\/s/i.test(n) ? n : `M/s ${n}`) : "");
-const both = (client: string, contractor: string) => [ms(client), ms(contractor)].filter(Boolean).join(", ");
+export const cols = (...labels: (string | [string, Partial<DocColumn>])[]): DocColumn[] => labels.map((l) => (typeof l === "string" ? { label: l } : { label: l[0], ...l[1] }));
+export const N0 = { num: true, dp: 0 };
+export const N2 = { num: true };
+export const ms = (n: string) => (n ? (/^m\/s/i.test(n) ? n : `M/s ${n}`) : "");
+export const both = (client: string, contractor: string) => [ms(client), ms(contractor)].filter(Boolean).join(", ");
 const female = (r: RegRow) => /^f/i.test(r.emp.gender), male = (r: RegRow) => /^m/i.test(r.emp.gender);
 const paid = (d: string, a: number) => [dmy(d), a ? `Rs ${a.toLocaleString("en-IN")}` : ""].filter(Boolean).join(", ");
-const upper = (f: { formNo: string }) => f.formNo.replace(/^forms?\s*(no\.?)?\s*/i, "FORM ");
-const siteAddress = (s: RegSite, c: RegClient) => [s.name, s.address || c.address, s.location, s.state].filter((x, i, a) => x && a.indexOf(x) === i).join(", ");
-const byCode = (a: RegRow, b: RegRow) => a.emp.code.localeCompare(b.emp.code, "en", { numeric: true });
-const leaveDays = (r: RegRow) => (r.att ? r.att.cl + r.att.sl + r.att.el || r.att.paidLeave : 0);
+export const upper = (f: { formNo: string }) => f.formNo.replace(/^forms?\s*(no\.?)?\s*/i, "FORM ");
+export const siteAddress = (s: RegSite, c: RegClient) => [s.name, s.address || c.address, s.location, s.state].filter((x, i, a) => x && a.indexOf(x) === i).join(", ");
+export const byCode = (a: RegRow, b: RegRow) => a.emp.code.localeCompare(b.emp.code, "en", { numeric: true });
+export const leaveDays = (r: RegRow) => (r.att ? r.att.cl + r.att.sl + r.att.el || r.att.paidLeave : 0);
 
-const official = (key: string, ctx: BuildCtx, sections: DocSection[]): DocModel => ({
+export const official = (key: string, ctx: BuildCtx, sections: DocSection[]): DocModel => ({
   key, title: getDocDef(key)?.name ?? key, orientation: "landscape", official: true, letterhead: ctx.lh, fileName: safeFile(`${key}-${ctx.label}`),
   sections: sections.map((s) => ({ ...s, newPage: sections.length > 1 })),
 });
-const nil = (ctx: BuildCtx, key: string, title: string): DocSection => ({ formNo: upper(ctx.forms(key)), title, paragraphs: [`No workers in this selection (${ctx.label}).`] });
+export const nil = (ctx: BuildCtx, key: string, title: string): DocSection => ({ formNo: upper(ctx.forms(key)), title, paragraphs: [`No workers in this selection (${ctx.label}).`] });
 
 // ------------------------------------------------------------------ Form XXIX: advances, damage or loss, fines
 const XXIX = "REGISTER OF ADVANCES, DEDUCTIONS FOR DAMAGE OR LOSS AND FINES";

@@ -141,7 +141,7 @@ export interface PayrollInput {
   manualTds?: number | null;
   /** PT typed by hand; skips the slab lookup when set. */
   manualPt?: number | null;
-  /** Half-yearly PT states: gross earned in the earlier months of this half-year (April-September, October-March). */
+  /** Half-yearly PT states: gross of the other months of this half-year (April-September, October-March): earned before, expected after. */
   halfYearPrior?: number;
   /** Days of maternity leave this month, and who pays: "Automatic" = ESI when the worker is covered by it. */
   maternity?: { days: number; paidBy: string };
@@ -215,7 +215,7 @@ export function pfWagesOf(st: StatutoryRule, w: { basicDa: number; contractBasic
   return Math.max(w.basicDa, Math.min(w.basicDa + w.others, st.epfWageCeiling));
 }
 
-/** halfYearGross: gross earned in the half-year so far including this month (half-yearly states); without it, six months' salary. */
+/** halfYearGross: gross of the whole half-year, with the months still to come at the monthly salary (half-yearly states); without it, six months' salary. */
 export function professionalTax(contractGross: number, month: number, slabs: PtSlab[], halfYearGross?: number): number {
   for (const s of slabs) {
     if (!s.months.includes(month)) continue;

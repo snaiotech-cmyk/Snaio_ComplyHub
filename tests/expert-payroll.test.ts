@@ -13,7 +13,7 @@ import { calculatePayroll, pfWagesOf, professionalTax, type ComponentDef, type P
 import { cleanStructure, ctcBreakup, DEFAULT_STRUCTURE, type CtcStructure } from "@/lib/payroll/ctc";
 import { getResource, NEW_OPTION } from "@/lib/resources";
 import { SEED_PT, SEED_STATUTORY, SEED_TAX_CONFIG, SEED_TAX_SLABS } from "@/lib/seeds";
-import { halfYearMonths, approveAttendance, importAttendance, openMonth, runPayroll } from "@/lib/services/monthly";
+import { halfYearMonths, halfYearRest, approveAttendance, importAttendance, openMonth, runPayroll } from "@/lib/services/monthly";
 import { saveSalary } from "@/lib/services/payroll-import";
 import { exitPreview } from "@/lib/services/people";
 import { addNewOptions, getRecord, parseValues, refOptions, refsForSubmit, saveRecord } from "@/lib/services/records";
@@ -62,16 +62,23 @@ describe("PF wages", () => {
 });
 
 describe("professional tax by half-year", () => {
-  const tn = SEED_PT["Tamil Nadu"].slabs.map(([fromAmount, toAmount, amount, febAmount]) => ({ basis: "Half-yearly" as const, months: [9, 3], fromAmount, toAmount, amount, febAmount }));
+  const tn = SEED_PT["Tamil Nadu"].slabs.map(([fromAmount, toAmount, amount, febAmount]) => ({ basis: "Half-yearly" as const, months: [8, 1], fromAmount, toAmount, amount, febAmount }));
   it("uses what was earned in the half-year, not six months' salary", () => {
-    expect(professionalTax(10000, 9, tn)).toBe(930);
-    expect(professionalTax(10000, 9, tn, 44000)).toBe(425);
-    expect(professionalTax(10000, 8, tn, 44000)).toBe(0);
+    expect(professionalTax(10000, 8, tn)).toBe(930);
+    expect(professionalTax(10000, 8, tn, 44000)).toBe(425);
+    expect(professionalTax(10000, 9, tn, 44000)).toBe(0);
+    // the Greater Chennai Corporation's slabs (notice of 4 August 2026)
+    expect([21000, 21001, 30001, 45001, 60001, 75000, 75001, 300000].map((x) => professionalTax(0, 1, tn, x))).toEqual([0, 180, 425, 930, 1025, 1025, 1250, 1250]);
+    expect(SEED_PT["Tamil Nadu"].months).toEqual([8, 1]);
   });
   it("knows the half-years", () => {
     expect(halfYearMonths(2026, 9).map((x) => x.m)).toEqual([4, 5, 6, 7, 8]);
     expect(halfYearMonths(2027, 3)).toEqual([{ y: 2026, m: 10 }, { y: 2026, m: 11 }, { y: 2026, m: 12 }, { y: 2027, m: 1 }, { y: 2027, m: 2 }]);
     expect(halfYearMonths(2026, 4)).toEqual([]);
+    expect(halfYearRest(2026, 8)).toEqual([{ y: 2026, m: 9 }]);
+    expect(halfYearRest(2027, 1)).toEqual([{ y: 2027, m: 2 }, { y: 2027, m: 3 }]);
+    expect(halfYearRest(2026, 11)).toEqual([{ y: 2026, m: 12 }, { y: 2027, m: 1 }, { y: 2027, m: 2 }, { y: 2027, m: 3 }]);
+    expect([halfYearRest(2026, 9), halfYearRest(2027, 3)]).toEqual([[], []]);
   });
 });
 
@@ -176,17 +183,17 @@ d("expert changes on Postgres", () => {
     await openMonth(db, t, 2027, 3, [tn.s.id]);
     const people = await db.select({ code: schema.employees.employeeCode }).from(schema.placements).innerJoin(schema.employees, eq(schema.employees.id, schema.placements.employeeId))
       .where(and(eq(schema.placements.tenantId, t), eq(schema.placements.siteId, tn.s.id), eq(schema.placements.status, "Active")));
-    const csv = [ATTENDANCE_HEADERS.join(","), ...people.map((x) => ["FT-TN-01", "March", 2027, x.code, 27, 4, 0, 0, 0, 0, 0, 0, "", ""].join(","))].join("\n");
-    const r = await importAttendance(db, t, 1, "mar.csv", csv);
+    const csv = [ATTENDANCE_HEADERS.join(","), ...people.map((x) => ["FT-TN-01", "January", 2027, x.code, 26, 5, 0, 0, 0, 0, 0, 0, "", ""].join(","))].join("\n");
+    const r = await importAttendance(db, t, 1, "jan.csv", csv);
     expect(r.errors).toEqual([]);
     await approveAttendance(db, t, r.periodIds[0], "HR");
     await runPayroll(db, t, r.periodIds[0]);
     const recs = await db.select().from(schema.payrollRecords).where(eq(schema.payrollRecords.periodId, r.periodIds[0]));
-    const slabs = SEED_PT["Tamil Nadu"].slabs.map(([fromAmount, toAmount, amount, febAmount]) => ({ basis: "Half-yearly" as const, months: [9, 3], fromAmount, toAmount, amount, febAmount }));
+    const slabs = SEED_PT["Tamil Nadu"].slabs.map(([fromAmount, toAmount, amount, febAmount]) => ({ basis: "Half-yearly" as const, months: [8, 1], fromAmount, toAmount, amount, febAmount }));
     for (const x of recs) {
       const [dec] = await db.select().from(schema.payrollRecords).where(and(eq(schema.payrollRecords.periodId, tn.p.id), eq(schema.payrollRecords.placementId, x.placementId)));
-      expect(x.pt).toBe(professionalTax(0, 3, slabs, dec.gross + x.contractGross * 4 + x.gross));
-      expect(x.warnings).toMatch(/4 earlier months/);
+      expect(x.pt).toBe(professionalTax(0, 1, slabs, dec.gross + x.contractGross * 4 + x.gross));
+      expect(x.warnings).toMatch(/[12] earlier months?/);
       if (x.bonusEligible) expect(x.componentBreakup).toContain(`BON ${Math.round(x.bonusWages * 0.1)}`);
     }
     const [p] = await db.select().from(schema.placements).where(and(eq(schema.placements.tenantId, t), eq(schema.placements.status, "Active"))).limit(1);

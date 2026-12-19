@@ -10,6 +10,7 @@ export interface RegClient { code: string; name: string; address: string; peRegN
 export interface RegEmp {
   code: string; name: string; father: string; gender: string; dob: string; permanentAddress: string; localAddress: string;
   uan: string; esiNo: string; bankName: string; account: string; ifsc: string; pan: string;
+  email?: string; mobile?: string; departmentId?: number | null;
 }
 export interface RegPlacement {
   designation: string; skill: string; doj: string; doe: string; wageType: string; dailyRate: number;

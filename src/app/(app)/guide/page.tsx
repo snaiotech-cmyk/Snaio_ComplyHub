@@ -190,7 +190,7 @@ export default async function Guide({ searchParams }: { searchParams: SP }) {
           <li>Overtime = (Basic + DA) / wage basis / 8 hours x 2 x OT hours.</li>
           <li>PF 12%: from September 2026, when Basic + DA is below Rs 25,000 the other monthly components except HRA are added, up to Rs 25,000. Overtime and bonus do not count. Earlier months: Basic + DA.</li>
           <li>ESI 0.75% / 3.25% when the monthly rate is within the ESI ceiling (Rs 25,000 for disabled workers); no employee share when the average daily wage is Rs 176 or less.</li>
-          <li>PT from the state slab: Tamil Nadu, Kerala and Puducherry in September and March on the earnings of the half-year, other states monthly. LWF in the state&apos;s LWF months.</li>
+          <li>PT from the state slab: Tamil Nadu in August and January, Kerala and Puducherry in September and March, on the income of the half-year, other states monthly. LWF in the state&apos;s LWF months.</li>
           <li>Bonus wages each month: Basic + DA earned, counted up to the higher of Rs 7,000 or the minimum wage (Payment of Bonus Act).</li>
           <li>TDS = yearly projection of the monthly salary on the chosen regime, with standard deduction, rebate and 4% cess, divided by 12.</li>
           <li>Advances and fines are recovered within the 50% total deduction limit; fines are limited to 3% of wages.</li>
