@@ -38,6 +38,7 @@ export const DOC_DEFS: DocDef[] = [
   { key: "esi-form-11", name: "Accident book", act: "Employees' State Insurance Act, 1948", scope: "period", who: "ESIC, inspector", form: "Form 11", ruleRef: "Regulation 66" },
   { key: "maternity-form-a", name: "Muster roll of women workers (maternity benefit)", act: "Maternity Benefit Act, 1961", scope: "period", who: "Inspector", form: "Form A", ruleRef: "Section 20, Rule 3" },
   { key: "statutory-dues", name: "Statutory dues summary (PF, ESI, PT, LWF, TDS)", act: "EPF, ESI, PT, LWF, Income Tax", scope: "period", who: "Accounts", form: "Challan working" },
+  { key: "bonus-form-c-month", name: "Bonus paid with the month's salary", act: "Payment of Bonus Act, 1965", scope: "period", who: "Inspector", form: "Form C", ruleRef: "Rule 4(c)" },
   { key: "bank-sheet", name: "Bank salary sheet (letter to the bank)", act: "Payment of Wages", scope: "period", who: "Your bank", form: "On letterhead" },
   { key: "clm-pack", name: "Client audit pack (summary per site)", act: CLRA, scope: "period", who: "Principal employer", form: "CLM summary" },
   { key: "form-xxiv", name: "Half-yearly return by contractor", act: CLRA, scope: "half", who: "Licensing officer", form: "Form XXIV", ruleRef: "Rule 82(1)", perSite: true },

@@ -1,5 +1,5 @@
 /** HTML view of a document model: the same content as the PDF and Excel downloads. */
-import { fmtCell, type DocModel, type DocSection } from "@/lib/registers/model";
+import { fmtCell, headRows, type DocModel, type DocSection } from "@/lib/registers/model";
 import type { Letterhead } from "@/lib/services/snapshot";
 
 function LetterheadView({ lh }: { lh: Letterhead }) {
@@ -18,20 +18,27 @@ function LetterheadView({ lh }: { lh: Letterhead }) {
   );
 }
 
-function Section({ s, lh, first }: { s: DocSection; lh: Letterhead; first: boolean }) {
+function Section({ s, lh, first, official }: { s: DocSection; lh: Letterhead; first: boolean; official?: boolean }) {
+  const heads = s.table?.groups?.length ? headRows(s.table) : null;
   const body = (
     <>
-      {first || s.newPage ? <LetterheadView lh={lh} /> : s.compact ? <div><b>{lh.name}</b></div> : null}
+      {official ? null : first || s.newPage ? <LetterheadView lh={lh} /> : s.compact ? <div><b>{lh.name}</b></div> : null}
       {s.formNo ? <div className="formno">{s.formNo}</div> : null}
+      {s.rule ? <div className="subtitle">{s.rule}</div> : null}
       {s.title ? <h1>{s.title}</h1> : null}
       {s.subtitle ? <div className="subtitle">{s.subtitle}</div> : null}
+      {s.boxes?.length ? <table className="boxes"><tbody>{s.boxes.map((b, i) => <tr key={i}>{b.map((v, j) => (j % 2 ? <td key={j} colSpan={j === b.length - 1 && b.length < 4 ? 3 : 1}><b>{fmtCell(v)}</b></td> : <th key={j}>{fmtCell(v)}</th>))}</tr>)}</tbody></table> : null}
       {s.meta?.length ? <div className="meta">{s.meta.map(([k, v], i) => <div key={i}>{k}: <b>{fmtCell(v)}</b></div>)}</div> : null}
       {s.kv?.length ? (
         <table className="kv" style={{ marginBottom: 10 }}><tbody>{s.kv.map(([k, v], i) => <tr key={i}><td>{k}</td><td>{fmtCell(v)}</td></tr>)}</tbody></table>
       ) : null}
       {s.table ? (
-        <table>
-          <thead><tr>{s.table.columns.map((c, i) => <th key={i}>{c.label}</th>)}</tr></thead>
+        <table className={official ? (s.table.columns.length > 22 ? "form-xwide" : s.table.columns.length > 14 ? "form-wide" : undefined) : undefined}>
+          <thead>
+            {heads ? <><tr>{heads.top.map((h) => <th key={h.at} colSpan={h.span} rowSpan={h.down ? 2 : 1}>{h.label}</th>)}</tr><tr>{heads.sub.map((h) => <th key={h.at}>{h.label}</th>)}</tr></>
+              : <tr>{s.table.columns.map((c, i) => <th key={i}>{c.label}</th>)}</tr>}
+            {s.table.numbers ? <tr className="nums">{s.table.numbers.map((n, i) => <th key={i}>{n}</th>)}</tr> : null}
+          </thead>
           <tbody>
             {s.table.rows.map((r, i) => (
               <tr key={i}>{r.map((v, j) => <td key={j} className={s.table!.columns[j]?.num ? "num" : undefined}>{fmtCell(v, s.table!.columns[j])}</td>)}</tr>
@@ -57,7 +64,7 @@ function Section({ s, lh, first }: { s: DocSection; lh: Letterhead; first: boole
 export function DocView({ doc, unverified }: { doc: DocModel; unverified?: boolean }) {
   return (
     <>
-      {doc.sections.map((s, i) => <Section key={i} s={s} lh={doc.letterhead} first={i === 0} />)}
+      {doc.sections.map((s, i) => <Section key={i} s={s} lh={doc.letterhead} first={i === 0} official={doc.official} />)}
       {doc.notes?.map((n, i) => <p key={i} className="small">{n}</p>)}
     </>
   );

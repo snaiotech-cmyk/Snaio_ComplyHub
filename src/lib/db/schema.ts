@@ -242,6 +242,8 @@ export const employees = pgTable("employees", {
   salutation: text("salutation"),
   name: text("name").notNull(),
   fatherSpouseName: text("father_spouse_name"),
+  /** printed on the service certificate (Form XV) */
+  identificationMarks: text("identification_marks"),
   gender: text("gender"),
   dateOfBirth: date("date_of_birth", { mode: "string" }),
   contactNo: text("contact_no"),
@@ -625,6 +627,7 @@ export const advances = pgTable("advances", {
   installment: money("installment"),
   balance: money("balance"),
   showCauseGiven: boolean("show_cause_given").notNull().default(false),
+  showCauseDate: date("show_cause_date", { mode: "string" }),
   status: varchar("status", { length: 20 }).notNull().default("Active"), // Active | Closed
   createdAt: created(),
 });
@@ -711,6 +714,10 @@ export const accidentReports = pgTable("accident_reports", {
   witnesses: text("witnesses"),
   shiftDepartment: text("shift_department"),
   reportedToEsicOn: date("reported_to_esic_on", { mode: "string" }),
+  noticeDate: date("notice_date", { mode: "string" }),
+  noticeTime: text("notice_time"),
+  noticeBy: text("notice_by"),
+  enteredBy: text("entered_by"),
   remarks: text("remarks"),
 });
 
@@ -736,6 +743,14 @@ export const maternityRecords = pgTable("maternity_records", {
   twoChildren: boolean("two_children").notNull().default(false),
   /** Automatic (ESI when covered) | ESI | Company */
   paidBy: varchar("paid_by", { length: 12 }).notNull().default("Automatic"),
+  illnessProofDate: date("illness_proof_date", { mode: "string" }),
+  leave9PaidOn: date("leave9_paid_on", { mode: "string" }),
+  leave9Amount: money("leave9_amount"),
+  leave10PaidOn: date("leave10_paid_on", { mode: "string" }),
+  leave10Amount: money("leave10_amount"),
+  leave10Period: text("leave10_period"),
+  deathDetails: text("death_details"),
+  childPayee: text("child_payee"),
   nominee: text("nominee"),
   dischargeDate: date("discharge_date", { mode: "string" }),
   remarks: text("remarks"),

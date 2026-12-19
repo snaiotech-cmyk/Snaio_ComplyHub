@@ -15,7 +15,7 @@ export interface RegPlacement {
   designation: string; skill: string; doj: string; doe: string; wageType: string; dailyRate: number;
   basic: number; da: number; hra: number; conveyance: number; special: number;
 }
-export interface RegAtt { worked: number; weeklyOffs: number; holidays: number; cl: number; sl: number; el: number; paidLeave: number; lop: number; otHours: number; remarks: string }
+export interface RegAtt { worked: number; weeklyOffs: number; holidays: number; cl: number; sl: number; el: number; paidLeave: number; lop: number; maternity?: number; otHours: number; remarks: string }
 export interface RegPay {
   paidDays: number; otHours: number; contractGross: number; basic: number; da: number; hra: number; conveyance: number; special: number;
   otWages: number; otherEarnings: number; gross: number; pfWages: number; esiWages: number; epfEmployee: number; esiEmployee: number;
@@ -38,11 +38,17 @@ export interface Recovery {
 export interface Accident {
   date: string; time: string; empCode: string; empName: string; esiNo: string; gender: string; dob: string; designation: string;
   siteCode: string; shiftDepartment: string; place: string; activity: string; cause: string; injury: string; witnesses: string; reportedOn: string; remarks: string;
+  address?: string; noticeDate?: string; noticeTime?: string; noticeBy?: string; enteredBy?: string;
+}
+/** One advance, damage or fine as it stands at the end of a wage month. */
+export interface AdvanceLine {
+  empCode: string; siteCode: string; year: number; month: number; group: "Advance" | "Damage" | "Fine"; date: string; reason: string; showCause: string; total: number; installments: number; completedOn: string;
 }
 export interface Maternity {
   empCode: string; siteCode: string; noticeDate: string; proofOfPregnancyDate: string; leaveFrom: string; leaveTo: string; eventType: string;
   eventDate: string; proofOfEventDate: string; advancePaidOn: string; advanceAmount: number; balancePaidOn: string; balanceAmount: number;
   medicalBonusPaidOn: string; medicalBonusAmount: number; nominee: string; dischargeDate: string; remarks: string;
+  illnessProofDate?: string; leave9PaidOn?: string; leave9Amount?: number; leave10PaidOn?: string; leave10Amount?: number; leave10Period?: string; deathDetails?: string; childPayee?: string;
 }
 
 /** Resolves the form number, act and rule for a document in a state (falls back to the central row). */

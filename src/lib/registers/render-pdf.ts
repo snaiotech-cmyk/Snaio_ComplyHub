@@ -3,7 +3,7 @@
  * page of every section that starts a page, table headers repeated on each page, page numbers.
  */
 import { PDFDocument, PDFFont, PDFImage, PDFPage, rgb, StandardFonts } from "pdf-lib";
-import { fmtCell, type Cell, type DocModel, type DocSection, type DocTable } from "./model";
+import { fmtCell, headRows, type Cell, type DocModel, type DocSection, type DocTable } from "./model";
 
 const M = 28; // margin, points
 const GREY = rgb(0.94, 0.94, 0.94);
@@ -107,8 +107,13 @@ export async function renderPdf(doc: DocModel): Promise<Uint8Array> {
   };
 
   const drawTable = (t: DocTable) => {
+    if (doc.official) {
+      // long headings may break after a slash, never inside a word
+      const slash = (s: string) => s.replace(/(\w|')\/(?=\w)/g, "$1/ ");
+      t = { ...t, columns: t.columns.map((c) => ({ ...c, label: slash(c.label) })), groups: t.groups?.map((g) => ({ ...g, label: slash(g.label) })) };
+    }
     const n = t.columns.length;
-    const size = n > 26 ? 5.5 : n > 18 ? 6.5 : n > 10 ? 7 : 8;
+    let size = n > 26 ? 5.5 : n > 18 ? 6.5 : n > 10 ? 7 : 8;
     const avail = W - 2 * M;
     // width by content: longest header word and typical cell length, then scaled to the page
     const sample = t.rows.slice(0, 200);
@@ -119,7 +124,18 @@ export async function renderPdf(doc: DocModel): Promise<Uint8Array> {
       return Math.max(head, typical, size * 1.6) + 6;
     });
     const total = want.reduce((a, b) => a + b, 0);
-    const widths = want.map((w) => (w / total) * avail);
+    let widths = want.map((w) => (w / total) * avail);
+    if (doc.official) {
+      const word = (s: string, f: PDFFont) => Math.max(0, ...winAnsi(s).split(/\s+/).map((w) => f.widthOfTextAtSize(w, size)));
+      const least = () => t.columns.map((c, i) => Math.max(word(c.label, bold), ...sample.map((r) => word(fmtCell(r[i], c), font)), t.footer ? word(fmtCell(t.footer[i], c), bold) : 0) + 5);
+      let min = least();
+      while (min.reduce((a, b) => a + b, 0) > avail && size > 4.5) { size -= 0.25; min = least(); }
+      const used = min.reduce((a, b) => a + b, 0);
+      if (used <= avail) {
+        const more = want.map((w, i) => Math.max(0, w - min[i]) + 1), m = more.reduce((a, b) => a + b, 0);
+        widths = min.map((w, i) => w + (more[i] / m) * (avail - used));
+      }
+    }
     const cellLines = (vals: string[], f: PDFFont) => vals.map((v, i) => wrap(v, f, size, widths[i] - 4));
     const rowH = (lines: string[][]) => Math.max(...lines.map((l) => l.length)) * (size + 2) + 4;
     const drawRow = (lines: string[][], h: number, head: boolean, nums: boolean[]) => {
@@ -136,16 +152,43 @@ export async function renderPdf(doc: DocModel): Promise<Uint8Array> {
       });
       y -= h;
     };
-    const headLines = cellLines(t.columns.map((c) => c.label), bold);
-    const headH = rowH(headLines);
     const nums = t.columns.map((c) => !!c.num);
+    const box = (ls: string[], x: number, top: number, w: number, h: number, mid: boolean) => {
+      page.drawRectangle({ x, y: top - h, width: w, height: h, color: GREY, borderColor: LINE, borderWidth: 0.4 });
+      ls.forEach((ln, k) => page.drawText(ln, { x: mid ? x + (w - bold.widthOfTextAtSize(ln, size)) / 2 : x + 2, y: top - 2 - size - k * (size + 2), size, font: bold, color: INK }));
+    };
+    const high = (n: number) => n * (size + 2) + 4;
+    const g = t.groups?.length ? headRows(t) : null;
+    const xs = widths.map((_, i) => M + widths.slice(0, i).reduce((a, b) => a + b, 0));
+    const spanW = (at: number, span: number) => widths.slice(at, at + span).reduce((a, b) => a + b, 0);
+    const numH = t.numbers ? size + 6 : 0;
+    const plain = g ? [] : cellLines(t.columns.map((c) => c.label), bold);
+    const topH = g ? Math.max(...g.top.filter((c) => !c.down).map((c) => high(wrap(c.label, bold, size, spanW(c.at, c.span) - 4).length))) : 0;
+    const subH = g ? Math.max(...g.sub.map((c) => high(wrap(c.label, bold, size, widths[c.at] - 4).length)), ...g.top.filter((c) => c.down).map((c) => high(wrap(c.label, bold, size, widths[c.at] - 4).length) - topH)) : 0;
+    const headH = (g ? topH + subH : rowH(plain)) + numH;
+    const drawHead = () => {
+      if (g) {
+        for (const c of g.top) { const w = spanW(c.at, c.span); box(wrap(c.label, bold, size, w - 4), xs[c.at], y, w, c.down ? topH + subH : topH, !c.down); }
+        for (const c of g.sub) box(wrap(c.label, bold, size, widths[c.at] - 4), xs[c.at], y - topH, widths[c.at], subH, false);
+        y -= topH + subH;
+      } else drawRow(plain, rowH(plain), true, nums);
+      if (t.numbers) { t.numbers.forEach((n, i) => box([winAnsi(n)], xs[i], y, widths[i], numH, true)); y -= numH; }
+    };
     ensure(headH + size + 8);
-    drawRow(headLines, headH, true, nums);
+    drawHead();
+    if (!t.rows.length && doc.official) {
+      // one line across the whole form
+      const h = size + 12, note = winAnsi(t.empty ?? "NIL");
+      page.drawRectangle({ x: M, y: y - h, width: avail, height: h, borderColor: LINE, borderWidth: 0.4 });
+      page.drawText(note, { x: M + (avail - bold.widthOfTextAtSize(note, size + 1)) / 2, y: y - h / 2 - size / 2 + 1, size: size + 1, font: bold, color: INK });
+      y -= h + 6;
+      return;
+    }
     const all = t.rows.length ? t.rows : [[t.empty ?? "NIL", ...Array(n - 1).fill("")]];
     for (const r of all) {
       const ls = cellLines(t.columns.map((c, i) => fmtCell(r[i], c)), font);
       const h = rowH(ls);
-      if (y - h < M + 14) { newPage(); drawRow(headLines, headH, true, nums); }
+      if (y - h < M + 14) { newPage(); drawHead(); }
       drawRow(ls, h, false, nums);
     }
     if (t.footer) {
@@ -157,7 +200,27 @@ export async function renderPdf(doc: DocModel): Promise<Uint8Array> {
     y -= 6;
   };
 
-  const kv = (pairs: [string, Cell][]) => drawTable({ columns: [{ label: "Particulars" }, { label: "Details" }], rows: pairs.map(([k, v]) => [k, fmtCell(v)]) });
+  /** bordered label and value boxes of an official form */
+  const boxes = (rows: Cell[][]) => {
+    const A = W - 2 * M, size = 8;
+    for (const row of rows) {
+      const lw = A * (row.length === 2 && doc.orientation === "portrait" ? 0.42 : 0.2), vw = (A - lw * (row.length / 2)) / (row.length / 2);
+      const cells = row.map((v, i) => wrap(fmtCell(v), i % 2 ? bold : font, size, (i % 2 ? vw : lw) - 6));
+      const h = Math.max(...cells.map((c) => c.length)) * (size + 2) + 5;
+      ensure(h);
+      let x = M;
+      cells.forEach((ls, i) => {
+        const w = i % 2 ? vw : lw;
+        page.drawRectangle({ x, y: y - h, width: w, height: h, borderColor: LINE, borderWidth: 0.4 });
+        ls.forEach((ln, k) => text(ln, x + 3, y - 2 - size - k * (size + 2), size, i % 2 ? bold : font));
+        x += w;
+      });
+      y -= h;
+    }
+    y -= 6;
+  };
+
+  const kv = (pairs: [string, Cell][]) => doc.official ? boxes(pairs.map(([k, v]) => [k, v])) : drawTable({ columns: [{ label: "Particulars" }, { label: "Details" }], rows: pairs.map(([k, v]) => [k, fmtCell(v)]) });
 
   const signature = () => {
     ensure(48);
@@ -173,19 +236,23 @@ export async function renderPdf(doc: DocModel): Promise<Uint8Array> {
 
   const section = (s: DocSection, first: boolean) => {
     if (s.newPage && !first) newPage();
-    if (first || s.newPage) letterhead(false);
+    if (doc.official) { /* the form's own boxes name the establishment */ }
+    else if (first || s.newPage) letterhead(false);
     else if (s.compact) { ensure(160); letterhead(true); }
     if (s.formNo) center(s.formNo, 10, bold);
+    if (s.rule) center(s.rule, 8);
     if (s.title) center(s.title, 11, bold);
     if (s.subtitle) center(s.subtitle, 7.5);
     y -= 3;
+    if (s.boxes?.length) boxes(s.boxes);
     if (s.meta?.length) meta(s.meta);
     if (s.kv?.length) kv(s.kv);
+    if (s.table && doc.official) drawTable(s.table);
     for (const p of s.paragraphs ?? []) {
       for (const ln of wrap(p, font, 9, W - 2 * M)) { ensure(12); text(ln, M, y - 9, 9); y -= 12; }
       y -= 4;
     }
-    if (s.table) drawTable(s.table);
+    if (s.table && !doc.official) drawTable(s.table);
     if (s.signature) signature();
     if (s.compact) {
       page.drawLine({ start: { x: M, y: y + 2 }, end: { x: W - M, y: y + 2 }, thickness: 0.3, color: LINE, dashArray: [3, 3] });

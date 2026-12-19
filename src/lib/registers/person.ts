@@ -4,12 +4,13 @@ import { r2 } from "../payroll/round";
 import type { Letterhead } from "../services/snapshot";
 import type { DocModel, DocSection } from "./model";
 import { safeFile } from "./model";
+import { employmentCard, serviceCertificate } from "./official";
 import type { FormResolver, RegClient, RegEmp, RegPlacement, RegSite } from "./types";
 
 export interface PersonCtx {
   lh: Letterhead;
   forms: FormResolver;
-  emp: RegEmp & { contactNo?: string; email?: string; aadhaar?: string; maritalStatus?: string };
+  emp: RegEmp & { contactNo?: string; email?: string; aadhaar?: string; maritalStatus?: string; identificationMarks?: string };
   placements: { pl: RegPlacement; site: RegSite; client: RegClient }[];
   exit?: { date: string; reason: string };
   /** joining details: nominee, relation, previous PF, etc. */
@@ -31,39 +32,6 @@ function head(forms: FormResolver, key: string, state?: string) {
 const model = (key: string, title: string, ctx: PersonCtx, sections: DocSection[]): DocModel => ({
   key, title, orientation: "portrait", letterhead: ctx.lh, sections, fileName: safeFile(`${key}-${ctx.emp.code}`),
 });
-
-export function employmentCard(ctx: PersonCtx): DocModel {
-  return model("employment-card", "Employment card", ctx, ctx.placements.map(({ pl, site, client }, i) => ({
-    newPage: i > 0, ...head(ctx.forms, "employment-card", site.state), signature: true,
-    kv: [
-      ["Name and address of contractor", `${ctx.lh.name}${ctx.lh.address ? `, ${ctx.lh.address}` : ""}`],
-      ["Licence no and date", [ctx.lh.raw.contractorLicenceNo, site.licenceNo].filter(Boolean).join(" / ")],
-      ["Name and address of principal employer", `${client.name}${client.address ? `, ${client.address}` : ""}`],
-      ["Nature and location of work", `${site.natureOfWork || pl.designation}, ${site.name}${site.location ? `, ${site.location}` : ""}`],
-      ["Name of workman", ctx.emp.name], ["Employee ID", ctx.emp.code], ["S.No in register of workmen", ""],
-      ["Wage rate (with particulars of unit in case of piece work)", rate(pl)], ["Wage period", "Monthly"],
-      ["Tenure of employment", `From ${dmy(pl.doj)}${pl.doe ? ` to ${dmy(pl.doe)}` : ""}`], ["Remarks", `${pl.designation} (${pl.skill})`],
-    ],
-  })));
-}
-
-export function serviceCertificate(ctx: PersonCtx): DocModel {
-  const { pl, site, client } = ctx.placements[0];
-  return model("service-certificate", "Service certificate", ctx, [{
-    ...head(ctx.forms, "service-certificate", site.state), signature: true,
-    kv: [
-      ["Name and address of contractor", `${ctx.lh.name}${ctx.lh.address ? `, ${ctx.lh.address}` : ""}`],
-      ["Name and address of principal employer", `${client.name}${client.address ? `, ${client.address}` : ""}`],
-      ["Nature and location of work", `${site.natureOfWork || pl.designation}, ${site.name}${site.location ? `, ${site.location}` : ""}`],
-      ["Name and address of workman", `${ctx.emp.name} (${ctx.emp.code}), ${ctx.emp.permanentAddress}`],
-      ["Father's / husband's name", ctx.emp.father], ["Date of birth or age", dmy(ctx.emp.dob)], ["Identification marks", ""],
-    ],
-    table: {
-      columns: [{ label: "S.No", num: true, dp: 0 }, { label: "Total period of employment: from" }, { label: "To" }, { label: "Nature of work done" }, { label: "Rate of wages" }, { label: "Remarks" }],
-      rows: [[1, dmy(pl.doj), dmy(ctx.exit?.date || pl.doe), pl.designation, rate(pl), ctx.exit?.reason ?? ""]],
-    },
-  }]);
-}
 
 export function appointmentLetter(ctx: PersonCtx): DocModel {
   const { pl, site, client } = ctx.placements[0];

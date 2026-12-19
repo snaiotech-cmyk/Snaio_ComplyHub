@@ -215,3 +215,7 @@ The database tests also include `integration-docs`, `joining` and `performance` 
 - `services/filings.ts` and `lib/filings.ts`: papers per wage month; `pf-proof` and `esi-proof` on the guide map read them (from wage month November 2026, `since`).
 - `site_doc_offs` holds only what is switched off for a site. `allowedPeriods` in `services/site-docs.ts` is checked by `buildDocument`, so a switched-off document cannot be made from any screen.
 - `lib/masters-guide.ts` holds the help text of every master.
+
+## Official formats (December 2026)
+
+`registers/official.ts` holds the expert's layouts. A model with `official: true` has no letterhead; `boxes`, `rule`, `table.groups` (grouped headings) and `table.numbers` (column numbers) are drawn by the HTML, PDF and Excel renderers. Keep the heading wording as in the prescribed form.

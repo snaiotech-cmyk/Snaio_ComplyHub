@@ -3,10 +3,11 @@ import { PDFDocument } from "pdf-lib";
 import { describe, expect, it } from "vitest";
 import { DOC_DEFS } from "@/lib/docs";
 import {
-  bonusFormC, bonusFormD, bonusLines, erFormD, esiForm11, formXxiv, lwfFormD, maternityFormA, PERIOD_BUILDERS, wageRegister, wageSlips, type BuildCtx,
+  bonusFormD, bonusLines, formXxiv, lwfFormD, PERIOD_BUILDERS, wageRegister, wageSlips, type BuildCtx,
 } from "@/lib/registers/builders";
 import { staticResolver, rangeFor } from "@/lib/registers/load";
 import { fmtCell } from "@/lib/registers/model";
+import { accidentBook, bonusYear, equalRemuneration, maternityMuster } from "@/lib/registers/official";
 import { PERSON_BUILDERS } from "@/lib/registers/person";
 import { renderPdf, winAnsi } from "@/lib/registers/render-pdf";
 import { plainXlsx, renderXlsx } from "@/lib/registers/render-xlsx";
@@ -74,31 +75,35 @@ describe("document builders", () => {
   });
 
   it("ER Form D groups by category and counts men and women", () => {
-    const doc = erFormD(ctx([row({ code: "E1", name: "A" }), row({ code: "E2", name: "B", gender: "Female" }), row({ code: "E3", name: "C", designation: "Guard", basic: 13000 })]));
+    const doc = equalRemuneration(ctx([row({ code: "E1", name: "A" }), row({ code: "E2", name: "B", gender: "Female" }), row({ code: "E3", name: "C", designation: "Guard", basic: 13000 })]));
     const rows = doc.sections[0].table!.rows;
-    expect(rows).toHaveLength(2);
-    const hk = rows.find((r) => r[1] === "Housekeeper")!;
-    expect(hk.slice(2, 6)).toEqual([1, 1, "Rs 15000", "Rs 15000"]);
+    // one line per skill level, every designation named, the lowest and the highest rate
+    expect(rows).toHaveLength(1);
+    expect(rows[0][1]).toBe("Housekeeper / Guard");
+    expect(rows[0].slice(2, 4)).toEqual([2, 1]);
+    expect(String(rows[0][4])).toMatch(/^\d+ to \d+$/);
+    expect(doc.sections[0].boxes!.map((b) => b[3])).toEqual([2, 1]);
   });
 
   it("ESI Form 11 prints NIL without accidents and one line per accident", () => {
-    expect(esiForm11(ctx([])).sections[0].table!.rows).toHaveLength(0);
-    const doc = esiForm11(ctx([], {
+    expect(accidentBook(ctx([])).sections[0].table!.rows).toHaveLength(0);
+    const doc = accidentBook(ctx([], {
       accidents: [{ date: "2026-11-03", time: "10:30", empCode: "E1", empName: "A", esiNo: "5100", gender: "Male", dob: "1990-01-01", designation: "Fitter", siteCode: "S1", shiftDepartment: "General, Maintenance", place: "Bay 2", activity: "Lifting", cause: "Slipped", injury: "Sprain", witnesses: "X", reportedOn: "2026-11-04", remarks: "" }],
     }));
     const r = doc.sections[0].table!.rows[0];
-    expect(r[1]).toBe("03-Nov-2026 10:30");
-    expect(r[5]).toBe("General, Maintenance, Fitter");
+    expect([r[10], r[11]]).toEqual(["03-Nov-2026", "10:30"]);
+    expect(r[7]).toBe("General, Maintenance, Fitter");
   });
 
   it("Maternity Form A lists women workers and their maternity record", () => {
-    const doc = maternityFormA(ctx([row({ code: "E1", name: "A" }), row({ code: "E2", name: "Beena", gender: "Female" })], {
+    const doc = maternityMuster(ctx([row({ code: "E1", name: "A" }), row({ code: "E2", name: "Beena", gender: "Female" })], {
       maternity: [{ empCode: "E2", siteCode: "S1", noticeDate: "2026-09-01", proofOfPregnancyDate: "2026-09-02", leaveFrom: "2026-10-01", leaveTo: "2027-03-17", eventType: "Delivery", eventDate: "2026-10-20", proofOfEventDate: "2026-10-25", advancePaidOn: "2026-10-01", advanceAmount: 20000, balancePaidOn: "", balanceAmount: 0, medicalBonusPaidOn: "", medicalBonusAmount: 0, nominee: "Husband", dischargeDate: "", remarks: "" }],
     }));
     const rows = doc.sections[0].table!.rows;
-    expect(rows).toHaveLength(1);
-    expect(rows[0][1]).toContain("Beena");
-    expect(rows[0][11]).toBe("01-Oct-2026 Rs 20000");
+    // every worker is listed; only the women's columns are filled
+    expect(rows.map((r) => r[2])).toEqual(["A", "Beena"]);
+    expect(rows[0].slice(3).every((v) => v === "")).toBe(true);
+    expect(rows[1][17]).toBe("01-Oct-2026, Rs 20,000");
   });
 
   it("LWF statement uses the state's form (Form A in Tamil Nadu) and adds a per-worker annexure", () => {
@@ -141,8 +146,8 @@ describe("Payment of Bonus forms", () => {
   });
 
   it("Form C and Form D carry the totals", () => {
-    const c = bonusFormC(ctx(fyRows, { fy: 2026 }));
-    expect(c.sections[0].formNo).toBe("Form C");
+    const c = bonusYear(ctx(fyRows, { fy: 2026 }));
+    expect(c.sections[0].formNo).toBe("FORM NO: C");
     expect(c.sections[0].table!.rows).toHaveLength(4);
     const d = bonusFormD(ctx(fyRows, { fy: 2026 }));
     const kv = Object.fromEntries(d.sections[0].kv!);
@@ -164,7 +169,9 @@ describe("renderers", () => {
       const wb = new ExcelJS.Workbook();
       await wb.xlsx.load(xlsx as unknown as ArrayBuffer);
       expect(wb.worksheets.length, key).toBe(1);
-      expect(String(wb.worksheets[0].getCell("A1").value)).toBe("Test Manpower Services");
+      // an official form starts with its form number; the others with the company letterhead
+      if (doc.official) expect(String(wb.worksheets[0].getCell("A1").value), key).toMatch(/^form/i);
+      else expect(String(wb.worksheets[0].getCell("A1").value), key).toBe("Test Manpower Services");
     }
   });
 

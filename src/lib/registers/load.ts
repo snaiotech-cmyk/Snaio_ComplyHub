@@ -10,7 +10,7 @@ import {
   companyProfile,
 } from "../db/schema";
 import { DOC_DEFS, getDocDef } from "../docs";
-import { monthLabel } from "../format";
+import { dmy, monthLabel } from "../format";
 import { payrollRows } from "../services/outputs";
 import { monthEnd, monthStart } from "../services/rules";
 import { loadLetterhead, musterFor, type PeriodSnapshot, type RecordSnapshot } from "../services/snapshot";
@@ -20,7 +20,7 @@ import { PERIOD_BUILDERS, type BuildCtx } from "./builders";
 import type { DocModel } from "./model";
 import { PERSON_BUILDERS, type PersonCtx } from "./person";
 import { lettersAllowed } from "../leave-exit";
-import type { Accident, FormResolver, Maternity, Recovery, RegClient, RegEmp, RegPlacement, RegRow, RegSite } from "./types";
+import type { Accident, AdvanceLine, FormResolver, Maternity, Recovery, RegClient, RegEmp, RegPlacement, RegRow, RegSite } from "./types";
 
 type Site = typeof sites.$inferSelect;
 type Client = typeof clients.$inferSelect;
@@ -54,7 +54,7 @@ export async function loadRegRows(db: DB, tenantId: number, periodIds: number[])
   return rows.map(({ r, e, p, s, per, a, c }) => ({
     periodKey: String(per.id), year: per.year, month: per.month, status: per.status,
     site: toRegSite(s), client: toRegClient(c), emp: toRegEmp(e), pl: toRegPl(p),
-    att: a ? { worked: a.worked, weeklyOffs: a.weeklyOffs, holidays: a.holidays, cl: a.cl, sl: a.sl, el: a.el, paidLeave: a.paidLeave, lop: a.lop, otHours: a.otHours, remarks: a.remarks ?? "" } : null,
+    att: a ? { worked: a.worked, weeklyOffs: a.weeklyOffs, holidays: a.holidays, cl: a.cl, sl: a.sl, el: a.el, paidLeave: a.paidLeave, lop: a.lop, maternity: a.maternity, otHours: a.otHours, remarks: a.remarks ?? "" } : null,
     pay: {
       paidDays: r.paidDays, otHours: r.otHours, contractGross: r.contractGross, basic: r.basic, da: r.da, hra: r.hra, conveyance: r.conveyance, special: r.special,
       otWages: r.otWages, otherEarnings: r.otherEarnings, gross: r.gross, pfWages: r.pfWages, esiWages: r.esiWages, epfEmployee: r.epfEmployee, esiEmployee: r.esiEmployee,
@@ -123,6 +123,31 @@ export interface DocRequest {
 
 export type DocResult = { model: DocModel; periodIds: number[]; months: { year: number; month: number }[]; unverified?: boolean } | { error: string; /** switched off for the chosen sites */ off?: boolean };
 
+/** Advances, damages and fines given or recovered in each of these site-months, as they stood at the end of that month. */
+async function advanceLines(db: DB, tenantId: number, ids: number[]): Promise<AdvanceLine[]> {
+  if (!ids.length) return [];
+  const ps = await db.select({ year: periods.year, month: periods.month, siteId: periods.siteId, code: sites.siteCode }).from(periods).innerJoin(sites, eq(sites.id, periods.siteId)).where(and(eq(periods.tenantId, tenantId), inArray(periods.id, ids)));
+  if (!ps.length) return [];
+  const adv = await db.select({ a: advances, emp: employees.employeeCode, siteId: placements.siteId }).from(advances).innerJoin(placements, eq(placements.id, advances.placementId)).innerJoin(employees, eq(employees.id, placements.employeeId))
+    .where(and(eq(advances.tenantId, tenantId), inArray(placements.siteId, [...new Set(ps.map((p) => p.siteId))]))).orderBy(asc(advances.entryDate), asc(advances.id));
+  if (!adv.length) return [];
+  const rec = await db.select({ id: advanceRecoveries.advanceId, amount: advanceRecoveries.amount, y: periods.year, m: periods.month }).from(advanceRecoveries).innerJoin(periods, eq(periods.id, advanceRecoveries.periodId))
+    .where(and(eq(advanceRecoveries.tenantId, tenantId), inArray(advanceRecoveries.advanceId, adv.map((x) => x.a.id)))).orderBy(asc(periods.year), asc(periods.month));
+  const out: AdvanceLine[] = [];
+  for (const p of ps) for (const { a, emp, siteId } of adv) {
+    const ym = p.year * 100 + p.month, entry = Number(a.entryDate.slice(0, 4)) * 100 + Number(a.entryDate.slice(5, 7));
+    const mine = rec.filter((r) => r.id === a.id && r.y * 100 + r.m <= ym);
+    if (siteId !== p.siteId || (entry !== ym && !mine.some((r) => r.y * 100 + r.m === ym))) continue;
+    let sum = 0;
+    const last = mine.find((r) => (sum += r.amount) >= a.totalAmount - 0.005);
+    out.push({
+      empCode: emp, siteCode: p.code, year: p.year, month: p.month, group: a.kind === "Fine" ? "Fine" : a.kind === "Damage" ? "Damage" : "Advance", date: a.entryDate, reason: a.reason ?? "",
+      showCause: a.showCauseDate ? dmy(a.showCauseDate) : a.showCauseGiven ? "Given" : "", total: a.totalAmount, installments: a.installment > 0 ? Math.ceil(a.totalAmount / a.installment) : 1, completedOn: last ? monthEnd(last.y, last.m) : "",
+    });
+  }
+  return out;
+}
+
 async function periodExtras(db: DB, tenantId: number, ids: number[], rows: RegRow[]) {
   const recRows = ids.length ? await db.select({ r: advanceRecoveries, a: advances, e: employees, s: sites, per: periods }).from(advanceRecoveries)
     .innerJoin(advances, eq(advances.id, advanceRecoveries.advanceId)).innerJoin(placements, eq(placements.id, advances.placementId))
@@ -148,7 +173,7 @@ async function periodExtras(db: DB, tenantId: number, ids: number[], rows: RegRo
     accidents = acc.map(({ a, p, e, s }) => ({
       date: a.accidentDate, time: a.accidentTime ?? "", empCode: e.employeeCode, empName: e.name, esiNo: e.esiNo ?? "", gender: e.gender ?? "", dob: e.dateOfBirth ?? "",
       designation: p.designation, siteCode: s.siteCode, shiftDepartment: a.shiftDepartment ?? "", place: a.place ?? "", activity: a.activity ?? "", cause: a.cause ?? "",
-      injury: a.injury ?? "", witnesses: a.witnesses ?? "", reportedOn: a.reportedToEsicOn ?? "", remarks: a.remarks ?? "",
+      injury: a.injury ?? "", witnesses: a.witnesses ?? "", reportedOn: a.reportedToEsicOn ?? "", address: e.permanentAddress ?? e.localAddress ?? "", noticeDate: a.noticeDate ?? "", noticeTime: a.noticeTime ?? "", noticeBy: a.noticeBy ?? "", enteredBy: a.enteredBy ?? "", remarks: a.remarks ?? "",
     }));
     const mat = await db.select({ m: maternityRecords, e: employees, s: sites }).from(maternityRecords)
       .innerJoin(placements, eq(placements.id, maternityRecords.placementId)).innerJoin(employees, eq(employees.id, placements.employeeId))
@@ -158,7 +183,8 @@ async function periodExtras(db: DB, tenantId: number, ids: number[], rows: RegRo
       empCode: e.employeeCode, siteCode: s.siteCode, noticeDate: m.noticeDate ?? "", proofOfPregnancyDate: m.proofOfPregnancyDate ?? "", leaveFrom: m.leaveFrom ?? "",
       leaveTo: m.leaveTo ?? "", eventType: m.eventType, eventDate: m.eventDate ?? "", proofOfEventDate: m.proofOfEventDate ?? "", advancePaidOn: m.advancePaidOn ?? "",
       advanceAmount: m.advanceAmount, balancePaidOn: m.balancePaidOn ?? "", balanceAmount: m.balanceAmount, medicalBonusPaidOn: m.medicalBonusPaidOn ?? "",
-      medicalBonusAmount: m.medicalBonusAmount, nominee: m.nominee ?? "", dischargeDate: m.dischargeDate ?? "", remarks: m.remarks ?? "",
+      medicalBonusAmount: m.medicalBonusAmount, illnessProofDate: m.illnessProofDate ?? "", leave9PaidOn: m.leave9PaidOn ?? "", leave9Amount: m.leave9Amount, leave10PaidOn: m.leave10PaidOn ?? "",
+      leave10Amount: m.leave10Amount, leave10Period: m.leave10Period ?? "", deathDetails: m.deathDetails ?? "", childPayee: m.childPayee ?? "", nominee: m.nominee ?? "", dischargeDate: m.dischargeDate ?? "", remarks: m.remarks ?? "",
     }));
   }
   return { recoveries, accidents, maternity };
@@ -243,6 +269,8 @@ async function buildInner(db: DB, tenantId: number, req: DocRequest, scope: stri
   const chosen = ids.length;
   if (chosen) ids = await (await import("../services/site-docs")).allowedPeriods(db, tenantId, req.doc, ids);
   if (chosen && !ids.length) return { error: "This document is switched off for the chosen sites. Switch it on under Statutory, step 1 Setup.", off: true };
+  if (req.doc === "bonus-form-c-month") extra.bonusPct = await bonusPct(db, tenantId);
+  if (req.doc === "deductions-register") extra.advanceLines = await advanceLines(db, tenantId, ids);
   if (req.doc === "bank-sheet") {
     const ls = await db.select({ d: bankLayouts.debitAccount, on: bankLayouts.isDefault }).from(bankLayouts).where(eq(bankLayouts.tenantId, tenantId));
     const ts = await db.select({ d: bankTemplates.debitAccount }).from(bankTemplates).where(eq(bankTemplates.tenantId, tenantId)).orderBy(bankTemplates.id);
@@ -302,11 +330,11 @@ async function buildPerson(db: DB, tenantId: number, req: DocRequest, forms: For
   const e = list[0].e;
   const ctx: PersonCtx = {
     lh, forms, exit, details,
-    emp: { ...toRegEmp(e), contactNo: e.contactNo ?? "", email: e.email ?? "", aadhaar: e.aadhaar ?? "" },
+    emp: { ...toRegEmp(e), contactNo: e.contactNo ?? "", email: e.email ?? "", aadhaar: e.aadhaar ?? "", identificationMarks: e.identificationMarks ?? "" },
     placements: list.map((x) => ({ pl: toRegPl(x.p), site: toRegSite(x.s), client: toRegClient(x.c) })),
   };
   return { model: PERSON_BUILDERS[req.doc](ctx), periodIds: [], months: [] };
 }
 
 /** Documents that are built from the selected months, for the ZIP pack. */
-export const PACK_DOCS = DOC_DEFS.filter((d) => d.scope === "period" && d.key !== "bank-sheet").map((d) => d.key);
+export const PACK_DOCS = DOC_DEFS.filter((d) => d.scope === "period" && !["bank-sheet", "bonus-form-c-month"].includes(d.key)).map((d) => d.key);

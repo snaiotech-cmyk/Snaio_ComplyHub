@@ -280,3 +280,9 @@ download CSV, or **save** the report. Saved reports also show to the Super Admin
 - **Documents per site**: *Statutory > Setup > Choose per site*. Switch off an act or document for one site: it is then not made there. *Something missing?* at the end of that page asks the ComplyHub team.
 - **Documents** are grouped as Monthly, Half-yearly, Yearly and When needed.
 - **Setup wizard** and **Guide map** list every master with what it is for, where it is and how to fill it.
+
+## Official formats (December 2026)
+
+These print exactly as the compliance expert's formats, without the letterhead, one page per site and month: bonus Form C (year, and *Bonus paid with the month's salary*), accident book Form 11, maternity Form A, equal remuneration Form D, Form XXIX (advances, damage or loss, fines), employment card Form XIV and service certificate Form XV.
+
+New entry fields that fill them: identification marks (employee), date of show cause notice (advances and fines), notice details (accident report), and the leave wages, illness proof and payee entries (maternity benefit).

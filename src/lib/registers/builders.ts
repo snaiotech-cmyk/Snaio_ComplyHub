@@ -9,7 +9,8 @@ import { r0, r2 } from "../payroll/round";
 import type { Letterhead } from "../services/snapshot";
 import type { DocModel, DocSection, Cell } from "./model";
 import { safeFile } from "./model";
-import type { Accident, FormResolver, Maternity, Recovery, RegRow } from "./types";
+import { accidentBook, advancesRegister, bonusMonth, bonusYear, equalRemuneration, maternityMuster } from "./official";
+import type { Accident, AdvanceLine, FormResolver, Maternity, Recovery, RegRow } from "./types";
 
 export interface BuildCtx {
   rows: RegRow[];
@@ -18,6 +19,8 @@ export interface BuildCtx {
   /** e.g. "Dec 2026, 6 sites" */
   label: string;
   recoveries?: Recovery[];
+  /** advances, damages and fines given or recovered in each site-month (Form XXIX) */
+  advanceLines?: AdvanceLine[];
   accidents?: Accident[];
   maternity?: Maternity[];
   /** our account the salaries are paid from (bank sheet) */
@@ -73,7 +76,7 @@ const doc = (key: string, ctx: BuildCtx, sections: DocSection[], extra: Partial<
 
 export const periodLabel = (r: RegRow) => monthLabel(r.year, r.month);
 export const bySiteMonth = (rows: RegRow[]) => [...groupBy(rows, (r) => r.periodKey).values()];
-const ageOn = (dob: string, on: string) => (dob ? Math.floor((Date.parse(on) - Date.parse(dob)) / 31557600000) : "");
+export const ageOn = (dob: string, on: string) => (dob ? Math.floor((Date.parse(on) - Date.parse(dob)) / 31557600000) : "");
 
 // ---------------------------------------------------------------- CLRA registers
 export function wageRegister(ctx: BuildCtx): DocModel {
@@ -172,25 +175,6 @@ export function employmentRegister(ctx: BuildCtx): DocModel {
   return doc("employment-register", ctx, sections);
 }
 
-export function deductionsRegister(ctx: BuildCtx): DocModel {
-  const states = [...new Set(ctx.rows.map((r) => r.site.state))];
-  const rec = ctx.recoveries ?? [];
-  const other = ctx.rows.filter((r) => r.pay.otherDeductions > 0);
-  const rows: Cell[][] = [
-    ...rec.map((x, i) => [i + 1, `${x.empName} (${x.empCode})`, x.siteCode, x.month, x.kind, dmy(x.date), x.reason, x.kind === "Fine" || x.kind === "Damage" ? (x.showCause ? "Yes" : "No") : "-", x.total, x.recovered, x.balance] as Cell[]),
-    ...other.map((r, i) => [rec.length + i + 1, `${r.emp.name} (${r.emp.code})`, r.site.code, monthLabel(r.year, r.month, true), "Other deduction", "", r.pay.componentBreakup, "-", r.pay.otherDeductions, r.pay.otherDeductions, 0] as Cell[]),
-  ];
-  return doc("deductions-register", ctx, [{
-    ...head(ctx.forms, "deductions-register", states.length === 1 ? states[0] : undefined), signature: true,
-    meta: [["Contractor", ctx.lh.name], ["Period", ctx.label]],
-    table: {
-      columns: [{ label: "S.No", num: true, dp: 0 }, { label: "Name" }, { label: "Site" }, { label: "Month" }, { label: "Type" }, { label: "Date" }, { label: "Particulars" },
-        { label: "Show cause given" }, { label: "Total amount", num: true }, { label: "Recovered", num: true }, { label: "Balance", num: true }],
-      rows,
-    },
-  }]);
-}
-
 export function overtimeRegister(ctx: BuildCtx): DocModel {
   const ot = ctx.rows.filter((r) => r.pay.otHours > 0);
   const states = [...new Set(ctx.rows.map((r) => r.site.state))];
@@ -277,56 +261,6 @@ export function formXxiv(ctx: BuildCtx): DocModel {
   return doc("form-xxiv", { ...ctx, label: halfLabel }, sections.length ? sections : [{ ...head(ctx.forms, "form-xxiv"), paragraphs: ["No payroll in this half-year."] }], { orientation: "portrait" });
 }
 
-// ---------------------------------------------------------------- Equal Remuneration Form D
-export function erFormD(ctx: BuildCtx): DocModel {
-  const workers = new Map<string, RegRow>();
-  for (const r of ctx.rows) workers.set(`${r.emp.code}|${r.site.code}`, r);
-  const list = [...workers.values()];
-  const isF = (r: RegRow) => (r.emp.gender || "").startsWith("F");
-  const groups = [...groupBy(list, (r) => `${r.pl.designation}|${r.pl.skill}`).entries()].sort(([a], [b]) => a.localeCompare(b));
-  const rate = (rs: RegRow[]) => {
-    if (!rs.length) return "-";
-    const v = rs.map((r) => (r.pl.wageType === "Daily" ? r2(r.pl.dailyRate * 26) : r2(r.pl.basic + r.pl.da + r.pl.hra + r.pl.conveyance + r.pl.special)));
-    const lo = Math.min(...v), hi = Math.max(...v);
-    return lo === hi ? `Rs ${lo}` : `Rs ${lo} - ${hi}`;
-  };
-  const avg = (rs: RegRow[], f: (r: RegRow) => number) => (rs.length ? r2(rs.reduce((s, r) => s + f(r), 0) / rs.length) : 0);
-  return doc("er-form-d", ctx, [{
-    ...head(ctx.forms, "er-form-d"), signature: true,
-    meta: [["Name and address of the establishment", `${ctx.lh.name}${ctx.lh.address ? `, ${ctx.lh.address}` : ""}`], ["Period", ctx.label],
-      ["Total number of workers employed", list.length], ["Men / women", `${list.filter((r) => !isF(r)).length} / ${list.filter(isF).length}`]],
-    table: {
-      columns: [{ label: "Category of workers" }, { label: "Brief description of work" }, { label: "Men employed", num: true, dp: 0 }, { label: "Women employed", num: true, dp: 0 },
-        { label: "Rate of remuneration: men (per month)" }, { label: "Rate of remuneration: women (per month)" }, { label: "Basic wage (avg)", num: true },
-        { label: "DA (avg)", num: true }, { label: "HRA (avg)", num: true }, { label: "Other allowances (avg)", num: true }, { label: "Cash value of concessional supply", num: true }],
-      rows: groups.map(([k, rs]) => {
-        const [des, skill] = k.split("|");
-        const men = rs.filter((r) => !isF(r)), women = rs.filter(isF);
-        return [skill, des, men.length, women.length, rate(men), rate(women), avg(rs, (r) => (r.pl.wageType === "Daily" ? r.pl.dailyRate * 26 : r.pl.basic)),
-          avg(rs, (r) => r.pl.da), avg(rs, (r) => r.pl.hra), avg(rs, (r) => r.pl.conveyance + r.pl.special), 0];
-      }),
-    },
-    paragraphs: ["Men and women doing the same work are paid at the same rate unless a difference is shown above with its reason in Remarks."],
-  }]);
-}
-
-// ---------------------------------------------------------------- ESI Form 11 (accident book)
-export function esiForm11(ctx: BuildCtx): DocModel {
-  const acc = ctx.accidents ?? [];
-  return doc("esi-form-11", ctx, [{
-    ...head(ctx.forms, "esi-form-11"), signature: true,
-    meta: [["Name and address of employer", `${ctx.lh.name}${ctx.lh.address ? `, ${ctx.lh.address}` : ""}`], ["ESI employer code", ctx.lh.raw.esiCode ?? ""], ["Period", ctx.label]],
-    table: {
-      columns: [{ label: "S.No", num: true, dp: 0 }, { label: "Date and time of accident" }, { label: "Name and insurance no. of injured person" }, { label: "Sex" }, { label: "Age" },
-        { label: "Shift, department and occupation" }, { label: "Place of accident" }, { label: "Cause of injury" }, { label: "Nature of injury" },
-        { label: "What exactly was the injured person doing" }, { label: "Names of witnesses" }, { label: "Reported to ESIC on" }, { label: "Remarks" }],
-      rows: acc.map((a, i) => [i + 1, `${dmy(a.date)} ${a.time}`.trim(), `${a.empName} (${a.empCode}), IP ${a.esiNo || "-"}`, a.gender?.[0] ?? "", ageOn(a.dob, a.date),
-        [a.shiftDepartment, a.designation].filter(Boolean).join(", "), `${a.place} (${a.siteCode})`, a.cause, a.injury, a.activity, a.witnesses, dmy(a.reportedOn), a.remarks]),
-      empty: "NIL: no accidents recorded in this period",
-    },
-  }]);
-}
-
 // ---------------------------------------------------------------- Bank salary sheet
 /** Letter to the bank on the company letterhead with every worker's account and net pay, signed by the authorised signatory. */
 export function bankSheet(ctx: BuildCtx): DocModel {
@@ -348,38 +282,6 @@ export function bankSheet(ctx: BuildCtx): DocModel {
     orientation: "portrait",
     notes: left.length ? [`Left out, no account number or IFSC in the employee master: ${left.map((r) => `${r.emp.code} ${r.emp.name}`).join(", ")}.`] : undefined,
   });
-}
-
-// ---------------------------------------------------------------- Maternity Benefit Form A
-export function maternityFormA(ctx: BuildCtx): DocModel {
-  const women = new Map<string, RegRow[]>();
-  for (const r of ctx.rows) if ((r.emp.gender || "").startsWith("F")) {
-    const k = `${r.emp.code}|${r.site.code}`;
-    if (!women.has(k)) women.set(k, []);
-    women.get(k)!.push(r);
-  }
-  const mat = ctx.maternity ?? [];
-  const pay = (d: string, a: number) => (d || a ? `${dmy(d)} Rs ${a}` : "");
-  return doc("maternity-form-a", ctx, [{
-    ...head(ctx.forms, "maternity-form-a"), signature: true,
-    meta: [["Name of establishment", ctx.lh.name], ["Period", ctx.label], ["Women workers", women.size]],
-    table: {
-      columns: [{ label: "S.No", num: true, dp: 0 }, { label: "Name of woman and father's / husband's name" }, { label: "Date of appointment" }, { label: "Nature of work" },
-        { label: "Months employed (paid days)" }, { label: "Date of notice (s. 6)" }, { label: "Date of discharge / dismissal" }, { label: "Proof of pregnancy produced on" },
-        { label: "Date of birth of child / event" }, { label: "Proof of event produced on" }, { label: "Leave from - to" }, { label: "Benefit paid in advance (date, Rs)" },
-        { label: "Subsequent payment (date, Rs)" }, { label: "Medical bonus (date, Rs)" }, { label: "Nominee" }, { label: "Remarks" }],
-      rows: [...women.values()].map((rs, i) => {
-        const r = rs[0];
-        const m = mat.find((x) => x.empCode === r.emp.code && x.siteCode === r.site.code);
-        return [i + 1, `${r.emp.name} (${r.emp.code}), ${r.emp.father}`, dmy(r.pl.doj), r.pl.designation,
-          rs.map((x) => `${monthLabel(x.year, x.month, true)}: ${x.pay.paidDays}`).join("; "), dmy(m?.noticeDate), dmy(m?.dischargeDate || r.pl.doe),
-          dmy(m?.proofOfPregnancyDate), m ? `${m.eventType} ${dmy(m.eventDate)}` : "", dmy(m?.proofOfEventDate), m ? `${dmy(m.leaveFrom)} - ${dmy(m.leaveTo)}` : "",
-          m ? pay(m.advancePaidOn, m.advanceAmount) : "", m ? pay(m.balancePaidOn, m.balanceAmount) : "", m ? pay(m.medicalBonusPaidOn, m.medicalBonusAmount) : "",
-          m?.nominee ?? "", m?.remarks ?? ""];
-      }),
-      empty: "NIL: no women workers in this period",
-    },
-  }]);
 }
 
 // ---------------------------------------------------------------- Payment of Bonus Forms C and D
@@ -410,26 +312,6 @@ export function bonusLines(ctx: BuildCtx): BonusLine[] {
 }
 
 const fyLabel = (fy?: number) => (fy ? `${fy}-${String((fy + 1) % 100).padStart(2, "0")} (1 April ${fy} to 31 March ${fy + 1})` : "");
-
-export function bonusFormC(ctx: BuildCtx): DocModel {
-  const lines = bonusLines(ctx);
-  const t = (f: (l: BonusLine) => number) => r2(lines.reduce((s, l) => s + f(l), 0));
-  return doc("bonus-form-c", ctx, [{
-    ...head(ctx.forms, "bonus-form-c"), signature: true,
-    meta: [["Name of the establishment", ctx.lh.name], ["Accounting year", fyLabel(ctx.fy)], ["Bonus declared", `${ctx.bonusPct ?? 8.33}% of salary or wage`],
-      ["Bonus ceiling", "Higher of Rs 7,000 or the minimum wage, per worker per month"]],
-    table: {
-      columns: [{ label: "S.No", num: true, dp: 0 }, { label: "Name of the employee" }, { label: "Father's name" }, { label: "Completed 15 years of age at start of year" },
-        { label: "Designation" }, { label: "Days worked in the year", num: true, dp: 1 }, { label: "Salary or wage for the year (bonus wages)", num: true },
-        { label: "Bonus payable u/s 10 or 11", num: true, dp: 0 }, { label: "Puja / customary bonus paid", num: true }, { label: "Interim bonus / paid in advance", num: true },
-        { label: "Income tax deducted", num: true }, { label: "Deduction for financial loss", num: true }, { label: "Total deducted", num: true },
-        { label: "Net amount payable", num: true }, { label: "Amount actually paid" }, { label: "Date paid" }, { label: "Signature / thumb impression" }],
-      rows: lines.map((l, i) => [i + 1, `${l.name} (${l.code})`, l.father, l.over15 ? "Yes" : "No", l.designation, l.daysWorked, l.bonusWages,
-        l.payable, 0, l.advancePaid, 0, 0, l.advancePaid, l.net, "", "", l.eligible ? "" : "Not eligible"]),
-      footer: ["", "Total", "", "", "", null, t((l) => l.bonusWages), t((l) => l.payable), 0, t((l) => l.advancePaid), 0, 0, t((l) => l.advancePaid), t((l) => l.net), "", "", ""],
-    },
-  }]);
-}
 
 export function bonusFormD(ctx: BuildCtx): DocModel {
   const lines = bonusLines(ctx);
@@ -482,7 +364,7 @@ export function lwfFormD(ctx: BuildCtx): DocModel {
 
 export const PERIOD_BUILDERS: Record<string, (ctx: BuildCtx) => DocModel> = {
   "wage-register": wageRegister, "wage-slips": wageSlips, "muster-roll": musterRoll, "employment-register": employmentRegister,
-  "deductions-register": deductionsRegister, "overtime-register": overtimeRegister, "statutory-dues": (c) => statutoryDues(c), "bank-sheet": bankSheet, "clm-pack": (c) => statutoryDues(c, true),
-  "er-form-d": erFormD, "esi-form-11": esiForm11, "maternity-form-a": maternityFormA, "form-xxiv": formXxiv,
-  "bonus-form-c": bonusFormC, "bonus-form-d": bonusFormD, "lwf-form-d": lwfFormD,
+  "deductions-register": advancesRegister, "overtime-register": overtimeRegister, "statutory-dues": (c) => statutoryDues(c), "bank-sheet": bankSheet, "clm-pack": (c) => statutoryDues(c, true),
+  "er-form-d": equalRemuneration, "esi-form-11": accidentBook, "maternity-form-a": maternityMuster, "form-xxiv": formXxiv,
+  "bonus-form-c": bonusYear, "bonus-form-c-month": bonusMonth, "bonus-form-d": bonusFormD, "lwf-form-d": lwfFormD,
 };

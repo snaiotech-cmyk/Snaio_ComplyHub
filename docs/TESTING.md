@@ -16,6 +16,7 @@
 | `tests/expert-payroll.test.ts` (part database) | PF on the new wage definition, PT on the half-year's earnings, salary from the CTC, monthly bonus, minimum wages on one screen, schedules, vendor code, CLRA tick |
 | `tests/expert-hr.test.ts` (part database) | Exit steps and letters, maternity paid by ESI or the company, employment form link |
 | `tests/expert-files.test.ts` (part database) | Bank sheet and own bank template, PF and ESI papers, documents per site, masters list |
+| `tests/expert-formats.test.ts` (part database) | The expert's official formats: headings, numbers, notes, Form XXIX from real advances |
 | `tests/joining.test.ts` (database) | Next Employee ID, one form for worker + placement, under-18 and rate checks save nothing, document checklist, complete, joining letters, company isolation |
 | `tests/plans.test.ts` | Plan rules: features of each built-in plan, per-company on / off, limits (quantity sets the sites or employees limit, overrides, no limit), price bands monthly and yearly, licence extension by cycle, page and document to feature mapping |
 | `tests/plan-guards.test.ts` | Every page and action under a plan path calls its feature guard, and every API route calls `planDenied` |
